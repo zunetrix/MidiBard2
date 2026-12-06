@@ -476,17 +476,21 @@ internal sealed class SongFlowCoordinator
 
     /// <summary>
     /// Decides what plays after the current song (solo and ensemble share the rules, see
-    /// <see cref="NextSongResolver"/>). Takes the next song request off the queue when there is one.
+    /// <see cref="NextSongResolver"/>). Takes the next song request off the queue when there is one
+    /// and the play mode lets the flow go on to it (<see cref="NextSongResolver.TakesSongRequests"/>).
     /// </summary>
     private NextSongDecision ResolveNextSong()
     {
-        var requestIndex = _host.TakeNextSongRequest();
+        var playMode = (PlayMode)_config.PlayMode;
+        var requestIndex = NextSongResolver.TakesSongRequests(playMode, _host.SongRequestsAutoPlay)
+            ? _host.TakeNextSongRequest()
+            : null;
         var navigationIndex = requestIndex is null
             ? _host.NavigationBaseIndex(_navigator.CurrentSongIndex)
             : -1;
 
         return NextSongResolver.Resolve(
-            (PlayMode)_config.PlayMode,
+            playMode,
             navigationIndex,
             _navigator.SongCount,
             requestIndex,

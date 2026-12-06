@@ -84,6 +84,19 @@ public class NextSongResolverTests
         Resolve(playMode, navigationIndex: 1, requestIndex: 3).ShouldBe(NextSongDecision.PlayRequest(3));
     }
 
+    [Theory]
+    [InlineData(PlayMode.Single, false, false)]
+    [InlineData(PlayMode.Single, true, true)]
+    [InlineData(PlayMode.SingleRepeat, false, true)]
+    [InlineData(PlayMode.ListOrdered, false, true)]
+    [InlineData(PlayMode.ListRepeat, false, true)]
+    [InlineData(PlayMode.Random, false, true)]
+    public void TakesSongRequests_OnlyWhenThePlayModeGoesOnOrAutoPlayIsOn(
+        PlayMode playMode, bool autoPlay, bool expected)
+    {
+        NextSongResolver.TakesSongRequests(playMode, autoPlay).ShouldBe(expected);
+    }
+
     [Fact]
     public void PendingRequest_PlaysEvenAfterTheLastSongOfAnOrderedList()
     {

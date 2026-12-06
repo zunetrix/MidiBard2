@@ -54,6 +54,9 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
     /// <summary>Play only requests: when the queue is empty, playback stops instead of continuing the playlist.</summary>
     public bool IsRequestsOnly => Options.Enabled && Options.RequestsOnly;
 
+    /// <summary>Auto-play requests: start the next request on its own when nothing is playing.</summary>
+    public bool IsAutoPlay => Options.Enabled && Options.AutoPlayRequests;
+
     // 1 while an auto-start is loading, so two quick requests start only one song.
     private int _autoStarting;
 

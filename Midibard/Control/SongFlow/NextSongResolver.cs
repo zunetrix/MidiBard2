@@ -37,9 +37,19 @@ internal readonly record struct NextSongDecision(NextSongAction Action, int Inde
 internal static class NextSongResolver
 {
     /// <summary>
+    /// Whether a song that just ended may hand over to a pending song request.
+    /// <see cref="PlayMode.Single"/> means "stop after this song", so it only does when auto-play is on
+    /// (auto-play would start the request right after the stop anyway, so the gap is kept the same).
+    /// Every other play mode keeps playing, and a pending request goes before its next song.
+    /// </summary>
+    public static bool TakesSongRequests(PlayMode playMode, bool autoPlayRequests)
+        => playMode != PlayMode.Single || autoPlayRequests;
+
+    /// <summary>
     /// Rules, in order:
     /// <list type="number">
-    /// <item>A pending song request wins over every play mode (even <see cref="PlayMode.Single"/>).</item>
+    /// <item>A pending song request wins over the play mode. The caller takes one off the queue only when
+    /// <see cref="TakesSongRequests"/> allows it, so <see cref="PlayMode.Single"/> without auto-play stops.</item>
     /// <item>Requests-only with an empty queue ends playback instead of continuing the playlist.</item>
     /// <item>Otherwise the play mode decides; <see cref="PlayMode.ListOrdered"/> stops after the last song.</item>
     /// </list>

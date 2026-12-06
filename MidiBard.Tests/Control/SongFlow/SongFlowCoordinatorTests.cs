@@ -123,6 +123,37 @@ public class SongFlowCoordinatorTests
     }
 
     [Fact]
+    public async Task Solo_Single_WithoutAutoPlay_StopsAndLeavesTheRequestQueued()
+    {
+        _config.PlayMode = (int)PlayMode.Single;
+        _config.SecondsBetweenTracks = 0;
+        _host.SongRequestsEnabled = true;
+        _host.SongRequestsOnly = true;
+        _host.NextRequest = 2;
+
+        await _flow.OnPlaybackFinished(PlaybackId);
+
+        _host.SongChanges.ShouldBeEmpty();
+        _host.Replays.ShouldBe(0);
+        _host.NextRequest.ShouldBe(2); // not taken off the queue
+        _flow.State.ShouldBe(SongFlowState.Idle);
+    }
+
+    [Fact]
+    public async Task Solo_Single_WithAutoPlay_PlaysTheNextRequest()
+    {
+        _config.PlayMode = (int)PlayMode.Single;
+        _config.SecondsBetweenTracks = 0;
+        _host.SongRequestsEnabled = true;
+        _host.SongRequestsAutoPlay = true;
+        _host.NextRequest = 2;
+
+        await _flow.OnPlaybackFinished(PlaybackId);
+
+        _host.SongChanges.ShouldBe([(2, true)]);
+    }
+
+    [Fact]
     public async Task Solo_SingleRepeat_ReplaysTheSong()
     {
         _config.PlayMode = (int)PlayMode.SingleRepeat;
@@ -556,6 +587,7 @@ public class SongFlowCoordinatorTests
         public TimeSpan EnsembleElapsed => TimeSpan.Zero;
         public bool SongRequestsEnabled { get; set; }
         public bool SongRequestsOnly { get; set; }
+        public bool SongRequestsAutoPlay { get; set; }
         public int? NextRequest { get; set; }
         public bool CompletePlaybackResult { get; set; } = true;
         public bool TryCompleteEarlyResult { get; set; }

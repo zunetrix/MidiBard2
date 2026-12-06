@@ -28,6 +28,9 @@ internal interface ISongFlowHost
 
     bool SongRequestsOnly { get; }
 
+    /// <summary>Song requests are on with auto-play: a request may start after a <see cref="PlayMode.Single"/> song.</summary>
+    bool SongRequestsAutoPlay { get; }
+
     /// <summary>Takes the next song request off the queue: its playlist index, or null.</summary>
     int? TakeNextSongRequest();
 

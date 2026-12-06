@@ -72,6 +72,8 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
 
     public bool SongRequestsOnly => _songRequests.Value.IsRequestsOnly;
 
+    public bool SongRequestsAutoPlay => _songRequests.Value.IsAutoPlay;
+
     public int? TakeNextSongRequest() => _songRequests.Value.TryTakeNextRequestIndex();
 
     public int NavigationBaseIndex(int currentIndex) => _songRequests.Value.NavigationBaseIndex(currentIndex);

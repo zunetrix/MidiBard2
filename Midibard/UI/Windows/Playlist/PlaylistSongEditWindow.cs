@@ -384,6 +384,7 @@ internal class PlaylistSongEditWindow : ThemedWindow
             DalamudApi.PluginLog.Information($"[PlaylistSonEditgWindow] Saved changes for song {_songId}");
 
             Windows.RefreshSongWindows();
+            _ = PlaylistManager.RefreshCurrentPlaylistSongsAsync();
 
             this.IsOpen = false;
         }

@@ -30,6 +30,7 @@ internal class TagsWindow : ThemedWindow
     private Configuration Config { get; }
     private IpcProvider IpcProvider { get; }
     private readonly DatabaseAccessor _database;
+    private readonly PlaylistManager _playlistManager;
 
     private List<Tag> _tags = new();
     private Dictionary<int, int> _songCounts = new();
@@ -61,12 +62,13 @@ internal class TagsWindow : ThemedWindow
 
     private readonly MessageBanner _messageDisplay = new();
 
-    public TagsWindow(WindowManager windows, DatabaseAccessor database, Configuration config, IpcProvider ipcProvider) : base($"{Plugin.Name} {Language.window_tags}###TagsWindow")
+    public TagsWindow(WindowManager windows, DatabaseAccessor database, Configuration config, IpcProvider ipcProvider, PlaylistManager playlistManager) : base($"{Plugin.Name} {Language.window_tags}###TagsWindow")
     {
         _database = database;
         Windows = windows;
         Config = config;
         IpcProvider = ipcProvider;
+        _playlistManager = playlistManager;
         Size = ImGuiHelpers.ScaledVector2(600, 400);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
@@ -630,6 +632,8 @@ internal class TagsWindow : ThemedWindow
         if (Windows.IsOpen<ExtractionRulesWindow>())
             _ = Windows.Get<ExtractionRulesWindow>().LoadTagsAsync();
         Windows.RefreshSongWindows();
+        // The player and the song request catalog read the in-memory current playlist
+        _ = _playlistManager.RefreshCurrentPlaylistSongsAsync();
         if (Windows.IsOpen<SongEditWindow>())
             _ = Windows.Get<SongEditWindow>().RefreshTagsAsync();
         if (Windows.IsOpen<PlaylistSongEditWindow>())

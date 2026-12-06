@@ -187,6 +187,51 @@ internal class PlaylistManager
         }
     }
 
+    /// <summary>Raised on the framework thread after <see cref="RefreshCurrentPlaylistSongsAsync"/> updated the current playlist's songs.</summary>
+    public event Action? CurrentPlaylistSongsRefreshed;
+
+    /// <summary>
+    /// Re-reads the songs of the current (saved) playlist from the database and swaps them into the
+    /// in-memory entries, so song edits made elsewhere (tags deleted/merged/renamed, metadata) show up
+    /// in the player and the song request catalog. Order, played flags and the current song are kept.
+    /// </summary>
+    public async Task RefreshCurrentPlaylistSongsAsync()
+    {
+        var current = CurrentPlaylist;
+        if (current == null || current.IsTemp || current.Id <= 0)
+            return;
+
+        try
+        {
+            var fresh = await _database.PlaylistService.GetByIdAsync(current.Id);
+            if (fresh == null)
+                return;
+
+            var songs = fresh.Songs
+                .Where(ps => ps.Song is { Id: > 0 })
+                .GroupBy(ps => ps.Song!.Id)
+                .ToDictionary(g => g.Key, g => g.First().Song!);
+
+            await DalamudApi.Framework.RunOnFrameworkThread(() =>
+            {
+                if (!ReferenceEquals(CurrentPlaylist, current))
+                    return;
+
+                foreach (var playlistSong in current.Songs)
+                {
+                    if (playlistSong.Song is { Id: > 0 } song && songs.TryGetValue(song.Id, out var updated))
+                        playlistSong.Song = updated;
+                }
+
+                CurrentPlaylistSongsRefreshed?.Invoke();
+            });
+        }
+        catch (Exception ex)
+        {
+            DalamudApi.PluginLog.Error(ex, $"[PlaylistManager] Error refreshing the songs of playlist {current.Id}");
+        }
+    }
+
     /// <summary>
     /// Load last used playlist from database
     /// </summary>

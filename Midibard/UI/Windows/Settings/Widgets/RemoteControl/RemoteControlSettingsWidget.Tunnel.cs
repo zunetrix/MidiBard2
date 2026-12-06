@@ -28,13 +28,6 @@ internal sealed partial class RemoteControlSettingsWidget
             ImGui.SameLine();
             ImGui.TextDisabled(EnableServerFirstHint);
         }
-        else if (cfg.TunnelEnabled)
-        {
-            ImGui.SameLine();
-            DrawStatusIcon(RemoteControl.TunnelStatusText, TunnelState);
-            ImGui.SameLine();
-            ImGui.TextDisabled(RemoteControl.TunnelStatusText);
-        }
     }
 
     // Tunnel command: set once, so it sits in its own collapsed section.

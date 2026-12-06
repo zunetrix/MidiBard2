@@ -620,6 +620,10 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
             hash.Add(song.Id);
             hash.Add(song.Name);
             hash.Add(song.Artist);
+            hash.Add(song.ReleaseYear);
+            hash.Add(song.Duration);
+            foreach (var tag in song.Tags)
+                hash.Add(tag.Name);
             count++;
         }
 

@@ -339,6 +339,7 @@ internal class SongEditWindow : ThemedWindow
             }
 
             Windows.RefreshSongWindows();
+            _ = PlaylistManager.RefreshCurrentPlaylistSongsAsync();
 
             this.IsOpen = false;
         }

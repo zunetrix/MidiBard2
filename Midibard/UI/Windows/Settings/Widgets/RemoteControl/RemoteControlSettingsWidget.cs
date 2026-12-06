@@ -77,12 +77,6 @@ internal sealed partial class RemoteControlSettingsWidget : Widget
         }
         ImUi.HelpMarker(Language.setting_remote_enable_tooltip);
 
-        if (cfg.RemoteControlEnabled)
-        {
-            ImGui.SameLine();
-            DrawStatusIcon(RemoteControl.StatusText, ServerState);
-        }
-
         ImGui.AlignTextToFramePadding();
         ImGui.Text(Language.setting_remote_port_label);
         ImGui.SameLine();

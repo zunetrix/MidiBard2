@@ -4,7 +4,6 @@ using Dalamud.Bindings.ImGui;
 
 using Melanchall.DryWetMidi.Interaction;
 
-using MidiBard.Control;
 using MidiBard.Resources;
 using MidiBard.Structs;
 using MidiBard.Util;

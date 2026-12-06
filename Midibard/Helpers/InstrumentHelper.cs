@@ -11,6 +11,7 @@ using Melanchall.DryWetMidi.Common;
 
 using MidiBard.Control;
 using MidiBard.Extensions.Dalamud;
+using MidiBard.Structs;
 
 namespace MidiBard.Util;
 
@@ -21,7 +22,6 @@ internal static class InstrumentHelper
     public static Instrument[] Instruments { get; private set; }
     public static Instrument[] Guitars { get; private set; }
     public static string[] InstrumentStrings { get; private set; }
-    public static readonly byte[] GuitarGroup = { 24, 25, 26, 27, 28 };
     public static IDictionary<SevenBitNumber, uint> ProgramInstruments { get; private set; }
     // Maps instrument rowId → sanitized display name (letters only). Used for compensation dict keys.
     public static Dictionary<int, string> RowIdToName { get; private set; }
@@ -36,7 +36,7 @@ internal static class InstrumentHelper
             .ToArray();
 
         Guitars = Instruments.Where(i => i.IsGuitar).ToArray();
-        InstrumentStrings = Instruments.Select(i => i.FFXIVDisplayName).ToArray();
+        InstrumentStrings = Instruments.Select(i => i.TrackName).ToArray();
 
         ProgramInstruments = new Dictionary<SevenBitNumber, uint>();
         foreach (var (programNumber, instrument) in Instruments.Select((i, index) => (i.ProgramNumber, index)))
@@ -44,20 +44,17 @@ internal static class InstrumentHelper
 
         RowIdToName = Instruments
             .Where(i => i.Row.RowId != 0)
-            .ToDictionary(i => (int)i.Row.RowId, i => SanitizeName(i.FFXIVDisplayName));
+            .ToDictionary(i => (int)i.Row.RowId, i => i.TrackName);
     }
 
-    // Strips all non-letter characters. Used as the key format for compensation dictionaries.
-    public static string SanitizeName(string input) => Regex.Replace(input, "[^a-zA-Z]", "");
-
-    // Reverse lookup: sanitized name → rowId.
-    // Used by InstrumentCompensationConverter to migrate legacy string-keyed JSON
-    // (e.g. "Harp" → 1) to the new int-keyed format transparently on load.
-    public static bool TryGetRowIdBySanitizedName(string sanitizedName, out int rowId)
+    // Reverse lookup: instrument name (track name form, see ToTrackName) → rowId.
+    // Used to migrate legacy string-keyed compensation JSON (e.g. "Harp" → 1) to the int-keyed format on load.
+    public static bool TryGetRowIdByTrackName(string name, out int rowId)
     {
-        foreach (var (id, name) in RowIdToName)
+        var trackName = ToTrackName(name);
+        foreach (var (id, rowName) in RowIdToName)
         {
-            if (name == sanitizedName)
+            if (string.Equals(rowName, trackName, System.StringComparison.OrdinalIgnoreCase))
             {
                 rowId = id;
                 return true;
@@ -71,15 +68,44 @@ internal static class InstrumentHelper
     public static string GetDisplayName(uint rowId) =>
            InstrumentSheet.GetRow(rowId).GetInstrumentDisplayName();
 
-    internal static bool IsGuitar(uint instrumentId) => instrumentId is 24 or 25 or 26 or 27 or 28;
-
-    internal static int GetGuitarTone(uint instrumentId) => instrumentId switch
+    /// <summary>
+    /// The instrument this client plays now, for display: its track name, or "ElectricGuitar (Auto)" while the
+    /// guitar tone follows the notes (any <paramref name="guitarToneMode"/> but OverrideByTrack). Null when none.
+    /// </summary>
+    public static string? GetCurrentInstrumentLabel(GuitarToneMode guitarToneMode)
     {
-        24 => 0,
-        25 => 1,
-        26 => 2,
-        27 => 3,
-        28 => 4,
-        _ => -1
-    };
+        var isAuto = PerformanceState.PlayingGuitar && guitarToneMode != GuitarToneMode.OverrideByTrack;
+        var instrumentId = isAuto
+            ? GuitarInstruments.FromTone(AgentPerformanceMode.CurrentGroupTone)
+            : PerformanceState.CurrentInstrument;
+
+        if (instrumentId == 0)
+            return null;
+
+        return isAuto
+            ? ToTrackName(GetDisplayName(instrumentId).Split(':', '：')[0]) + " (Auto)"
+            : GetTrackName(instrumentId);
+    }
+
+    /// <summary>The name to show for an instrument (see <see cref="ToTrackName"/>); "None" for 0.</summary>
+    public static string GetTrackName(uint rowId)
+    {
+        if (rowId == 0) return "None";
+        if (Instruments != null && rowId < Instruments.Length && Instruments[rowId].Row.RowId == rowId)
+            return Instruments[rowId].TrackName;
+        return ToTrackName(GetDisplayName(rowId));
+    }
+
+    internal static bool IsGuitar(uint instrumentId) => GuitarInstruments.IsGuitar(instrumentId);
+
+    internal static int GetGuitarTone(uint instrumentId) => GuitarInstruments.GetTone(instrumentId);
+
+    /// <summary>
+    /// An instrument name as a default track name: the colons of the guitar names ("Electric Guitar: Clean",
+    /// full-width "：" in Japanese) and the spaces are removed ("ElectricGuitarClean"). Any other character is
+    /// kept, so it works in every client language; the track name parser ignores spaces and colons, so the
+    /// name still resolves.
+    /// </summary>
+    public static string ToTrackName(string instrumentName)
+        => Regex.Replace(instrumentName ?? string.Empty, @"[:：\s]", "");
 }

@@ -1,16 +1,18 @@
-﻿using System.Numerics;
+﻿using System;
+using System.Linq;
+using System.Numerics;
+using System.Threading.Tasks;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 
 using MidiBard.Resources;
-using Dalamud.Interface.Utility.Raii;
-using System.Linq;
 
 namespace MidiBard;
 
-public partial class MainWindow
+internal partial class MainWindow
 {
     private void DrawPlaylistMenu()
     {
@@ -19,9 +21,9 @@ public partial class MainWindow
             DrawImportProgress();
         }
 
-        if (Plugin.Config.TempPlaylistMode)
+        if (_navigator.CurrentPlaylist?.IsTemp == true)
         {
-            ImGuiUtil.DrawColoredBanner("Temp Playlist (not saved)", Style.Colors.Orange);
+            ImUi.DrawColoredBanner("Temp Playlist (not saved)", Style.Colors.Orange);
         }
 
         using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, ImGuiHelpers.ScaledVector2(4, 4)))
@@ -30,11 +32,11 @@ public partial class MainWindow
             {
                 using (ImRaii.Group())
                 {
-                    if (ImGuiUtil.IconButton(FontAwesomeIcon.Plus, "##btnPlaylistImportFile", Language.main_btn_import_file, size: Style.Dimensions.ButtonLarge))
+                    if (ImUi.IconButton(FontAwesomeIcon.Plus, "##btnPlaylistImportFile", Language.main_btn_import_file, size: Style.Dimensions.ButtonLarge))
                         RunImportFileTask();
 
                     ImGui.SameLine();
-                    if (ImGuiUtil.IconButton(FontAwesomeIcon.FolderOpen, "##btnPlaylistImportFolder",
+                    if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##btnPlaylistImportFolder",
                             Language.main_btn_import_folder, size: Style.Dimensions.ButtonLarge))
                         RunImportFolderTask();
                 }
@@ -43,71 +45,71 @@ public partial class MainWindow
             //-------------------
 
             ImGui.SameLine();
-            Vector4? color = Plugin.Config.enableSearching ? Plugin.Config.themeColor : null;
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Search, "##PlaylistSearchBtn", Language.main_btn_search_playlist, color, size: Style.Dimensions.ButtonLarge))
+            Vector4? color = Config.enableSearching ? Config.themeColor : null;
+            if (ImUi.IconButton(FontAwesomeIcon.Search, "##PlaylistSearchBtn", Language.main_btn_search_playlist, color, size: Style.Dimensions.ButtonLarge))
             {
-                Plugin.Config.enableSearching ^= true;
+                Config.enableSearching ^= true;
             }
 
             //-------------------
 
             ImGui.SameLine();
-            ImGuiUtil.IconButton(FontAwesomeIcon.TrashAlt, "##PlaylistClearPlaylistBtn", Language.main_btn_clear_playlist_double_click, size: Style.Dimensions.ButtonLarge);
+            ImUi.IconButton(FontAwesomeIcon.TrashAlt, "##PlaylistClearPlaylistBtn", Language.main_btn_clear_playlist_double_click, size: Style.Dimensions.ButtonLarge);
             if (ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
             {
-                Plugin.PlaylistManager.Clear();
+                PlaylistManager.Clear();
             }
 
             //-------------------
 
             // ImGui.SameLine();
-            // var fontAwesomeIcon = Plugin.Config.UseStandalonePlaylistWindow
+            // var fontAwesomeIcon = Config.UseStandalonePlaylistWindow
             //     ? FontAwesomeIcon.Compress
             //     : FontAwesomeIcon.Expand;
-            // if (ImGuiUtil.IconButton(fontAwesomeIcon, "##btnPlaylistStandalonePlaylist",
+            // if (ImUi.IconButton(fontAwesomeIcon, "##btnPlaylistStandalonePlaylist",
             //         Language.setting_interface_standalone_playlist, size: Style.Dimensions.ButtonLarge))
             // {
-            //     Plugin.Config.UseStandalonePlaylistWindow ^= true;
+            //     Config.UseStandalonePlaylistWindow ^= true;
             // }
 
             //-------------------
 
             ImGui.SameLine();
-            ImGuiUtil.IconButton(FontAwesomeIcon.Eraser, "##ResetPlaylistPlayedStatusBtn", Language.playlist_tooltip_reset_played, size: Style.Dimensions.ButtonLarge);
+            ImUi.IconButton(FontAwesomeIcon.Eraser, "##ResetPlaylistPlayedStatusBtn", Language.playlist_tooltip_reset_played, size: Style.Dimensions.ButtonLarge);
             if (ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
             {
-                Plugin.PlaylistManager.ResetAllSongsPlayedStatusSync();
+                PlaylistManager.ResetAllSongsPlayedStatusSync();
                 // reset filter
-                Plugin.Config.SearchFilterPlayedOption = FilterPlayedSongOptions.ShowAll;
+                Config.SearchFilterPlayedOption = FilterPlayedSongOptions.ShowAll;
             }
 
             //-------------------
 
             ImGui.SameLine();
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.List,
+            if (ImUi.IconButton(FontAwesomeIcon.List,
                 "#ShowPlaylistsBtn",
                 "Playlist Editor",
                 size: Style.Dimensions.ButtonLarge)
             )
             {
-                Plugin.Ui.PlaylistWindow.Toggle();
+                Windows.Toggle<PlaylistWindow>();
             }
             //-------------------
 
             ImGui.SameLine();
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Music,
+            if (ImUi.IconButton(FontAwesomeIcon.Music,
                 "##ShowSongCollectionBtn",
                 "Song Collection",
                 size: Style.Dimensions.ButtonLarge)
             )
             {
-                Plugin.Ui.SongsWindow.Toggle();
+                Windows.Toggle<SongsWindow>();
             }
 
             //-------------------
 
             ImGui.SameLine();
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.EllipsisH,
+            if (ImUi.IconButton(FontAwesomeIcon.EllipsisH,
                 "##PlaylistMoreContextMenuBtn",
                 Language.main_btn_playlist_menu,
                 size: Style.Dimensions.ButtonLarge)
@@ -119,19 +121,35 @@ public partial class MainWindow
 
         DrawMoreMenu();
 
-        if (Plugin.Config.enableSearching)
+        if (Config.enableSearching)
         {
             DrawPlaylistSearchBar();
 
             var isPlaylistFilteredWithoutMatches = searchedPlaylistIndexs.Count == 0
-                && (Plugin.PlaylistManager.CurrentPlaylist?.Songs?.Count ?? 0) > 0
-                && Plugin.Config.enableSearching
-                && (!string.IsNullOrEmpty(PlaylistSearchString) || Plugin.Config.SearchFilterPlayedOption != FilterPlayedSongOptions.ShowAll);
+                && (_navigator.CurrentPlaylist?.Songs?.Count ?? 0) > 0
+                && Config.enableSearching
+                && (!string.IsNullOrEmpty(PlaylistSearchString) || Config.SearchFilterPlayedOption != FilterPlayedSongOptions.ShowAll);
 
             if (isPlaylistFilteredWithoutMatches)
             {
-                ImGuiUtil.DrawColoredBanner(Language.playlist_status_no_matches, Style.Colors.RedVivid);
+                ImUi.DrawColoredBanner(Language.playlist_status_no_matches, Style.Colors.RedVivid);
             }
+        }
+    }
+
+    private async Task ExitTempPlaylistAsync()
+    {
+        try
+        {
+            var savedId = await PlaylistManager.ExitTempPlaylistAsync();
+            IpcProvider.SyncAllSettings();
+            // Clients go back to the leader's saved playlist, not to whichever one they had before
+            if (savedId > 0)
+                IpcProvider.LoadPlaylist(savedId);
+        }
+        catch (Exception e)
+        {
+            DalamudApi.PluginLog.Error(e, "Error leaving the temp playlist");
         }
     }
 
@@ -142,68 +160,71 @@ public partial class MainWindow
         using var popUp = ImRaii.Popup("PlaylistPopupMenu");
         if (!popUp) return;
 
-        if (ImGui.Checkbox("Temporary Playlist Mode", ref Plugin.Config.TempPlaylistMode))
+        var tempMode = _navigator.CurrentPlaylist?.IsTemp == true;
+        if (ImGui.Checkbox("Temporary Playlist Mode", ref tempMode))
         {
-            Plugin.IpcProvider.SyncAllSettings();
-
-            // If the leader is enabling Temp mode and already has a temp playlist loaded,
-            // push it to clients that may have missed the original LoadTempPlaylist broadcast
-            // (e.g. clients that connected after the playlist was created).
-            if (Plugin.Config.TempPlaylistMode)
+            if (tempMode)
             {
-                var tempPlaylist = Plugin.PlaylistManager.CurrentPlaylist;
-                if (tempPlaylist?.IsTemp == true)
-                {
-                    var filePaths = tempPlaylist.Songs
-                        .Where(s => s.Song?.FilePath != null)
-                        .Select(s => s.Song!.FilePath)
-                        .ToArray();
+                // Switch to the temp playlist; the saved playlist is left as it is
+                PlaylistManager.EnterTempPlaylist();
+                IpcProvider.SyncAllSettings();
 
-                    if (filePaths.Length > 0)
-                        Plugin.IpcProvider.LoadTempPlaylist(filePaths);
-                }
+                // Push the temp songs to clients that may have missed the original
+                // LoadTempPlaylist broadcast (e.g. clients that connected after it was created).
+                var filePaths = _navigator.CurrentPlaylist!.Songs
+                    .Where(s => s.Song?.FilePath != null)
+                    .Select(s => s.Song!.FilePath)
+                    .ToArray();
+
+                if (filePaths.Length > 0)
+                    IpcProvider.LoadTempPlaylist(filePaths);
+            }
+            else
+            {
+                _ = ExitTempPlaylistAsync();
             }
         }
 
-        ImGuiUtil.ToolTip("Use Temporary Playlist Mode to try out songs without adding them to your song collection");
+        ImUi.ToolTip("Use Temporary Playlist Mode to try out songs without adding them to your song collection");
 
         ImGui.Separator();
 
         // if (ImGui.MenuItem("Playlist Editor"))
         // {
-        //     Plugin.Ui.PlaylistWindow.Toggle();
+        //     Windows.Toggle<PlaylistWindow>();
         // }
 
         // if (ImGui.MenuItem("Song Collection"))
         // {
-        //     Plugin.Ui.SongsWindow.Toggle();
+        //     Windows.Toggle<SongsWindow>();
         // }
 
         if (ImGui.MenuItem("Tags"))
         {
-            Plugin.Ui.TagsWindow.Toggle();
+            Windows.Toggle<TagsWindow>();
         }
 
-        if (ImGui.MenuItem("Import Rules"))
+        if (ImGui.MenuItem(Language.playlist_menu_import_rules))
         {
-            Plugin.Ui.ExtractionRulesWindow.Toggle();
+            Windows.Toggle<ExtractionRulesWindow>();
         }
+        ImUi.ToolTip(Language.playlist_menu_import_rules_tooltip);
 
         if (ImGui.MenuItem("Midi Editor"))
         {
-            Plugin.Ui.MidiEditorWindow.Toggle();
+            Windows.Toggle<MidiEditorWindow>();
         }
 
         if (ImGui.MenuItem("Backup"))
         {
-            Plugin.Ui.BackupWindow.Toggle();
+            Windows.Toggle<BackupWindow>();
         }
 
         ImGui.Separator();
 
         if (ImGui.MenuItem(Language.window_online_midi_browser))
         {
-            Plugin.Ui.BardMusicLibraryWindow.Toggle();
+            Windows.Toggle<BardMusicLibraryWindow>();
         }
     }
 }

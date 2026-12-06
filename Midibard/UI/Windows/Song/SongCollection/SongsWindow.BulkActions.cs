@@ -7,12 +7,12 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
-using MidiBard.Resources;
 using MidiBard.Playlist;
+using MidiBard.Resources;
 
 namespace MidiBard;
 
-public partial class SongsWindow
+internal partial class SongsWindow
 {
     private void DrawDeleteAllSongsPopup()
     {
@@ -28,7 +28,7 @@ public partial class SongsWindow
         ImGui.Text(Language.songs_popup_delete_all_body2);
         ImGui.Spacing();
 
-        if (ImGuiUtil.DangerButton($"{Language.songs_popup_delete_all_btn}##DeleteAllSongsConfirmBtn"))
+        if (ImUi.ButtonStyled($"{Language.songs_popup_delete_all_btn}##DeleteAllSongsConfirmBtn", ImUiTone.Danger))
         {
             if (ImGui.GetIO().KeyCtrl)
             {
@@ -36,7 +36,7 @@ public partial class SongsWindow
                 ImGui.CloseCurrentPopup();
             }
         }
-        ImGuiUtil.ToolTip(Language.common_tooltip_confirm);
+        ImUi.ToolTip(Language.common_tooltip_confirm);
 
         ImGui.SameLine();
         if (ImGui.Button(Language.common_action_cancel))
@@ -90,11 +90,11 @@ public partial class SongsWindow
         ImGui.SetNextItemWidth(-1);
         ImGui.Combo("##AddToPlaylistTargetCombo", ref _selectedPlaylistTargetIndex, labels, 10);
 
-        if (ImGuiUtil.SuccessButton($"{Language.songs_popup_add_to_playlist_confirm}##AddSelectedSongsToPlaylistConfirm"))
+        if (ImUi.ButtonStyled($"{Language.songs_popup_add_to_playlist_confirm}##AddSelectedSongsToPlaylistConfirm", ImUiTone.Success))
             _ = AddSelectedSongsToPlaylistAsync();
 
         ImGui.SameLine();
-        if (ImGuiUtil.DangerButton($"{Language.common_action_cancel}##AddToPlaylistCancel"))
+        if (ImUi.ButtonStyled($"{Language.common_action_cancel}##AddToPlaylistCancel", ImUiTone.Danger))
             ImGui.CloseCurrentPopup();
     }
 
@@ -103,7 +103,7 @@ public partial class SongsWindow
         _isLoadingPlaylistTargets = true;
         try
         {
-            var playlists = await Plugin.PlaylistManager.GetAllPlaylistsAsync();
+            var playlists = await PlaylistManager.GetAllPlaylistsAsync();
             _playlistTargets.Clear();
             _playlistTargets.AddRange(playlists.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase));
 
@@ -136,7 +136,7 @@ public partial class SongsWindow
         }
 
         var target = _playlistTargets[_selectedPlaylistTargetIndex];
-        var playlist = await ServiceContainer.PlaylistRepository.GetByIdAsync(target.Id);
+        var playlist = await _database.PlaylistRepository.GetByIdAsync(target.Id);
         if (playlist == null)
         {
             _messageDisplay.ShowError("Target playlist was not found.");
@@ -157,7 +157,7 @@ public partial class SongsWindow
             return;
         }
 
-        var ok = await ServiceContainer.PlaylistSongService.BulkAddSongsAsync(target.Id, idsToAdd);
+        var ok = await _database.PlaylistSongService.BulkAddSongsAsync(target.Id, idsToAdd);
         if (!ok)
         {
             _messageDisplay.ShowError("Failed to add selected songs to playlist.");
@@ -168,9 +168,9 @@ public partial class SongsWindow
         _messageDisplay.ShowSuccess($"Added {idsToAdd.Count} song(s) to '{target.Name}'.{(skipped > 0 ? $" Skipped {skipped} duplicate(s)." : string.Empty)}");
 
         // Keep other windows/clients in sync.
-        Plugin.IpcProvider.LoadPlaylist(target.Id);
-        if (Plugin.Ui.PlaylistWindow.IsOpen)
-            await Plugin.Ui.PlaylistWindow.LoadPlaylistsAsync();
+        IpcProvider.LoadPlaylist(target.Id);
+        if (Windows.IsOpen<PlaylistWindow>())
+            if (Windows.TryGet<PlaylistWindow>(out var playlistWindow)) await playlistWindow.LoadPlaylistsAsync(); // reloads on open otherwise
 
         _closeAddToPlaylistPopup = true;
     }
@@ -223,7 +223,7 @@ public partial class SongsWindow
 
         var tagNames = _tagTargets.Select(t => t.Name).ToList();
         ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
-        _bulkTagCombo.Draw("##BulkTagTargetCombo", tagNames, ref _selectedTagTargetName, 8);
+        ImUi.SearchCombo("##BulkTagTargetCombo", tagNames, ref _selectedTagTargetName, maxVisible: 8);
 
         ImGui.Spacing();
 
@@ -232,13 +232,13 @@ public partial class SongsWindow
             : $"{Language.songs_popup_bulk_tag_remove_confirm}##BulkTagConfirm";
 
         var bulkTagClicked = _bulkTagAdd
-            ? ImGuiUtil.SuccessButton(actionLabel)
-            : ImGuiUtil.DangerButton(actionLabel);
+            ? ImUi.ButtonStyled(actionLabel, ImUiTone.Success)
+            : ImUi.ButtonStyled(actionLabel, ImUiTone.Danger);
         if (bulkTagClicked)
             _ = BulkApplyTagAsync();
 
         ImGui.SameLine();
-        if (ImGuiUtil.DangerButton($"{Language.common_action_cancel}##BulkTagCancel"))
+        if (ImUi.ButtonStyled($"{Language.common_action_cancel}##BulkTagCancel", ImUiTone.Danger))
             ImGui.CloseCurrentPopup();
     }
 
@@ -247,7 +247,7 @@ public partial class SongsWindow
         _isLoadingTagTargets = true;
         try
         {
-            var tags = await ServiceContainer.TagService.GetAllAsync();
+            var tags = await _database.TagService.GetAllAsync();
             _tagTargets.Clear();
             _tagTargets.AddRange(tags);
             if (!_tagTargets.Any(t => t.Name == _selectedTagTargetName))
@@ -283,7 +283,7 @@ public partial class SongsWindow
             _messageDisplay.ShowError("Selected tag not found.");
             return;
         }
-        var songs = await ServiceContainer.SongService.GetByIdsAsync(_selectedSongIds);
+        var songs = await _database.SongService.GetByIdsAsync(_selectedSongIds);
 
         var modified = new List<Song>();
         int affected = 0;
@@ -318,7 +318,7 @@ public partial class SongsWindow
             return;
         }
 
-        await ServiceContainer.SongService.BulkUpdateAsync(modified);
+        await _database.SongService.BulkUpdateAsync(modified);
 
         var action = _bulkTagAdd ? "Added" : "Removed";
         var skipped = songs.Count - affected;
@@ -343,7 +343,7 @@ public partial class SongsWindow
         ImGui.Text(Language.songs_popup_delete_all_body2);
         ImGui.Spacing();
 
-        if (ImGuiUtil.DangerButton($"{Language.songs_popup_delete_selected_btn}##DeleteSelectedSongsConfirmBtn"))
+        if (ImUi.ButtonStyled($"{Language.songs_popup_delete_selected_btn}##DeleteSelectedSongsConfirmBtn", ImUiTone.Danger))
         {
             _ = DeleteSelectedSongsAsync();
             ImGui.CloseCurrentPopup();
@@ -371,14 +371,14 @@ public partial class SongsWindow
         ImGui.Spacing();
 
         ImGui.Checkbox($"{Language.songs_popup_stamp_ids_fill_gaps}##StampIdsFillGaps", ref _stampIdsFillGaps);
-        ImGuiUtil.ToolTip(Language.songs_popup_stamp_ids_fill_gaps_tooltip);
+        ImUi.ToolTip(Language.songs_popup_stamp_ids_fill_gaps_tooltip);
 
         ImGui.Checkbox($"{Language.songs_popup_stamp_ids_rename_assoc}##StampIdsRenameAssoc", ref _stampIdsRenameAssociated);
-        ImGuiUtil.ToolTip(Language.songs_popup_stamp_ids_rename_assoc_tooltip);
+        ImUi.ToolTip(Language.songs_popup_stamp_ids_rename_assoc_tooltip);
 
         ImGui.Spacing();
 
-        if (ImGuiUtil.SuccessButton($"{Language.songs_popup_stamp_ids_confirm}##StampIdsConfirmBtn"))
+        if (ImUi.ButtonStyled($"{Language.songs_popup_stamp_ids_confirm}##StampIdsConfirmBtn", ImUiTone.Success))
         {
             _ = StampIdsAsync(_stampIdsFillGaps, _stampIdsRenameAssociated);
             ImGui.CloseCurrentPopup();
@@ -408,7 +408,7 @@ public partial class SongsWindow
         ImGui.BulletText(Language.common_label_duration);
         ImGui.BulletText(Language.playlist_col_file_modified);
 
-        if (Plugin.Config.UseSyncByFileId)
+        if (Config.UseSyncByFileId)
         {
             ImGui.BulletText(Language.songs_popup_sync_file_id_recovery);
         }
@@ -424,9 +424,9 @@ public partial class SongsWindow
         ImGui.Checkbox($"{Language.common_label_tags}##SyncFieldTags", ref _syncFieldTags);
         ImGui.Spacing();
 
-        if (ImGuiUtil.SuccessButton($"{Language.songs_popup_sync_confirm}##SyncFileDataConfirmBtn"))
+        if (ImUi.ButtonStyled($"{Language.songs_popup_sync_confirm}##SyncFileDataConfirmBtn", ImUiTone.Success))
         {
-            ExecuteSyncFileDataWithFields();
+            _ = ExecuteSyncFileDataWithFieldsAsync();
             ImGui.CloseCurrentPopup();
         }
 

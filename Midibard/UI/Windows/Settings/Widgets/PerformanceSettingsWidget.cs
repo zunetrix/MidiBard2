@@ -1,22 +1,22 @@
 ﻿using System;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
+using MidiBard.Control.MidiControl;
+using MidiBard.Ipc;
 using MidiBard.Resources;
 using MidiBard.Util;
-using MidiBard.Extensions.General;
-using MidiBard.Extensions.Dalamud;
-using Dalamud.Interface.ImGuiNotification;
-using System.Linq;
 
 namespace MidiBard;
 
-public sealed class PerformanceSettingsWidget : Widget
+internal sealed class PerformanceSettingsWidget : Widget
 {
     private static CultureInfo? _labelsCulture;
     private static string[]? _toneModeLabels;
@@ -54,11 +54,15 @@ public sealed class PerformanceSettingsWidget : Widget
         ];
     }
 
-    private readonly Plugin _plugin;
+    private Configuration Config { get; }
+    private IpcProvider IpcProvider { get; }
+    private PlaybackSession PlaybackSession { get; }
 
-    public PerformanceSettingsWidget(Plugin plugin)
+    public PerformanceSettingsWidget(Configuration config, IpcProvider ipcProvider, PlaybackSession playbackSession)
     {
-        _plugin = plugin;
+        Config = config;
+        IpcProvider = ipcProvider;
+        PlaybackSession = playbackSession;
     }
 
     public override void Draw()
@@ -66,131 +70,121 @@ public sealed class PerformanceSettingsWidget : Widget
         EnsureLabelsValid();
         DrawInstrumentNameReferenceWindow();
 
-        var cfg = _plugin.Config;
+        var cfg = Config;
 
-        // Instrument switching
-
-        if (ImGui.Checkbox(Language.setting_perf_auto_switch_instrument_trackname, ref cfg.bmpTrackNames))
-            _plugin.IpcProvider.SyncAllSettings();
-        ImGuiUtil.ToolTip(Language.setting_perf_auto_switch_instrument_trackname_tooltip);
-
-        ImGui.SameLine();
-        if (ImGuiUtil.InfoIconButton(FontAwesomeIcon.InfoCircle, "BtnInstrumentsNameReference", "Click to show instruments name reference"))
-            _showInstrumentNameReferenceWindow ^= true;
-
-        ImGui.Checkbox(Language.setting_perf_auto_switch_instrument_filename, ref cfg.autoSwitchInstrumentBySongName);
-        ImGuiUtil.ToolTip(Language.setting_perf_auto_switch_instrument_filename_tooltip);
-
-        ImGui.Checkbox(Language.setting_perf_auto_transpose_filename, ref cfg.autoTransposeBySongName);
-        ImGuiUtil.ToolTip(Language.setting_perf_auto_transpose_filename_tooltip);
-
-        // MIDI processing
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.Spacing();
-
-        if (ImGui.Checkbox(Language.setting_perf_auto_align_midi, ref cfg.AlignMidi))
-            _plugin.IpcProvider.SyncAllSettings();
-        ImGuiUtil.ToolTip(Language.setting_perf_auto_align_midi_tooltip);
-
-        if (cfg.AlignMidi)
+        using (ImUi.Card("Instruments", FontAwesomeIcon.Music))
         {
-            ImGui.Spacing();
-            ImGui.Indent(ImGui.GetStyle().IndentSpacing * 2);
-            ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
-            if (ImGui.InputDouble("Align start offset", ref cfg.AlignMidiStartOffset, 0.1f, 0.1f,
-                    $" {cfg.AlignMidiStartOffset:f2} s", ImGuiInputTextFlags.AutoSelectAll))
+            if (ImGui.Checkbox(Language.setting_perf_auto_switch_instrument_trackname, ref cfg.bmpTrackNames))
+                IpcProvider.SyncAllSettings();
+            ImUi.ToolTip(Language.setting_perf_auto_switch_instrument_trackname_tooltip);
+
+            ImGui.SameLine();
+            if (ImUi.IconButtonStyled(FontAwesomeIcon.InfoCircle, ImUiTone.Info, "BtnInstrumentsNameReference", Language.name_ref_open))
+                _showInstrumentNameReferenceWindow ^= true;
+
+            ImGui.Checkbox(Language.setting_perf_auto_switch_instrument_filename, ref cfg.autoSwitchInstrumentBySongName);
+            ImUi.ToolTip(Language.setting_perf_auto_switch_instrument_filename_tooltip);
+
+            ImGui.Checkbox(Language.setting_perf_auto_transpose_filename, ref cfg.autoTransposeBySongName);
+            ImUi.ToolTip(Language.setting_perf_auto_transpose_filename_tooltip);
+        }
+
+        ImGui.Spacing();
+
+        using (ImUi.Card("MIDI Processing", FontAwesomeIcon.FileAudio))
+        {
+            if (ImGui.Checkbox(Language.setting_perf_auto_align_midi, ref cfg.AlignMidi))
+                IpcProvider.SyncAllSettings();
+            ImUi.ToolTip(Language.setting_perf_auto_align_midi_tooltip);
+
+            if (cfg.AlignMidi)
             {
-                cfg.AlignMidiStartOffset = Math.Clamp(cfg.AlignMidiStartOffset, 0f, 10f);
-                _plugin.IpcProvider.SyncAllSettings();
+                ImGui.Spacing();
+                ImGui.Indent(ImGui.GetStyle().IndentSpacing * 2);
+                ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
+                if (ImGui.InputDouble("Align start offset", ref cfg.AlignMidiStartOffset, 0.1f, 0.1f,
+                        $" {cfg.AlignMidiStartOffset:f2} s", ImGuiInputTextFlags.AutoSelectAll))
+                {
+                    cfg.AlignMidiStartOffset = Math.Clamp(cfg.AlignMidiStartOffset, 0f, 10f);
+                    IpcProvider.SyncAllSettings();
+                }
+                if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+                {
+                    cfg.AlignMidiStartOffset = 0;
+                    IpcProvider.SyncAllSettings();
+                }
+                ImUi.ToolTip("New song start offset, right click to reset");
+                ImGui.Unindent(ImGui.GetStyle().IndentSpacing * 2);
+            }
+
+            if (ImGui.Checkbox(Language.setting_perf_auto_adapt_notes, ref cfg.AdaptNotesOOR))
+                IpcProvider.SyncAllSettings();
+            ImUi.ToolTip(Language.setting_perf_auto_adapt_notes_tooltip);
+
+            ImGui.Text(Language.setting_perf_anti_note_stack);
+            if (ImUi.EnumCombo("##AntiStackNote", ref cfg.AntiStackType, labelsOverride: _antiStackNoteLabels))
+                IpcProvider.SyncAllSettings();
+        }
+
+        ImGui.Spacing();
+
+        using (ImUi.Card("Playback", FontAwesomeIcon.Play))
+        {
+            ImGui.Text(Language.setting_perf_tone_mode);
+            if (ImUi.EnumCombo("##GuitarToneMode", ref cfg.GuitarToneMode, labelsOverride: _toneModeLabels, toolTips: _toneModeToolTips))
+                IpcProvider.SyncAllSettings();
+            ImUi.ToolTip(Language.setting_perf_tone_mode_tooltip);
+
+            ImGui.Text(Language.setting_perf_play_speed);
+            if (ImGui.InputFloat("##PlaySpeed", ref cfg.PlaySpeed, 0.1f, 0.5f,
+                    PlaybackSession.Current?.GetBpmLabel(), ImGuiInputTextFlags.AutoSelectAll))
+            {
+                cfg.PlaySpeed = cfg.PlaySpeed.Clamp(0.1f, 10f);
+                PlaybackSession.Current.SetSpeed(cfg.PlaySpeed);
+            }
+            if (ImGui.IsItemHovered() && ImGui.IsItemClicked(ImGuiMouseButton.Right))
+            {
+                cfg.PlaySpeed = 1;
+                PlaybackSession.Current.SetSpeed(cfg.PlaySpeed);
+            }
+            ImUi.ToolTip(Language.setting_perf_play_speed_tooltip);
+
+            ImGui.Text(Language.setting_perf_global_transpose);
+            if (ImGui.InputInt("##GlobalTranspose", ref cfg.TransposeGlobal, 12))
+            {
+                PlaybackSession.SetTransposeGlobal(cfg.TransposeGlobal);
+                IpcProvider.GlobalTranspose(cfg.TransposeGlobal);
             }
             if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
             {
-                cfg.AlignMidiStartOffset = 0;
-                _plugin.IpcProvider.SyncAllSettings();
+                PlaybackSession.SetTransposeGlobal(0);
+                IpcProvider.GlobalTranspose(cfg.TransposeGlobal);
             }
-            ImGuiUtil.ToolTip("New song start offset, right click to reset");
-            ImGui.Unindent(ImGui.GetStyle().IndentSpacing * 2);
-        }
+            ImUi.ToolTip(Language.setting_perf_transpose_tooltip);
 
-        if (ImGui.Checkbox(Language.setting_perf_auto_adapt_notes, ref cfg.AdaptNotesOOR))
-            _plugin.IpcProvider.SyncAllSettings();
-        ImGuiUtil.ToolTip(Language.setting_perf_auto_adapt_notes_tooltip);
-
-        ImGui.Text(Language.setting_perf_anti_note_stack);
-        if (ImGuiUtil.EnumCombo("##AntiStackNote", ref cfg.AntiStackType, labelsOverride: _antiStackNoteLabels))
-            _plugin.IpcProvider.SyncAllSettings();
-
-        // Playback controls
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.Spacing();
-
-        ImGui.Text(Language.setting_perf_tone_mode);
-        if (ImGuiUtil.EnumCombo("##GuitarToneMode", ref cfg.GuitarToneMode, labelsOverride: _toneModeLabels, toolTips: _toneModeToolTips))
-            _plugin.IpcProvider.SyncAllSettings();
-        ImGuiUtil.ToolTip(Language.setting_perf_tone_mode_tooltip);
-
-        ImGui.Text(Language.setting_perf_play_speed);
-        if (ImGui.InputFloat("##PlaySpeed", ref cfg.PlaySpeed, 0.1f, 0.5f,
-                _plugin.CurrentBardPlayback?.GetBpmLabel(), ImGuiInputTextFlags.AutoSelectAll))
-        {
-            cfg.PlaySpeed = cfg.PlaySpeed.Clamp(0.1f, 10f);
-            _plugin.CurrentBardPlayback.SetSpeed(cfg.PlaySpeed);
-        }
-        if (ImGui.IsItemHovered() && ImGui.IsItemClicked(ImGuiMouseButton.Right))
-        {
-            cfg.PlaySpeed = 1;
-            _plugin.CurrentBardPlayback.SetSpeed(cfg.PlaySpeed);
-        }
-        ImGuiUtil.ToolTip(Language.setting_perf_play_speed_tooltip);
-
-        ImGui.Text(Language.setting_perf_global_transpose);
-        if (ImGui.InputInt("##GlobalTranspose", ref cfg.TransposeGlobal, 12))
-        {
-            cfg.SetTransposeGlobal(cfg.TransposeGlobal, _plugin);
-            _plugin.IpcProvider.GlobalTranspose(cfg.TransposeGlobal);
-        }
-        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-        {
-            cfg.SetTransposeGlobal(0, _plugin);
-            _plugin.IpcProvider.GlobalTranspose(cfg.TransposeGlobal);
-        }
-        ImGuiUtil.ToolTip(Language.setting_perf_transpose_tooltip);
-
-        ImGui.Text(Language.setting_perf_delay_between_songs);
-        if (ImGui.InputFloat("##SecondsBetweenTracks", ref cfg.SecondsBetweenTracks, 0.5f, 0.5f,
-                $" {cfg.SecondsBetweenTracks:f2} s", ImGuiInputTextFlags.AutoSelectAll))
-        {
-            cfg.SecondsBetweenTracks = Math.Max(0, cfg.SecondsBetweenTracks);
-            _plugin.IpcProvider.SyncAllSettings();
-        }
-        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-        {
-            cfg.SecondsBetweenTracks = 3;
-            _plugin.IpcProvider.SyncAllSettings();
-        }
-        ImGuiUtil.ToolTip(Language.setting_perf_song_delay_tooltip);
-
-        ImGui.Text(Language.setting_perf_default_instrument);
-        DrawDefaultInstrumentComboBox();
-        ImGuiUtil.HelpMarker(Language.setting_perf_default_instrument_tooltip);
-
-        using (ImRaii.Disabled(_plugin.Config.DefaultInstrumentId == 0))
-        {
-            if (ImGui.Checkbox(Language.setting_perf_force_default_instrument, ref _plugin.Config.ForceDefaultInstrument))
+            ImGui.Text(Language.setting_perf_delay_between_songs);
+            if (ImGui.InputFloat("##SecondsBetweenTracks", ref cfg.SecondsBetweenTracks, 0.5f, 0.5f,
+                    $" {cfg.SecondsBetweenTracks:f2} s", ImGuiInputTextFlags.AutoSelectAll))
             {
-                _plugin.IpcProvider.SyncAllSettings();
+                cfg.SecondsBetweenTracks = Math.Max(0, cfg.SecondsBetweenTracks);
+                IpcProvider.SyncAllSettings();
             }
-            ImGuiUtil.ToolTip(Language.setting_perf_force_default_instrument_tooltip);
+            if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+            {
+                cfg.SecondsBetweenTracks = 3;
+                IpcProvider.SyncAllSettings();
+            }
+            ImUi.ToolTip(Language.setting_perf_song_delay_tooltip);
+
+            DefaultInstrumentSelector.Draw(Config, IpcProvider);
         }
 
-        // Game keyboard window
-        ImGui.Spacing();
-        ImGui.Separator();
         ImGui.Spacing();
 
-        DrawKeyboardScale();
+        using (ImUi.Card(Language.setting_perf_keyboard_scale, FontAwesomeIcon.Keyboard))
+        {
+            DrawKeyboardScale();
+        }
     }
 
     // Scale of the in-game performance keyboard addon. Read live from the game, which persists the value itself.
@@ -206,17 +200,17 @@ public sealed class PerformanceSettingsWidget : Widget
                 Playlib.SetKeyboardScale(scale);
             if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
                 Playlib.SetKeyboardScale(Playlib.DefaultKeyboardScale);
-            ImGuiUtil.ToolTip(available ? Language.setting_perf_keyboard_scale_tooltip : Language.setting_perf_keyboard_scale_unavailable);
+            ImUi.ToolTip(available ? Language.setting_perf_keyboard_scale_tooltip : Language.setting_perf_keyboard_scale_unavailable);
 
             ImGui.SameLine();
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Undo, "##ResetKeyboardScale", Language.setting_perf_keyboard_scale_reset))
+            if (ImUi.IconButton(FontAwesomeIcon.Undo, "##ResetKeyboardScale", Language.setting_perf_keyboard_scale_reset))
                 Playlib.SetKeyboardScale(Playlib.DefaultKeyboardScale);
         }
 
         if (!available)
         {
             ImGui.SameLine();
-            ImGuiUtil.HelpMarker(Language.setting_perf_keyboard_scale_unavailable);
+            ImUi.HelpMarker(Language.setting_perf_keyboard_scale_unavailable);
         }
     }
 
@@ -224,82 +218,83 @@ public sealed class PerformanceSettingsWidget : Widget
     {
         if (!_showInstrumentNameReferenceWindow) return;
 
+        ImGui.SetNextWindowSize(ImGuiHelpers.ScaledVector2(560, 520), ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowSizeConstraints(
-            new Vector2(250, 100) * ImGuiHelpers.GlobalScale,
+            new Vector2(300, 150) * ImGuiHelpers.GlobalScale,
             ImGuiHelpers.MainViewport.Size);
 
-        if (ImGui.Begin("Track Name References For Auto-Switch Instruments", ref _showInstrumentNameReferenceWindow))
+        if (ImGui.Begin($"{Language.name_ref_window_title}###InstrumentNameReference", ref _showInstrumentNameReferenceWindow))
         {
-            if (ImGui.Button("Copy All##CopyAllReferenceNamesBtn"))
-            {
-                var result = string.Join(Environment.NewLine,
-                    InstrumentHelper.Instruments
-                    .Where(instrument => instrument.Row.RowId > 0)
-                    .Select(instrument =>
-                        $"{instrument.Row.RowId} - {instrument.FFXIVDisplayName}"
-                    )
-                );
-                ImGui.SetClipboardText(result);
-                ImGuiUtil.AddNotification(NotificationType.Info, "Copied to clipboard");
-            }
-
+            ImUi.TextMuted(Language.name_ref_help.Split('\n')[0]);
+            ImUi.HelpMarker(Language.name_ref_help);
             ImGui.Spacing();
-
-            if (ImGui.BeginTable("###InstrumentReferenceTable", 3,
-                    ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.RowBg))
-            {
-                ImGui.TableSetupColumn("ID", ImGuiTableColumnFlags.WidthFixed);
-                ImGui.TableSetupColumn("##InstrumentImage", ImGuiTableColumnFlags.WidthFixed);
-                ImGui.TableSetupColumn("Track Name", ImGuiTableColumnFlags.WidthStretch);
-                ImGui.TableHeadersRow();
-
-                foreach (var instrument in InstrumentHelper.Instruments)
-                {
-                    if (instrument.Row.RowId == 0) continue;
-                    ImGui.TableNextColumn();
-                    ImGui.Text($"{instrument.Row.RowId}");
-
-                    ImGui.TableNextColumn();
-                    DalamudApi.TextureProvider.DrawIcon(instrument.IconId, ImGuiHelpers.ScaledVector2(40, 40));
-
-                    ImGui.TableNextColumn();
-                    ImGui.AlignTextToFramePadding();
-                    ImGuiUtil.TextCopyable(instrument.FFXIVDisplayName);
-                    ImGuiUtil.ToolTip("Click to copy");
-                }
-                ImGui.EndTable();
-            }
+            DrawInstrumentNameReferenceTable();
         }
         ImGui.End();
     }
 
-    private void DrawDefaultInstrumentComboBox()
+    private static void DrawInstrumentNameReferenceTable()
     {
-        if (!ImGui.BeginCombo("##DefaultInstrumentCombo",
-                InstrumentHelper.InstrumentStrings[_plugin.Config.DefaultInstrumentId],
-                ImGuiComboFlags.HeightLarge))
+        using var table = ImRaii.Table("##InstrumentReferenceTable", 5,
+            ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX |
+            ImGuiTableFlags.ScrollY | ImGuiTableFlags.NoSavedSettings);
+        if (!table) return;
+
+        var iconSize = ImGuiHelpers.ScaledVector2(32, 32);
+        ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthFixed);
+        ImGui.TableSetupColumn("##icon", ImGuiTableColumnFlags.WidthFixed, iconSize.X);
+        ImGui.TableSetupColumn(Language.name_ref_col_name, ImGuiTableColumnFlags.WidthStretch, 1f);
+        ImGui.TableSetupColumn(Language.name_ref_col_accepted, ImGuiTableColumnFlags.WidthStretch, 1.2f);
+        ImGui.TableSetupColumn("##actions", ImGuiTableColumnFlags.WidthFixed);
+        ImGui.TableSetupScrollFreeze(0, 1);
+
+        // header row: column names, and "copy all" in the actions column
+        ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
+        for (int column = 0; column < 4; column++)
         {
-            return;
+            ImGui.TableSetColumnIndex(column);
+            ImGui.TableHeader(ImGui.TableGetColumnName(column));
+        }
+        ImGui.TableSetColumnIndex(4);
+        if (ImUi.IconButton(FontAwesomeIcon.Copy, "##CopyAllReferenceNamesBtn", Language.name_ref_copy_all))
+        {
+            var result = string.Join(Environment.NewLine,
+                InstrumentHelper.Instruments
+                    .Where(instrument => instrument.Row.RowId > 0)
+                    .Select(instrument => $"{instrument.Row.RowId} - {instrument.TrackName}"));
+            ImGui.SetClipboardText(result);
+            DalamudApi.ShowNotification(Language.name_ref_copied, NotificationType.Info, 3000);
         }
 
-        ImGui.GetWindowDrawList().ChannelsSplit(2);
-        for (uint i = 0; i < InstrumentHelper.Instruments.Length; i++)
+        foreach (var instrument in InstrumentHelper.Instruments)
         {
-            var instrument = InstrumentHelper.Instruments[i];
-            ImGui.GetWindowDrawList().ChannelsSetCurrent(1);
-            DalamudApi.TextureProvider.DrawIcon(instrument.IconId, ImGuiHelpers.ScaledVector2(ImGui.GetTextLineHeightWithSpacing()));
+            var rowId = instrument.Row.RowId;
+            if (rowId == 0) continue;
 
-            ImGui.SameLine();
-            ImGui.GetWindowDrawList().ChannelsSetCurrent(0);
+            using var id = ImRaii.PushId((int)rowId);
+            ImGui.TableNextRow();
+
+            ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
-            if (ImGui.Selectable($"{instrument.InstrumentString}####DefaultInstrument_{i}",
-                    _plugin.Config.DefaultInstrumentId == i, ImGuiSelectableFlags.SpanAllColumns))
+            ImGui.TextUnformatted($"{rowId}");
+
+            ImGui.TableNextColumn();
+            DalamudApi.TextureProvider.DrawIcon(instrument.IconId, iconSize);
+
+            ImGui.TableNextColumn();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(instrument.TrackName);
+
+            ImGui.TableNextColumn();
+            ImGui.AlignTextToFramePadding();
+            ImUi.TextMuted(string.Join(", ", TrackInfo.GetAcceptedNames(rowId)));
+
+            ImGui.TableNextColumn();
+            if (ImUi.IconButton(FontAwesomeIcon.Copy, "##CopyName", Language.name_ref_copy))
             {
-                _plugin.Config.DefaultInstrumentId = i;
-                _plugin.IpcProvider.SyncAllSettings();
+                ImGui.SetClipboardText(instrument.TrackName);
+                DalamudApi.ShowNotification(Language.name_ref_copied, NotificationType.Info, 3000);
             }
         }
-        ImGui.GetWindowDrawList().ChannelsMerge();
-        ImGui.EndCombo();
     }
 }

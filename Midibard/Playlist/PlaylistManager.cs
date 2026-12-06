@@ -5,10 +5,13 @@ using System.Linq;
 using System.Threading.Tasks;
 
 using MidiBard.Control;
+using MidiBard.Control.MidiControl;
+using MidiBard.Control.SongFlow;
+using MidiBard.Extensions.Dalamud.Party;
+using MidiBard.Extensions.DryWetMidi;
+using MidiBard.Ipc;
 using MidiBard.Playlist;
 using MidiBard.Playlist.Helpers;
-using MidiBard.Extensions.DryWetMidi;
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Structs;
 
 namespace MidiBard;
@@ -25,92 +28,92 @@ internal enum PlaylistSongLoadResult
 
 internal class PlaylistManager
 {
-    private Plugin Plugin { get; }
-
-    private Playlist.Playlist? _currentPlaylist;
-
+    private readonly Configuration _config;
+    private readonly IpcProvider _ipc;
+    private readonly PlaylistNavigator _navigator;
     private readonly CurrentSongController _currentSongController;
     private readonly PlaylistCrudHelper _crudHelper;
     private readonly PlaylistSongStateManager _stateManager;
     private readonly SongFileOperationHelper _fileHelper;
     private readonly PlaylistUiHelper _uiHelper;
 
-    public PlaylistSong? CurrentPlayingSong => _currentSongController.CurrentPlayingSong;
+    // Current playlist and song live in the navigator; this class loads and changes playlists.
+    private Playlist.Playlist? CurrentPlaylist => _navigator.CurrentPlaylist;
 
-    // Guard against double-increment when Playback_Finished and Stop() both call SetCurrentSongAsPlayed
-    // concurrently (e.g. user clicks Stop during PerformWaiting after song finishes naturally).
-    private volatile bool _currentSongPlayedMarked = false;
+    // The in-memory temp playlist, kept while switching back to a saved playlist this session.
+    private Playlist.Playlist? _tempPlaylist;
+    // The saved playlist to go back to when leaving the temp playlist.
+    private int _savedPlaylistId;
 
-    public Playlist.Playlist? CurrentPlaylist
+    private readonly DatabaseAccessor _database;
+
+    private readonly PlaybackSession _session;
+    // Lazy: these call back into this class
+    private readonly Lazy<SongLoader> _songLoader;
+    private readonly Lazy<SongPlayer> _songPlayer;
+    private readonly Lazy<SongFlowCoordinator> _songFlow;
+    private readonly Lazy<ChatWatcher> _chatWatcher;
+
+    public PlaylistManager(
+        Configuration config,
+        IpcProvider ipc,
+        DatabaseAccessor database,
+        PlaybackSession session,
+        PlaylistNavigator navigator,
+        Lazy<SongLoader> songLoader,
+        Lazy<SongPlayer> songPlayer,
+        Lazy<SongFlowCoordinator> songFlow,
+        Lazy<ChatWatcher> chatWatcher)
     {
-        get => _currentPlaylist;
-        set
-        {
-            _currentPlaylist = value;
-            if (_currentPlaylist != null && !_currentPlaylist.IsTemp)
-                Plugin.IpcProvider.LoadPlaylist(_currentPlaylist.Id);
-        }
-    }
+        _config = config;
+        _ipc = ipc;
+        _database = database;
+        _session = session;
+        _navigator = navigator;
+        _songLoader = songLoader;
+        _songPlayer = songPlayer;
+        _songFlow = songFlow;
+        _chatWatcher = chatWatcher;
 
-    public int CurrentSongIndex
-    {
-        get => _currentSongController.GetCurrentSongIndex(_currentPlaylist);
-        set
-        {
-            if (value < 0 || _currentPlaylist == null || value >= _currentPlaylist.Songs.Count)
-            {
-                _currentSongController.Clear();
-                return;
-            }
-            _currentSongController.SetCurrentSongByIndex(value, _currentPlaylist);
-        }
-    }
-
-    /// <summary>
-    /// Get the current song index based on identity reference (not stored directly).
-    /// Returns -1 if no song is currently playing.
-    /// </summary>
-    public int GetCurrentSongIndex()
-    {
-        return _currentSongController.GetCurrentSongIndex(_currentPlaylist);
-    }
-
-    public PlaylistManager(Plugin plugin)
-    {
-        Plugin = plugin;
-
-        // Initialize helpers (composition pattern)
-        _currentSongController = new CurrentSongController();
+        // Initialize helpers (composition pattern); they share the navigator's current song
+        _currentSongController = navigator.SongController;
 
         _crudHelper = new PlaylistCrudHelper(
             _currentSongController,
+            _database,
             OnPlaylistLoaded);
 
         _stateManager = new PlaylistSongStateManager(
             _currentSongController,
-            Plugin,
+            _database,
+            _ipc,
             BroadcastToIpc);
 
         _fileHelper = new SongFileOperationHelper(
             _currentSongController,
+            _database,
             RemoveSongAsync);
 
         _uiHelper = new PlaylistUiHelper(
             _currentSongController,
-            Plugin,
+            _database,
+            _config,
+            _session,
+            _ipc,
+            _songPlayer,
             async (index) => await LoadPlaybackPrivate());
 
         DalamudApi.PluginLog.Debug("[PlaylistManager] All helpers initialized");
 
         // Load last used playlist
-        _ = LoadLastPlaylistAsync();
+        _ = LoadStartupPlaylistAsync();
     }
 
     // ==================== Helper Callbacks ====================
 
     private void OnPlaylistLoaded(int playlistId)
     {
-        Plugin.IpcProvider.LoadPlaylist(playlistId);
+        _ipc.LoadPlaylist(playlistId);
     }
 
     private void BroadcastToIpc(Action ipcAction)
@@ -119,13 +122,68 @@ internal class PlaylistManager
     }
 
     /// <summary>
+    /// Makes <paramref name="playlist"/> current. Temp mode always mirrors the current playlist,
+    /// so imports and clears act on the playlist the user sees.
+    /// </summary>
+    private void SetCurrentPlaylist(Playlist.Playlist? playlist)
+    {
+        _navigator.SetPlaylist(playlist);
+        _config.TempPlaylistMode = playlist?.IsTemp == true;
+        if (playlist is { IsTemp: true })
+            _tempPlaylist = playlist;
+        else if (playlist is { Id: > 0 })
+            _savedPlaylistId = playlist.Id;
+    }
+
+    private static Playlist.Playlist NewTempPlaylist() =>
+        new() { Id = 0, Name = "Quick Load", IsTemp = true };
+
+    /// <summary>
+    /// Switches to the temp playlist (the one from earlier this session, or a new empty one).
+    /// The saved playlist is left untouched and comes back with <see cref="ExitTempPlaylistAsync"/>.
+    /// </summary>
+    public void EnterTempPlaylist()
+    {
+        if (CurrentPlaylist?.IsTemp == true)
+        {
+            _config.TempPlaylistMode = true;
+            return;
+        }
+
+        SetCurrentPlaylist(_tempPlaylist ?? NewTempPlaylist());
+        _currentSongController.Clear();
+    }
+
+    /// <summary>
+    /// Leaves the temp playlist and loads the saved playlist that was current before it.
+    /// The temp playlist stays in memory for the rest of the session.
+    /// Returns the saved playlist id now current, or 0 if none could be loaded.
+    /// </summary>
+    public async Task<int> ExitTempPlaylistAsync()
+    {
+        _config.TempPlaylistMode = false;
+        if (CurrentPlaylist?.IsTemp != true)
+            return CurrentPlaylist?.Id ?? 0;
+
+        _currentSongController.Clear();
+        if (_savedPlaylistId > 0)
+            await LoadPlaylistByIdAsync(_savedPlaylistId);
+
+        // The saved playlist is gone (deleted meanwhile): fall back to the first one
+        if (CurrentPlaylist?.IsTemp == true)
+            await LoadLastPlaylistAsync();
+
+        return CurrentPlaylist is { IsTemp: false, Id: > 0 } saved ? saved.Id : 0;
+    }
+
+    /// <summary>
     /// Reload the current playlist from database
     /// </summary>
     public async Task ReloadAsync()
     {
-        if (_currentPlaylist != null && !_currentPlaylist.IsTemp)
+        if (CurrentPlaylist != null && !CurrentPlaylist.IsTemp)
         {
-            await LoadPlaylistByIdAsync(_currentPlaylist.Id);
+            await LoadPlaylistByIdAsync(CurrentPlaylist.Id);
         }
     }
 
@@ -138,14 +196,26 @@ internal class PlaylistManager
         {
             var playlist = await _crudHelper.LoadLastPlaylistAsync();
             // Null means DB init failed or no playlists exist - use an in-memory fallback
-            // so _currentPlaylist is never left null after startup.
-            _currentPlaylist = playlist ?? new Playlist.Playlist { Name = "Default" };
+            // so CurrentPlaylist is never left null after startup.
+            SetCurrentPlaylist(playlist ?? new Playlist.Playlist { Name = "Default" });
         }
         catch (Exception ex)
         {
             DalamudApi.PluginLog.Error(ex, "Error loading last playlist");
-            _currentPlaylist = new Playlist.Playlist { Name = "Default" };
+            SetCurrentPlaylist(new Playlist.Playlist { Name = "Default" });
         }
+    }
+
+    /// <summary>
+    /// Startup: loads the saved playlist, then enters an empty temp playlist if the plugin
+    /// was closed in Temp mode (temp songs are not kept between sessions).
+    /// </summary>
+    private async Task LoadStartupPlaylistAsync()
+    {
+        var startInTempMode = _config.TempPlaylistMode;
+        await LoadLastPlaylistAsync();
+        if (startInTempMode)
+            EnterTempPlaylist();
     }
 
     /// <summary>
@@ -159,7 +229,7 @@ internal class PlaylistManager
             var playlist = await _crudHelper.LoadPlaylistByIdAsync(playlistId);
             if (playlist != null)
             {
-                _currentPlaylist = playlist;
+                SetCurrentPlaylist(playlist);
             }
         }
         catch (Exception ex)
@@ -175,9 +245,9 @@ internal class PlaylistManager
     public async Task LoadTempPlaylistAsync(IEnumerable<string> filePaths, IProgress<(int current, int total)>? progress = null)
     {
         // Append to existing temp playlist, or create a fresh one
-        var target = (_currentPlaylist?.IsTemp == true)
-            ? _currentPlaylist
-            : new Playlist.Playlist { Id = 0, Name = "Quick Load", IsTemp = true };
+        var target = (CurrentPlaylist?.IsTemp == true)
+            ? CurrentPlaylist
+            : _tempPlaylist ?? NewTempPlaylist();
 
         var existingPaths = target.Songs
             .Where(ps => ps.Song != null)
@@ -188,7 +258,15 @@ internal class PlaylistManager
             .Where(p => File.Exists(p) && existingPaths.Add(p))
             .ToList();
 
-        if (newPaths.Count == 0) return;
+        if (newPaths.Count == 0)
+        {
+            if (!ReferenceEquals(CurrentPlaylist, target))
+            {
+                SetCurrentPlaylist(target);
+                _currentSongController.Clear();
+            }
+            return;
+        }
 
         progress?.Report((0, newPaths.Count));
 
@@ -197,7 +275,7 @@ internal class PlaylistManager
         {
             var filePath = newPaths[i];
             var duration = await Task.Run(() =>
-                ServiceContainer.MidiFileService.LoadMidiFile(filePath)?.GetDurationTimeSpan() ?? TimeSpan.Zero);
+                _database.MidiFileService.LoadMidiFile(filePath)?.GetDurationTimeSpan() ?? TimeSpan.Zero);
 
             newSongs.Add(new PlaylistSong
             {
@@ -215,9 +293,9 @@ internal class PlaylistManager
 
         target.Songs.AddRange(newSongs);
 
-        if (!ReferenceEquals(_currentPlaylist, target))
+        if (!ReferenceEquals(CurrentPlaylist, target))
         {
-            _currentPlaylist = target;
+            SetCurrentPlaylist(target);
             _currentSongController.Clear();
         }
 
@@ -231,8 +309,8 @@ internal class PlaylistManager
     {
         await LoadPlaylistByIdAsync(playlistId);
         _currentSongController.Clear();
-        if (_currentPlaylist != null)
-            Plugin.IpcProvider.LoadPlaylist(_currentPlaylist.Id);
+        if (CurrentPlaylist != null)
+            _ipc.LoadPlaylist(CurrentPlaylist.Id);
     }
 
     /// <summary>
@@ -240,7 +318,7 @@ internal class PlaylistManager
     /// </summary>
     public async Task<List<Playlist.Playlist>> GetAllPlaylistsAsync()
     {
-        return await ServiceContainer.PlaylistService.GetAllAsync();
+        return await _database.PlaylistService.GetAllAsync();
     }
 
     /// <summary>
@@ -249,7 +327,7 @@ internal class PlaylistManager
     /// </summary>
     public async Task<List<Playlist.Playlist>> GetAllPlaylistsWithSongsAsync()
     {
-        return await ServiceContainer.PlaylistService.GetAllWithSongsAsync();
+        return await _database.PlaylistService.GetAllWithSongsAsync();
     }
 
     /// <summary>
@@ -265,7 +343,7 @@ internal class PlaylistManager
     /// </summary>
     public async Task<Playlist.Playlist?> CreatePlaylistAsync(string name)
     {
-        return await ServiceContainer.PlaylistService.CreateAsync(name);
+        return await _database.PlaylistService.CreateAsync(name);
     }
 
     /// <summary>
@@ -273,7 +351,7 @@ internal class PlaylistManager
     /// </summary>
     public async Task DeletePlaylistAsync(int playlistId)
     {
-        await ServiceContainer.PlaylistService.DeleteAsync(playlistId);
+        await _database.PlaylistService.DeleteAsync(playlistId);
     }
 
     /// <summary>
@@ -281,7 +359,7 @@ internal class PlaylistManager
     /// </summary>
     public async Task<bool> UpdatePlaylistAsync(Playlist.Playlist playlist)
     {
-        return await ServiceContainer.PlaylistService.UpdateAsync(playlist);
+        return await _database.PlaylistService.UpdateAsync(playlist);
     }
 
     /// <summary>
@@ -289,7 +367,7 @@ internal class PlaylistManager
     /// </summary>
     public async Task RemoveSongFromPlaylistAsync(int playlistId, int songId)
     {
-        await ServiceContainer.PlaylistSongService.RemoveSongAsync(playlistId, songId);
+        await _database.PlaylistSongService.RemoveSongAsync(playlistId, songId);
     }
 
     /// <summary>
@@ -310,7 +388,7 @@ internal class PlaylistManager
         if (!PlaybackControlAvailability.GetPlayerSnapshot().CanPerform)
             return PlaylistSongLoadResult.PerformanceUnavailable;
 
-        if (AgentPerformanceMetronome.IsEnsembleModeRunning || Plugin.CurrentBardPlayback.IsRunning)
+        if (AgentPerformanceMetronome.IsEnsembleModeRunning || _session.IsRunning)
             return PlaylistSongLoadResult.PlaybackBusy;
 
         var playlist = await GetPlaylistByIdAsync(playlistId);
@@ -321,14 +399,14 @@ internal class PlaylistManager
             return PlaylistSongLoadResult.SongNotFound;
 
         await SwitchToPlaylistAsync(playlistId);
-        if (_currentPlaylist?.Id != playlistId)
+        if (CurrentPlaylist?.Id != playlistId)
             return PlaylistSongLoadResult.LoadFailed;
 
-        var songIndex = FindSongIndexById(_currentPlaylist, songId);
+        var songIndex = FindSongIndexById(CurrentPlaylist, songId);
         if (songIndex < 0)
             return PlaylistSongLoadResult.SongNotFound;
 
-        return await Plugin.PlaybackUserActions.LoadPlaylistSong(songIndex)
+        return await _songFlow.Value.LoadPlaylistSong(songIndex)
             ? PlaylistSongLoadResult.Loaded
             : PlaylistSongLoadResult.LoadFailed;
     }
@@ -351,7 +429,9 @@ internal class PlaylistManager
             var playlist = await _crudHelper.LoadPlaylistToCurrentAsync(playlistId);
             if (playlist != null)
             {
-                CurrentPlaylist = playlist;
+                SetCurrentPlaylist(playlist);
+                if (!playlist.IsTemp)
+                    _ipc.LoadPlaylist(playlist.Id);
             }
             return playlist;
         }
@@ -369,13 +449,13 @@ internal class PlaylistManager
     {
         try
         {
-            await ServiceContainer.PlaylistService.ClearAsync(playlistId);
+            await _database.PlaylistService.ClearAsync(playlistId);
 
             // If this is the current playlist, reload it
-            if (_currentPlaylist?.Id == playlistId)
+            if (CurrentPlaylist?.Id == playlistId)
             {
                 await LoadPlaylistByIdAsync(playlistId);
-                Plugin.IpcProvider.LoadPlaylist(playlistId);
+                _ipc.LoadPlaylist(playlistId);
             }
         }
         catch (Exception ex)
@@ -428,62 +508,73 @@ internal class PlaylistManager
 
     public void SortBy<TKey>(Func<PlaylistSong, TKey>? orderBy = null, bool descending = false) where TKey : IComparable
     {
-        if (orderBy == null || _currentPlaylist == null) return;
-        if (_currentPlaylist.Songs == null || _currentPlaylist.Songs.Count == 0) return;
+        if (orderBy == null || CurrentPlaylist == null) return;
+        if (CurrentPlaylist.Songs == null || CurrentPlaylist.Songs.Count == 0) return;
 
-        if (_currentPlaylist.IsTemp)
+        if (CurrentPlaylist.IsTemp)
         {
-            _currentPlaylist.SortBy(ps => (IComparable)orderBy(ps), descending);
+            CurrentPlaylist.SortBy(ps => (IComparable)orderBy(ps), descending);
             return;
         }
 
-        _ = _stateManager.SortByAsync(_currentPlaylist, ps => (IComparable)orderBy(ps), descending);
+        _ = _stateManager.SortByAsync(CurrentPlaylist, ps => (IComparable)orderBy(ps), descending);
     }
 
     public void Clear()
     {
-        if (_currentPlaylist?.IsTemp == true)
+        if (CurrentPlaylist?.IsTemp == true)
         {
-            _currentPlaylist.Songs.Clear();
+            CurrentPlaylist.Songs.Clear();
             _currentSongController.Clear();
             return;
         }
-        _stateManager.ClearLocal(_currentPlaylist);
+
+        // Saved playlist: clear it in the DB too, otherwise the next import or reload
+        // (here or on IPC clients) brings the old songs back.
+        if (CurrentPlaylist is { Id: > 0 } saved)
+        {
+            saved.Songs.Clear();
+            _currentSongController.Clear();
+            _ = ClearPlaylistAsync(saved.Id);
+            return;
+        }
+
+        _stateManager.ClearLocal(CurrentPlaylist);
     }
 
     public async Task RemoveSongAsync(int songIndex)
     {
-        if (_currentPlaylist == null || !_currentPlaylist.IsValid)
+        if (CurrentPlaylist == null || !CurrentPlaylist.IsValid)
             return;
 
-        if (!IsValidSongIndex(songIndex))
+        if (!_navigator.IsValidSongIndex(songIndex))
             return;
 
-        var pmdUseChatPlaylistSync = !(_currentPlaylist?.IsTemp == true) && Plugin.Config.playOnMultipleDevices && Plugin.Config.useChatPlaylistSync && DalamudApi.PartyList.Length > 1;
+        var pmdUseChatPlaylistSync = !(CurrentPlaylist?.IsTemp == true) && _config.playOnMultipleDevices && _config.useChatPlaylistSync && DalamudApi.PartyList.Length > 1;
         if (pmdUseChatPlaylistSync)
         {
-            Plugin.ChatWatcher.SendRemoveSong(songIndex);
+            _chatWatcher.Value.SendRemoveSong(songIndex);
             return;
         }
 
         // Delegate to state manager (handles local > persist > broadcast)
-        await _stateManager.RemoveSongAsync(_currentPlaylist, songIndex, persistToDb: !(_currentPlaylist?.IsTemp == true));
+        await _stateManager.RemoveSongAsync(CurrentPlaylist, songIndex, persistToDb: !(CurrentPlaylist?.IsTemp == true));
     }
 
     public Task RemoveSongLocal(int songIndex)
     {
         // IPC Handler: Local-only removal (NO DB persist)
         // Called by secondary clients receiving RemoveTrackIndex via IPC
-        if (_currentPlaylist == null)
+        if (CurrentPlaylist == null)
             return Task.CompletedTask;
 
         // Capture the song being removed to check later if it was current (O(1) identity check)
-        if (songIndex < 0 || songIndex >= _currentPlaylist.Songs.Count)
+        if (songIndex < 0 || songIndex >= CurrentPlaylist.Songs.Count)
             return Task.CompletedTask;
 
-        PlaylistSong? removedSong = _currentPlaylist.Songs[songIndex];
+        PlaylistSong? removedSong = CurrentPlaylist.Songs[songIndex];
 
-        if (!_currentPlaylist.RemoveSongAt(songIndex))
+        if (!CurrentPlaylist.RemoveSongAt(songIndex))
             return Task.CompletedTask;
 
         // Adjust current song if needed
@@ -491,9 +582,9 @@ internal class PlaylistManager
         if (_currentSongController.CurrentPlayingSong == removedSong)
         {
             // Current song was removed - move to next available
-            var nextSong = songIndex < _currentPlaylist.Songs.Count
-                ? _currentPlaylist.Songs[songIndex]
-                : _currentPlaylist.Songs.LastOrDefault();
+            var nextSong = songIndex < CurrentPlaylist.Songs.Count
+                ? CurrentPlaylist.Songs[songIndex]
+                : CurrentPlaylist.Songs.LastOrDefault();
             _currentSongController.CurrentPlayingSong = nextSong;
         }
 
@@ -504,37 +595,37 @@ internal class PlaylistManager
 
     public async Task MoveSongToIndexAsync(int songIndex, int targetIndex)
     {
-        if (_currentPlaylist == null || !_currentPlaylist.IsValid)
+        if (CurrentPlaylist == null || !CurrentPlaylist.IsValid)
             return;
 
-        if (!IsValidSongIndex(songIndex))
+        if (!_navigator.IsValidSongIndex(songIndex))
             return;
 
         if (songIndex == targetIndex)
             return;
 
-        var pmdUseChatPlaylistSync = !(_currentPlaylist?.IsTemp == true) && Plugin.Config.playOnMultipleDevices && Plugin.Config.useChatPlaylistSync && DalamudApi.PartyList.Length > 1;
+        var pmdUseChatPlaylistSync = !(CurrentPlaylist?.IsTemp == true) && _config.playOnMultipleDevices && _config.useChatPlaylistSync && DalamudApi.PartyList.Length > 1;
         if (pmdUseChatPlaylistSync)
         {
-            Plugin.ChatWatcher.SendChangeSongOrder(songIndex, targetIndex);
+            _chatWatcher.Value.SendChangeSongOrder(songIndex, targetIndex);
             return;
         }
 
         // Delegate to state manager (handles local > persist > broadcast)
-        await _stateManager.MoveSongToIndexAsync(_currentPlaylist, songIndex, targetIndex, persistToDb: !(_currentPlaylist?.IsTemp == true));
+        await _stateManager.MoveSongToIndexAsync(CurrentPlaylist, songIndex, targetIndex, persistToDb: !(CurrentPlaylist?.IsTemp == true));
     }
 
     /// <summary>
     /// Move a song by its Song.Id. Safe when the UI is displaying a sorted view because
-    /// _currentPlaylist.Songs is always kept in original DB order.
+    /// CurrentPlaylist.Songs is always kept in original DB order.
     /// </summary>
     public async Task MoveSongByIdAsync(int fromSongId, int toSongId)
     {
-        if (_currentPlaylist == null || !_currentPlaylist.IsValid)
+        if (CurrentPlaylist == null || !CurrentPlaylist.IsValid)
             return;
 
-        var fromIndex = _currentPlaylist.Songs.FindIndex(ps => ps.Song?.Id == fromSongId);
-        var toIndex = _currentPlaylist.Songs.FindIndex(ps => ps.Song?.Id == toSongId);
+        var fromIndex = CurrentPlaylist.Songs.FindIndex(ps => ps.Song?.Id == fromSongId);
+        var toIndex = CurrentPlaylist.Songs.FindIndex(ps => ps.Song?.Id == toSongId);
 
         if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex)
             return;
@@ -545,14 +636,14 @@ internal class PlaylistManager
     public Task MoveSongToIndexLocal(int songIndex, int targetIndex)
     {
         // Called by secondary clients receiving MoveSongToIndex via IPC
-        if (_currentPlaylist == null)
+        if (CurrentPlaylist == null)
             return Task.CompletedTask;
 
         // Clamp target index
-        targetIndex = Math.Clamp(targetIndex, 0, _currentPlaylist.Songs.Count - 1);
+        targetIndex = Math.Clamp(targetIndex, 0, CurrentPlaylist.Songs.Count - 1);
 
         // 1. Local modification only
-        if (!_currentPlaylist.MoveSongToIndex(songIndex, targetIndex))
+        if (!CurrentPlaylist.MoveSongToIndex(songIndex, targetIndex))
             return Task.CompletedTask;
 
         // NOTE: With reference-based tracking, current song identity survives reordering
@@ -564,19 +655,17 @@ internal class PlaylistManager
 
     public void SetCurrentSongAsPlayed()
     {
-        if (Plugin.CurrentBardPlayback.IsLoaded)
+        if (_session.IsLoaded)
         {
-            var progress = Plugin.CurrentBardPlayback.GetPlaybackProgress();
+            var progress = _session.Current.GetPlaybackProgress();
             var playedThresholdPercent = 0.85;
             if (progress >= playedThresholdPercent && _currentSongController.CurrentPlayingSong != null)
             {
                 // Guard: prevent double-increment when Playback_Finished and Stop() race
-                // (e.g. user stops during PerformWaiting after song completes naturally)
-                if (_currentSongPlayedMarked) return;
-                _currentSongPlayedMarked = true;
+                // (e.g. user stops during the gap after the song completes naturally)
+                if (!_navigator.TryMarkCurrentSongPlayed()) return;
 
-                // Use identity reference instead of index lookup (O(1) vs O(n))
-                int currentIndex = GetCurrentSongIndex();
+                int currentIndex = _navigator.CurrentSongIndex;
                 if (currentIndex >= 0)
                 {
                     var shouldPersist = ShouldPersistCurrentSongCompletion(currentIndex, progress);
@@ -602,8 +691,8 @@ internal class PlaylistManager
             isInParty,
             isPartyLeader,
             actualEnsembleModeRunning,
-            Plugin.Config.EnableEnsemblePlayMode,
-            Plugin.Config.playOnMultipleDevices);
+            _config.EnableEnsemblePlayMode,
+            _config.playOnMultipleDevices);
 
         LogPlaybackCompletionDecision(
             songIndex,
@@ -628,7 +717,7 @@ internal class PlaylistManager
         var songId = song?.Id ?? 0;
         var songName = song?.Name ?? "<unknown>";
         DalamudApi.PluginLog.Information(
-            $"[PlaylistManager] Completion decision: index={songIndex}, songId={songId}, song='{songName}', progress={progress:P1}, ensembleRunning={actualEnsembleModeRunning}, isInParty={isInParty}, isPartyLeader={isPartyLeader}, enableEnsemblePlayMode={Plugin.Config.EnableEnsemblePlayMode}, playOnMultipleDevices={Plugin.Config.playOnMultipleDevices}, action={(shouldPersist ? "persist" : "local-only")}");
+            $"[PlaylistManager] Completion decision: index={songIndex}, songId={songId}, song='{songName}', progress={progress:P1}, ensembleRunning={actualEnsembleModeRunning}, isInParty={isInParty}, isPartyLeader={isPartyLeader}, enableEnsemblePlayMode={_config.EnableEnsemblePlayMode}, playOnMultipleDevices={_config.playOnMultipleDevices}, action={(shouldPersist ? "persist" : "local-only")}");
     }
 
     /// <summary>
@@ -637,8 +726,8 @@ internal class PlaylistManager
     public async Task ChangeSongPlayedStatusAsync(int songIndex, bool isFilePlayed, bool incrementPlayCount = false)
     {
         await _stateManager.ChangeSongPlayedStatusAsync(
-            _currentPlaylist, songIndex, isFilePlayed,
-            persistToDb: !(_currentPlaylist?.IsTemp == true),
+            CurrentPlaylist, songIndex, isFilePlayed,
+            persistToDb: !(CurrentPlaylist?.IsTemp == true),
             incrementPlayCount: incrementPlayCount);
     }
 
@@ -648,8 +737,8 @@ internal class PlaylistManager
     public async Task ResetAllSongsPlayedStatusAsync()
     {
         await _stateManager.ResetAllSongsPlayedStatusAsync(
-            _currentPlaylist,
-            persistToDb: !(_currentPlaylist?.IsTemp == true));
+            CurrentPlaylist,
+            persistToDb: !(CurrentPlaylist?.IsTemp == true));
     }
 
     /// <summary>
@@ -659,7 +748,7 @@ internal class PlaylistManager
     public Task ChangeSongPlayedStatusLocal(int songIndex, bool isSongPlayed)
     {
         return _stateManager.ChangeSongPlayedStatusAsync(
-            _currentPlaylist, songIndex, isSongPlayed, persistToDb: false, broadcastToIpc: false);
+            CurrentPlaylist, songIndex, isSongPlayed, persistToDb: false, broadcastToIpc: false);
     }
 
     /// <summary>
@@ -669,7 +758,7 @@ internal class PlaylistManager
     public Task ResetAllSongsPlayedStatusLocal()
     {
         return _stateManager.ResetAllSongsPlayedStatusAsync(
-            _currentPlaylist, persistToDb: false, broadcastToIpc: false);
+            CurrentPlaylist, persistToDb: false, broadcastToIpc: false);
     }
 
     /// <summary>
@@ -689,7 +778,7 @@ internal class PlaylistManager
     /// </summary>
     public Task<bool> ComputeSyncSongFileDataAsync(Song song)
     {
-        return _fileHelper.ComputeSyncFileDataAsync(song, Plugin.Config.UseSyncByFileId);
+        return _fileHelper.ComputeSyncFileDataAsync(song, _config.UseSyncByFileId);
     }
 
     /// <summary>
@@ -702,18 +791,18 @@ internal class PlaylistManager
         HashSet<ExtractionField>? syncFields,
         List<ExtractionRule>? extractionRules)
     {
-        return _fileHelper.ComputeSyncFileDataAsync(song, Plugin.Config.UseSyncByFileId, syncFields, extractionRules);
+        return _fileHelper.ComputeSyncFileDataAsync(song, _config.UseSyncByFileId, syncFields, extractionRules);
     }
 
     public async Task AddSongsAsync(IEnumerable<string> filePaths)
     {
-        if (_currentPlaylist == null || !_currentPlaylist.IsValid)
+        if (CurrentPlaylist == null || !CurrentPlaylist.IsValid)
         {
             DalamudApi.PluginLog.Warning("[PlaylistManager] Cannot add songs - current playlist is invalid");
             return;
         }
 
-        if (_currentPlaylist.IsTemp)
+        if (CurrentPlaylist.IsTemp)
         {
             // Temp playlist: add songs directly in memory, no DB writes
             foreach (var filePath in filePaths)
@@ -724,19 +813,17 @@ internal class PlaylistManager
                     FilePath = filePath,
                     Name = Path.GetFileNameWithoutExtension(filePath),
                 };
-                _currentPlaylist.Songs.Add(new PlaylistSong { Song = song });
+                CurrentPlaylist.Songs.Add(new PlaylistSong { Song = song });
             }
             return;
         }
 
         // Delegate to file helper (handles file validation, creation, DB persistence)
-        await _fileHelper.AddSongsAsync(_currentPlaylist, filePaths, Plugin.Config.UseSyncByFileId);
+        await _fileHelper.AddSongsAsync(CurrentPlaylist, filePaths, _config.UseSyncByFileId);
 
         // Notify other clients after file helper completes
-        Plugin.IpcProvider.LoadPlaylist(_currentPlaylist.Id);
+        _ipc.LoadPlaylist(CurrentPlaylist.Id);
     }
-
-    internal bool IsValidSongIndex(int songIndex) => _currentPlaylist.IsValidSongIndex(songIndex);
 
     public string GetCurrentSongName() => _uiHelper.GetPostSongName();
 
@@ -744,11 +831,11 @@ internal class PlaylistManager
     /// Get the formatted name for a specific playlist song at given index.
     /// Used when you need formatting for a song other than the currently playing one.
     /// </summary>
-    public string GetPostSongName(int songIndex) => _uiHelper.GetPostSongName(songIndex, _currentPlaylist);
+    public string GetPostSongName(int songIndex) => _uiHelper.GetPostSongName(songIndex, CurrentPlaylist);
 
-    public int FindSongIndex(string songName) => _uiHelper.FindSongIndex(songName, _currentPlaylist);
+    public int FindSongIndex(string songName) => _uiHelper.FindSongIndex(songName, CurrentPlaylist);
 
-    public void SendSongToChat(int songIndex) => _uiHelper.SendSongToChat(songIndex, _currentPlaylist);
+    public void SendSongToChat(int songIndex) => _uiHelper.SendSongToChat(songIndex, CurrentPlaylist);
 
     public async Task<bool> LoadPlayback(int? index = null, bool startPlaying = false, bool sync = true)
     {
@@ -756,26 +843,25 @@ internal class PlaylistManager
 
         if (index is int songIndex)
         {
-            // Use property setter which converts index to PlaylistSong reference
-            CurrentSongIndex = songIndex;
+            _navigator.SelectSong(songIndex);
         }
-        else if (_currentSongController.CurrentPlayingSong != null && _currentPlaylist != null)
+        else if (_currentSongController.CurrentPlayingSong != null && CurrentPlaylist != null)
         {
             // Calculate index once instead of on-demand lookup in GetCurrentSongIndex
-            playbackIndex = _currentPlaylist.Songs.IndexOf(_currentSongController.CurrentPlayingSong);
+            playbackIndex = CurrentPlaylist.Songs.IndexOf(_currentSongController.CurrentPlayingSong);
         }
 
         if (sync && playbackIndex >= 0)
         {
             // Use pre-calculated index instead of calling GetCurrentSongIndex() (O(n) lookup)
-            Plugin.IpcProvider.LoadPlayback(playbackIndex.Value);
+            _ipc.LoadPlayback(playbackIndex.Value);
         }
 
         if (await LoadPlaybackPrivate())
         {
             if (startPlaying)
             {
-                Plugin.MidiPlayerControl.DoPlay();
+                _songPlayer.Value.DoPlay();
             }
 
             return true;
@@ -796,9 +882,9 @@ internal class PlaylistManager
             if (song == null) return false;
 
             // Reset played-mark guard so the new song can be marked played when it finishes
-            _currentSongPlayedMarked = false;
+            _navigator.ResetPlayedMark();
 
-            return await Plugin.FilePlayback.LoadPlayback(song.FilePath);
+            return await _songLoader.Value.LoadAsync(song.FilePath);
         }
         catch (Exception e)
         {

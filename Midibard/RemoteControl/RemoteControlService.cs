@@ -8,28 +8,34 @@ using System.Threading.Tasks;
 using Melanchall.DryWetMidi.Interaction;
 
 using MidiBard.Control;
+using MidiBard.Control.MidiControl;
+using MidiBard.Control.SongFlow;
 using MidiBard.Extensions.Dalamud.Party;
-using MidiBard.Util;
+using MidiBard.Ipc;
 using MidiBard.Managers;
 using MidiBard.Structs;
+using MidiBard.Util;
 
 using PlaylistModel = MidiBard.Playlist.Playlist;
 
 namespace MidiBard.RemoteControl;
 
-internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWebAssetProvider
+[AutoConstruct]
+internal sealed partial class RemoteControlService : IRemoteControlApi, IRemoteControlWebAssetProvider
 {
     private const int MaxEventPollTimeoutMs = 30000;
 
-    private readonly Plugin _plugin;
-
-    private readonly ConcurrentDictionary<int, Task<RemoteControlWebAsset?>>
+    private readonly ConcurrentDictionary<int, Task<WebAsset?>>
         _instrumentIconCache = new();
 
-    public RemoteControlService(Plugin plugin)
-    {
-        _plugin = plugin;
-    }
+    private readonly Configuration _config;
+    private readonly PlaybackSession _session;
+    private readonly PlaylistNavigator _navigator;
+    private readonly PlaylistManager _playlistManager;
+    private readonly SongFlowCoordinator _songFlow;
+    private readonly SongRequestService _songRequests;
+    private readonly RemotePlaybackLifecycle _lifecycle;
+    private readonly IpcProvider _ipc;
 
     public Task<StatusResponse> GetStatusAsync()
     {
@@ -40,9 +46,9 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
     {
         return DalamudApi.Framework.Run(async () =>
         {
-            var current = _plugin.PlaylistManager.CurrentPlaylist;
+            var current = _navigator.CurrentPlaylist;
             var currentId = current?.IsTemp == false ? current.Id : (int?)null;
-            var playlists = await _plugin.PlaylistManager.GetAllPlaylistsWithSongsAsync();
+            var playlists = await _playlistManager.GetAllPlaylistsWithSongsAsync();
 
             return new PlaylistsResponse(
                 playlists.Select(playlist =>
@@ -57,7 +63,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
         {
             if (playlistId is null)
             {
-                var current = _plugin.PlaylistManager.CurrentPlaylist;
+                var current = _navigator.CurrentPlaylist;
                 if (current == null)
                     throw PlaylistNotFound("No current playlist is available.");
 
@@ -67,11 +73,11 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
             if (playlistId <= 0)
                 throw InvalidRequest("playlistId must be greater than zero.");
 
-            var playlist = await _plugin.PlaylistManager.GetPlaylistByIdAsync(playlistId.Value);
+            var playlist = await _playlistManager.GetPlaylistByIdAsync(playlistId.Value);
             if (playlist == null)
                 throw PlaylistNotFound($"Playlist {playlistId.Value} was not found.");
 
-            var currentPlaylist = _plugin.PlaylistManager.CurrentPlaylist;
+            var currentPlaylist = _navigator.CurrentPlaylist;
             var isCurrent = currentPlaylist?.IsTemp == false
                 && currentPlaylist.Id == playlist.Id;
             return ToPlaylistResponse(playlist, isCurrent);
@@ -90,10 +96,10 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
         return DalamudApi.Framework.Run(async () =>
         {
             var availability = BuildControlAvailability(
-                _plugin.RemotePlaybackLifecycle.GetSnapshot());
+                _lifecycle.GetSnapshot());
             RequireCanLoad(availability);
 
-            var matches = FindExactFileNameMatches(_plugin.PlaylistManager.CurrentPlaylist, fileName);
+            var matches = FindExactFileNameMatches(_navigator.CurrentPlaylist, fileName);
             if (matches.Count == 0)
             {
                 throw new RemoteControlException(
@@ -110,7 +116,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
                     $"More than one song named '{fileName}' exists in the current playlist.");
             }
 
-            var loaded = await _plugin.PlaybackUserActions.LoadPlaylistSong(matches[0]);
+            var loaded = await _songFlow.LoadPlaylistSong(matches[0]);
 
             if (!loaded)
             {
@@ -120,7 +126,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
                     $"MidiBard could not load '{fileName}'.");
             }
 
-            var snapshot = _plugin.RemotePlaybackLifecycle.GetSnapshot();
+            var snapshot = _lifecycle.GetSnapshot();
             if (snapshot.PlaybackId is not Guid playbackId || snapshot.FileName == null)
             {
                 throw new RemoteControlException(
@@ -146,10 +152,10 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
         return DalamudApi.Framework.Run(async () =>
         {
             var availability = BuildControlAvailability(
-                _plugin.RemotePlaybackLifecycle.GetSnapshot());
+                _lifecycle.GetSnapshot());
             RequireCanLoad(availability);
 
-            var result = await _plugin.PlaylistManager.LoadPlaylistSongAsync(
+            var result = await _playlistManager.LoadPlaylistSongAsync(
                 request.PlaylistId,
                 request.SongId);
 
@@ -197,7 +203,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
                 throw InvalidState($"Cannot play while playback state is {ToWireState(snapshot.State)}.");
             }
 
-            _plugin.PlaybackUserActions.PlayPause();
+            _songFlow.PlayPause();
         });
     }
 
@@ -211,7 +217,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
             if (snapshot.State != RemotePlaybackState.Playing)
                 throw InvalidState("Cannot pause unless playback is currently playing.");
 
-            _plugin.PlaybackUserActions.PlayPause();
+            _songFlow.PlayPause();
         });
     }
 
@@ -220,7 +226,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
         await DalamudApi.Framework.RunOnFrameworkThread(() =>
         {
             RequireCurrentPlayback(request.PlaybackId);
-            _plugin.PlaybackUserActions.StopPlayback();
+            _songFlow.Stop();
         });
     }
 
@@ -230,7 +236,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
         {
             var snapshot = RequireCurrentPlayback(request.PlaybackId);
             RequireCanNavigate(snapshot);
-            _plugin.MidiPlayerControl.Prev();
+            _ = _songFlow.Prev();
         });
     }
 
@@ -240,7 +246,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
         {
             var snapshot = RequireCurrentPlayback(request.PlaybackId);
             RequireCanNavigate(snapshot);
-            _plugin.MidiPlayerControl.Next();
+            _ = _songFlow.Next();
         });
     }
 
@@ -258,9 +264,8 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
             }
 
             var position = TimeSpan.FromMilliseconds(request.PositionMs);
-            _plugin.MidiPlayerControl.SetTime(
-                new MetricTimeSpan(request.PositionMs * 1000));
-            _plugin.IpcProvider.SetPlaybackTime(position);
+            _session.SeekTo(new MetricTimeSpan(request.PositionMs * 1000));
+            _ipc.SetPlaybackTime(position);
         });
     }
 
@@ -278,13 +283,13 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
             BuildEnsembleVisualization);
     }
 
-    public Task<RemoteControlWebAsset?> GetInstrumentIconAsync(int iconId)
+    public Task<WebAsset?> GetInstrumentIconAsync(int iconId)
     {
         if (iconId <= 0 ||
             !InstrumentHelper.Instruments.Any(instrument =>
                 instrument.IconId == (uint)iconId))
         {
-            return Task.FromResult<RemoteControlWebAsset?>(null);
+            return Task.FromResult<WebAsset?>(null);
         }
 
         return _instrumentIconCache.GetOrAdd(
@@ -306,8 +311,8 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
 
             if (!DalamudApi.PartyList.IsInParty() ||
                 !DalamudApi.PartyList.IsPartyLeader() ||
-                !_plugin.Config.MonitorOnEnsemble ||
-                !_plugin.Config.SyncClients)
+                !_config.MonitorOnEnsemble ||
+                !_config.SyncClients)
             {
                 throw new RemoteControlException(
                     409,
@@ -325,8 +330,8 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
 
             // Reassert the sequence invariant at the point a remote ensemble
             // starts, so an existing desktop config cannot make the dropdown lie.
-            ApplySequenceMode((PlayMode)_plugin.Config.PlayMode);
-            _plugin.PlaybackUserActions.BeginEnsembleReadyCheck();
+            ApplySequenceMode((PlayMode)_config.PlayMode);
+            _songFlow.BeginEnsembleReadyCheck();
         });
     }
 
@@ -339,13 +344,13 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
 
         try
         {
-            var events = _plugin.RemotePlaybackLifecycle.Events.WaitForEventsAfter(
+            var events = _lifecycle.Events.WaitForEventsAfter(
                 afterSequence,
                 TimeSpan.FromMilliseconds(timeoutMs));
 
             return new EventPollResponse(
                 events.Select(ToResponse).ToArray(),
-                _plugin.RemotePlaybackLifecycle.Events.LatestSequence);
+                _lifecycle.Events.LatestSequence);
         }
         catch (RemoteEventHistoryLostException)
         {
@@ -357,26 +362,26 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
     }
 
     public Task<SongRequestAdminStateResponse> GetSongRequestsAsync(long? sinceVersion, int timeoutMs)
-        => _plugin.SongRequests.GetAdminStateAsync(sinceVersion, timeoutMs);
+        => _songRequests.GetAdminStateAsync(sinceVersion, timeoutMs);
 
     public Task<SongRequestAdminStateResponse> UpdateSongRequestSettingsAsync(SongRequestOptions settings)
-        => _plugin.SongRequests.UpdateSettingsAsync(settings);
+        => _songRequests.UpdateSettingsAsync(settings);
 
     public Task RemoveSongRequestAsync(SongRequestRemoveRequest request)
-        => _plugin.SongRequests.RemoveAsync(request);
+        => _songRequests.RemoveAsync(request);
 
     public Task MoveSongRequestAsync(SongRequestMoveRequest request)
-        => _plugin.SongRequests.MoveAsync(request);
+        => _songRequests.MoveAsync(request);
 
     public Task ClearSongRequestsAsync(SongRequestClearRequest request)
-        => _plugin.SongRequests.ClearAsync();
+        => _songRequests.ClearAsync();
 
     public Task<LoadPlaybackResponse> LoadSongRequestAsync(SongRequestLoadRequest request)
     {
         return DalamudApi.Framework.Run(async () =>
         {
             var availability = BuildControlAvailability(
-                _plugin.RemotePlaybackLifecycle.GetSnapshot());
+                _lifecycle.GetSnapshot());
             if (!availability.Player.CanPerform)
                 throw PerformanceUnavailable();
             if (!availability.CanLoad)
@@ -385,7 +390,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
                     "Stop the current song first (or use Next: queued requests play before the playlist).");
             }
 
-            var index = _plugin.SongRequests.TryTakeRequestIndex(request.RequestId);
+            var index = _songRequests.TryTakeRequestIndex(request.RequestId);
             if (index is not int songIndex)
             {
                 throw new RemoteControlException(
@@ -394,7 +399,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
                     "That request is no longer in the queue, or its song left the active playlist.");
             }
 
-            if (!await _plugin.PlaybackUserActions.LoadPlaylistSong(songIndex))
+            if (!await _songFlow.LoadPlaylistSong(songIndex))
             {
                 throw new RemoteControlException(
                     500,
@@ -412,7 +417,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
     /// </summary>
     private LoadPlaybackResponse LoadedResponse(bool play)
     {
-        var snapshot = _plugin.RemotePlaybackLifecycle.GetSnapshot();
+        var snapshot = _lifecycle.GetSnapshot();
         if (snapshot.PlaybackId is not Guid playbackId || snapshot.FileName == null)
         {
             throw new RemoteControlException(
@@ -426,8 +431,8 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
         {
             // Reassert the sequence invariant before a remote ensemble starts,
             // as the ready-check endpoint does.
-            started = _plugin.PlaybackUserActions.StartLoadedPlayback(
-                    () => ApplySequenceMode((PlayMode)_plugin.Config.PlayMode)) switch
+            started = _songFlow.StartLoadedPlayback(
+                    () => ApplySequenceMode((PlayMode)_config.PlayMode)) switch
                 {
                     PlaybackStartMode.Ensemble => "ensemble",
                     PlaybackStartMode.Solo => "solo",
@@ -463,8 +468,8 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
 
     private EnsembleVisualizationResponse BuildEnsembleVisualization()
     {
-        var snapshot = _plugin.RemotePlaybackLifecycle.GetSnapshot();
-        var playback = _plugin.CurrentBardPlayback;
+        var snapshot = _lifecycle.GetSnapshot();
+        var playback = _session.Current;
         var config = playback?.MidiFileConfig;
 
         if (snapshot.PlaybackId is not Guid playbackId ||
@@ -491,7 +496,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
                     track.Index,
                     MidiFileConfig.GetFirstCidInParty(
                         track,
-                        _plugin.Config.EnsembleMemberConfigs),
+                        _config.EnsembleMemberConfigs),
                     track.Instrument)));
 
         var instruments = parts
@@ -509,8 +514,8 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
                 return new EnsembleInstrumentResponse(
                     checked((int)part.InstrumentId),
                     instrument == null ? 0 : checked((int)instrument.IconId),
-                    instrument?.FFXIVDisplayName
-                        ?? InstrumentHelper.GetDisplayName(part.InstrumentId),
+                    instrument?.TrackName
+                        ?? InstrumentHelper.GetTrackName(part.InstrumentId),
                     performerName);
             })
             .ToArray();
@@ -520,7 +525,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
             instruments);
     }
 
-    private static async Task<RemoteControlWebAsset?> LoadInstrumentIconAsync(
+    private static async Task<WebAsset?> LoadInstrumentIconAsync(
         int iconId)
     {
         try
@@ -552,7 +557,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
                 leaveWrapOpen: true,
                 leaveStreamOpen: true);
 
-            return new RemoteControlWebAsset(
+            return new WebAsset(
                 "image/png",
                 stream.ToArray());
         }
@@ -567,16 +572,16 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
 
     private StatusResponse BuildStatus()
     {
-        var snapshot = _plugin.RemotePlaybackLifecycle.GetSnapshot();
+        var snapshot = _lifecycle.GetSnapshot();
         var availability = BuildControlAvailability(snapshot);
         NowPlayingResponse? nowPlaying = null;
 
         if (snapshot.PlaybackId is Guid playbackId && snapshot.FileName != null)
         {
-            var currentTime = _plugin.CurrentBardPlayback.GetCurrentTime<MetricTimeSpan>();
+            var currentTime = _session.Current.GetCurrentTime<MetricTimeSpan>();
             var positionMs = currentTime == null ? 0 : currentTime.TotalMicroseconds / 1000;
-            var loadedPlaylist = _plugin.PlaylistManager.CurrentPlaylist;
-            var currentSong = _plugin.PlaylistManager.CurrentPlayingSong?.Song;
+            var loadedPlaylist = _navigator.CurrentPlaylist;
+            var currentSong = _navigator.CurrentPlayingSong?.Song;
             var currentSongId = currentSong?.Id;
             nowPlaying = new NowPlayingResponse(
                 playbackId,
@@ -593,20 +598,20 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
             AgentPerformanceMetronome.IsEnsembleModeRunning &&
             AgentPerformanceMode.IsInPerformanceMode;
 
-        var currentPlaylist = _plugin.PlaylistManager.CurrentPlaylist;
+        var currentPlaylist = _navigator.CurrentPlaylist;
 
         return new StatusResponse(
-            _plugin.RemotePlaybackLifecycle.Events.LatestSequence,
+            _lifecycle.Events.LatestSequence,
             new PlaybackStatusResponse(
                 ToWireState(snapshot.State),
-                ToWirePlayMode((PlayMode)_plugin.Config.PlayMode),
+                ToWirePlayMode((PlayMode)_config.PlayMode),
                 nowPlaying),
             new EnsembleStatusResponse(
                 DalamudApi.PartyList.IsInParty(),
                 DalamudApi.PartyList.IsPartyLeader(),
                 ensembleRunning,
-                _plugin.Config.MonitorOnEnsemble,
-                _plugin.Config.SyncClients),
+                _config.MonitorOnEnsemble,
+                _config.SyncClients),
             new PlayerStatusResponse(
                 availability.Player.PlayerLoaded,
                 (int)availability.Player.ClassJobId,
@@ -639,8 +644,8 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
             AgentPerformanceMetronome.IsEnsembleModeRunning,
             DalamudApi.PartyList.IsInParty(),
             DalamudApi.PartyList.IsPartyLeader(),
-            _plugin.Config.MonitorOnEnsemble,
-            _plugin.Config.SyncClients);
+            _config.MonitorOnEnsemble,
+            _config.SyncClients);
     }
 
     internal static PlaybackControlState ToControlState(RemotePlaybackState state)
@@ -670,7 +675,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
             && snapshot.PlaybackId.HasValue
             && snapshot.FileName != null
             && !AgentPerformanceMetronome.IsEnsembleModeRunning
-            && (_plugin.PlaylistManager.CurrentPlaylist?.Songs?.Count ?? 0) > 0;
+            && (_navigator.CurrentPlaylist?.Songs?.Count ?? 0) > 0;
     }
 
     private bool CanSeek(RemotePlaybackSnapshot snapshot)
@@ -774,7 +779,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
 
     private RemotePlaybackSnapshot RequireCurrentPlayback(Guid playbackId)
     {
-        if (playbackId == Guid.Empty || !_plugin.RemotePlaybackLifecycle.IsCurrent(playbackId))
+        if (playbackId == Guid.Empty || !_lifecycle.IsCurrent(playbackId))
         {
             throw new RemoteControlException(
                 409,
@@ -782,7 +787,7 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
                 "The requested playback is no longer active.");
         }
 
-        return _plugin.RemotePlaybackLifecycle.GetSnapshot();
+        return _lifecycle.GetSnapshot();
     }
 
     private static PlaybackEventResponse ToResponse(RemotePlaybackEvent item)
@@ -819,12 +824,12 @@ internal sealed class RemoteControlService : IRemoteControlApi, IRemoteControlWe
 
     private void ApplySequenceMode(PlayMode playMode)
     {
-        var previous = (PlayMode)_plugin.Config.PlayMode;
-        _plugin.Config.PlayMode = (int)playMode;
-        _plugin.MidiPlayerControl.OnPlayModeChanged(previous, playMode);
-        _plugin.Config.EnableEnsemblePlayMode =
+        var previous = (PlayMode)_config.PlayMode;
+        _config.PlayMode = (int)playMode;
+        _navigator.OnPlayModeChanged(previous, playMode);
+        _config.EnableEnsemblePlayMode =
             ShouldEnableEnsemblePlayMode(playMode);
-        _plugin.IpcProvider.SyncAllSettings();
+        _ipc.SyncAllSettings();
     }
 
     internal static bool ShouldEnableEnsemblePlayMode(PlayMode playMode)

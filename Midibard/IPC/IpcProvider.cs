@@ -1,38 +1,29 @@
 using System;
-using System.Reflection;
+using System.Collections.Generic;
 
 namespace MidiBard.Ipc;
 
 /// <summary>
-/// Coordinates all IPC handler partials. Transport-agnostic - depends only on
-/// <see cref="IpcBus"/> which accepts any <see cref="IIpcTransport"/> implementation.
+/// Sends the IPC messages to the other clients (the partials, one per domain). Transport-agnostic - depends only on
+/// <see cref="IpcBus{TMessage, TType}"/> which accepts any <see cref="IIpcTransport"/> implementation.
+/// Receiving is the <see cref="IIpcHandler"/>s' (refactor phase 4).
 /// </summary>
 internal partial class IpcProvider : IDisposable
 {
-    private readonly IpcBus _bus;
+    private readonly IpcBus<IpcMessage, IpcMessageType> _bus;
+    private readonly Configuration _config;
 
-    private Plugin Plugin { get; }
-
-    public IpcProvider(Plugin plugin, IIpcTransport transport)
+    internal IpcProvider(Configuration config, IIpcTransport transport)
     {
-        Plugin = plugin;
-        _bus = new IpcBus(transport);
-        RegisterHandlersFromType(typeof(IpcProvider), this);
+        _config = config;
+        _bus = new IpcBus<IpcMessage, IpcMessageType>(transport, DalamudApi.PluginLog);
     }
 
     /// <summary>
-    /// Scans all methods decorated with <see cref="IpcHandleAttribute"/> and registers them in the bus.
+    /// Registers the handlers' <see cref="IpcHandleAttribute"/> methods. Called once, after the services are built:
+    /// a message received before then finds no handler and is dropped (logged).
     /// </summary>
-    private void RegisterHandlersFromType(Type type, object instance)
-    {
-        foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
-        {
-            var attr = method.GetCustomAttribute<IpcHandleAttribute>();
-            if (attr == null) continue;
-            var del = (Action<IpcMessage>)Delegate.CreateDelegate(typeof(Action<IpcMessage>), instance, method);
-            _bus.RegisterHandler(attr.MessageType, del);
-        }
-    }
+    public void RegisterHandlers(IEnumerable<IIpcHandler> handlers) => _bus.RegisterHandlers(handlers);
 
     /// <summary>
     /// Enqueues a serialized <see cref="IpcMessage"/> for broadcast.
@@ -40,9 +31,13 @@ internal partial class IpcProvider : IDisposable
     /// </summary>
     public void BroadCast(byte[] serialized, bool includeSelf = false)
     {
-        if (!Plugin.Config.SyncClients) return;
+        if (!_config.SyncClients) return;
         _bus.Broadcast(serialized, includeSelf);
     }
 
+    /// <summary>
+    /// Stops the IPC bus. Safe to call more than once (the bus guards it): the plugin stops IPC early
+    /// on unload, before the service container disposes everything.
+    /// </summary>
     public void Dispose() => _bus.Dispose();
 }

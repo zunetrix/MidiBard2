@@ -8,19 +8,18 @@ using MidiBard.RemoteControl;
 
 namespace MidiBard;
 
-public sealed partial class RemoteControlSettingsWidget
+internal sealed partial class RemoteControlSettingsWidget
 {
     // Public song requests (/request) - behaviour and queue only; the URLs are in the endpoints table
     // and limits / cooldowns live on the admin page ("Manage requests" row).
     private void DrawSongRequestsSection(Configuration cfg)
     {
-        var plugin = _plugin;
         var options = cfg.SongRequests ??= new SongRequestOptions();
-        var pending = plugin.SongRequests.Queue.Count;
+        var pending = SongRequests.Queue.Count;
 
         var header = pending > 0 ? $"Song Requests ({pending} in queue)" : "Song Requests";
-        if (!ImGui.CollapsingHeader(header + "###RemoteSongRequestsHeader"))
-            return;
+        using var card = ImUi.CollapsibleCard(header + "###RemoteSongRequestsHeader", FontAwesomeIcon.Inbox, defaultOpen: false);
+        if (!card.Open) return;
 
         if (!cfg.RemoteControlEnabled)
             ImGui.TextDisabled(EnableServerFirstHint);
@@ -34,7 +33,7 @@ public sealed partial class RemoteControlSettingsWidget
         var enabled = options.Enabled;
         if (ImGui.Checkbox("Accept song requests##SongRequestsEnabled", ref enabled))
             UpdateSongRequestOptions(cfg, o => o.Enabled = enabled);
-        ImGuiUtil.HelpMarker(
+        ImUi.HelpMarker(
             "A public page (no token) where viewers browse the active playlist and request songs.\n" +
             "Requests play before the play-mode order, then the playlist resumes.");
 
@@ -44,17 +43,17 @@ public sealed partial class RemoteControlSettingsWidget
             var paused = !options.AcceptingRequests;
             if (ImGui.Checkbox("Pause new requests##SongRequestsPaused", ref paused))
                 UpdateSongRequestOptions(cfg, o => o.AcceptingRequests = !paused);
-            ImGuiUtil.HelpMarker("The page stays online but viewers can't send new requests. The queue keeps playing.");
+            ImUi.HelpMarker("The page stays online but viewers can't send new requests. The queue keeps playing.");
 
             var requestsOnly = options.RequestsOnly;
             if (ImGui.Checkbox("Play only requests##SongRequestsOnly", ref requestsOnly))
                 UpdateSongRequestOptions(cfg, o => o.RequestsOnly = requestsOnly);
-            ImGuiUtil.HelpMarker("When the request queue is empty, stop instead of continuing the playlist.");
+            ImUi.HelpMarker("When the request queue is empty, stop instead of continuing the playlist.");
 
             var autoPlay = options.AutoPlayRequests;
             if (ImGui.Checkbox("Auto-play requests##SongRequestsAutoPlay", ref autoPlay))
                 UpdateSongRequestOptions(cfg, o => o.AutoPlayRequests = autoPlay);
-            ImGuiUtil.HelpMarker(
+            ImUi.HelpMarker(
                 "When a request arrives and nothing is playing, load and start it on its own.\n" +
                 "Starts an ensemble ready check when you lead a synchronized party, otherwise plays solo.");
         }
@@ -73,8 +72,8 @@ public sealed partial class RemoteControlSettingsWidget
         {
             ImGui.TextUnformatted($"{pending} pending");
             ImGui.SameLine();
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.TrashAlt, "##SongRequestsClear", "Clear the request queue"))
-                plugin.SongRequests.Queue.Clear();
+            if (ImUi.IconButton(FontAwesomeIcon.TrashAlt, "##SongRequestsClear", "Clear the request queue"))
+                SongRequests.Queue.Clear();
         }
 
         ImGui.Spacing();
@@ -103,7 +102,7 @@ public sealed partial class RemoteControlSettingsWidget
     private void DrawSongRequestEmbedOrigins(Configuration cfg)
     {
         ImGui.Text("Allow embedding the request page on");
-        ImGuiUtil.HelpMarker(
+        ImUi.HelpMarker(
             "Sites that may show the public /request page inside an iframe, e.g. https://example.com\n" +
             "Separate several sites with spaces or commas. Leave empty to block every iframe.\n" +
             "Only the /request page is affected: the controller and token pages can never be embedded.\n" +
@@ -115,7 +114,7 @@ public sealed partial class RemoteControlSettingsWidget
         if (ImGui.InputTextWithHint("##SongRequestEmbedOrigins", "https://example.com", ref origins, 1024))
             cfg.SongRequestEmbedOrigins = origins;
         if (ImGui.IsItemDeactivatedAfterEdit())
-            _plugin.SaveConfig();
+            Config.SaveInBackground();
 
         if (string.IsNullOrWhiteSpace(cfg.SongRequestEmbedOrigins))
             return;
@@ -133,8 +132,8 @@ public sealed partial class RemoteControlSettingsWidget
         var options = (cfg.SongRequests ?? new SongRequestOptions()).Normalized();
         change(options);
         cfg.SongRequests = options;
-        _plugin.SaveConfig();
-        _plugin.SongRequests.Queue.NotifyChanged();
-        _plugin.SongRequests.TryAutoStart();
+        Config.SaveInBackground();
+        SongRequests.Queue.NotifyChanged();
+        SongRequests.TryAutoStart();
     }
 }

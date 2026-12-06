@@ -12,12 +12,10 @@ using MidiBard.Control.MidiControl.Editing.Commands.File;
 
 namespace MidiBard;
 
-public partial class MidiEditorWindow
+internal partial class MidiEditorWindow
 {
     private const string ImportPopupStateKey = "import.options.popup";
     private const string MidiOpenDialogExtensions = ".mid,.midi,.smf,.rmid,.rmidi,.riff,.rmi,.kar,.mmsong";
-    private const string MidiOpenDialogWin32Filter =
-        "MIDI files (*.mid;*.midi;*.smf;*.rmid;*.rmidi;*.riff;*.rmi;*.kar;*.mmsong)|*.mid;*.midi;*.smf;*.rmid;*.rmidi;*.riff;*.rmi;*.kar;*.mmsong";
     private const string GuitarTabOpenDialogExtensions = ".gp,.gp3,.gp4,.gp5,.gpx";
     private const string GuitarTabOpenDialogWin32Filter =
         "Guitar Pro files (*.gp;*.gp3;*.gp4;*.gp5;*.gpx)|*.gp;*.gp3;*.gp4;*.gp5;*.gpx";
@@ -52,7 +50,7 @@ public partial class MidiEditorWindow
         ImGui.Separator();
         ImGui.Spacing();
 
-        if (ImGuiUtil.SuccessButton("Open File...##openWithOptions"))
+        if (ImUi.ButtonStyled("Open File...##openWithOptions", ImUiTone.Success))
         {
             var options = BuildImportOptions(GetImportPopupState());
             ImGui.CloseCurrentPopup();
@@ -61,7 +59,7 @@ public partial class MidiEditorWindow
 
         ImGui.SameLine();
 
-        if (ImGuiUtil.DangerButton("Cancel##cancelOpenWithOptions"))
+        if (ImUi.ButtonStyled("Cancel##cancelOpenWithOptions", ImUiTone.Danger))
             ImGui.CloseCurrentPopup();
     }
 
@@ -108,7 +106,7 @@ public partial class MidiEditorWindow
         {
             ImGui.Spacing();
             ImGui.TextDisabled(string.IsNullOrWhiteSpace(state.Status) ? "Importing..." : state.Status);
-            if (ImGuiUtil.DangerButton("Cancel##cancelUrlImport"))
+            if (ImUi.ButtonStyled("Cancel##cancelUrlImport", ImUiTone.Danger))
                 CancelSourceImport();
         }
         else
@@ -117,12 +115,12 @@ public partial class MidiEditorWindow
             ImGui.Separator();
             ImGui.Spacing();
 
-            if (ImGuiUtil.SuccessButton("Import##importUrl"))
+            if (ImUi.ButtonStyled("Import##importUrl", ImUiTone.Success))
                 StartSourceImport(new MidiForgeSourceImportRequest(state.SourceUrl, BuildImportOptions(state)));
 
             ImGui.SameLine();
 
-            if (ImGuiUtil.DangerButton("Cancel##cancelImportUrl"))
+            if (ImUi.ButtonStyled("Cancel##cancelImportUrl", ImUiTone.Danger))
                 ImGui.CloseCurrentPopup();
         }
     }
@@ -130,30 +128,30 @@ public partial class MidiEditorWindow
     private void DrawImportNormalizationOptions(ImportPopupState state)
     {
         ImGui.Checkbox("Split tracks by channel##importSplitByChannel", ref state.SplitTracksByChannel);
-        ImGuiUtil.ToolTip(MidiEditorOperationHelp.ImportSplitTracksByChannel);
+        ImUi.ToolTip(MidiEditorOperationHelp.ImportSplitTracksByChannel);
 
         ImGui.Checkbox("Sort tracks##importSortTracks", ref state.SortTracks);
-        ImGuiUtil.ToolTip(MidiEditorOperationHelp.ImportSortTracks);
+        ImUi.ToolTip(MidiEditorOperationHelp.ImportSortTracks);
 
         ImGui.Checkbox("Overwrite track names##importOverwriteNames", ref state.OverwriteTrackNames);
-        ImGuiUtil.ToolTip(MidiEditorOperationHelp.ImportOverwriteTrackNames);
+        ImUi.ToolTip(MidiEditorOperationHelp.ImportOverwriteTrackNames);
 
         ImGui.Checkbox("Remove non-lyric metadata##importRemoveNonLyricMetadata", ref state.RemoveNonLyricMetadata);
-        ImGuiUtil.ToolTip(MidiEditorOperationHelp.ImportRemoveNonLyricMetadata);
+        ImUi.ToolTip(MidiEditorOperationHelp.ImportRemoveNonLyricMetadata);
 
         ImGui.Checkbox("Remove lyrics/text events##importRemoveLyricsText", ref state.RemoveLyricsAndText);
-        ImGuiUtil.ToolTip(MidiEditorOperationHelp.ImportRemoveLyricsAndText);
+        ImUi.ToolTip(MidiEditorOperationHelp.ImportRemoveLyricsAndText);
 
         ImGui.Checkbox("Remove sequencer-specific events##importRemoveSequencerSpecific", ref state.RemoveSequencerSpecificEvents);
-        ImGuiUtil.ToolTip(MidiEditorOperationHelp.ImportRemoveSequencerSpecificEvents);
+        ImUi.ToolTip(MidiEditorOperationHelp.ImportRemoveSequencerSpecificEvents);
 
         ImGui.Checkbox("Optimize track channels##importOptimizeChannels", ref state.OptimizeChannels);
-        ImGuiUtil.ToolTip(MidiEditorOperationHelp.ImportOptimizeChannels);
+        ImUi.ToolTip(MidiEditorOperationHelp.ImportOptimizeChannels);
 
         ImGui.Spacing();
         ImGui.SetNextItemWidth(220f * ImGuiHelpers.GlobalScale);
         ImGui.Combo("Trim start##importTrimStart", ref state.TrimStartModeIndex, ImportTrimStartLabels, ImportTrimStartLabels.Length);
-        ImGuiUtil.ToolTip(MidiEditorOperationHelp.ImportTrimStart);
+        ImUi.ToolTip(MidiEditorOperationHelp.ImportTrimStart);
     }
 
     private static MidiForgeImportOptions BuildImportOptions(ImportPopupState state)
@@ -178,19 +176,19 @@ public partial class MidiEditorWindow
 
     private void OpenMidiFileWithOptionsDialog(MidiForgeImportOptions options)
     {
-        var initDir = _plugin.Config.lastOpenedFolderPath;
+        var initDir = Config.lastOpenedFolderPath;
 
-        if (_plugin.Config.useLegacyFileDialog)
+        if (Config.useLegacyFileDialog)
         {
-            Win32.FileDialogs.OpenFileDialog((result, path, paths) =>
+            ZuneCommon.Ui.NativeFileDialogs.OpenFile((result, path, paths) =>
             {
                 if (result && !string.IsNullOrEmpty(path))
                     OpenFileWithOptions(path, options);
-            }, initDir, multiselect: false, filter: MidiOpenDialogWin32Filter);
+            }, initDir, multiselect: false, filter: MidiBard.Playlist.Services.MidiFileService.NativeDialogFilter);
         }
         else
         {
-            _plugin.Ui.FileDialogService.FileDialogManager.OpenFileDialog(
+            FileDialogService.FileDialogManager.OpenFileDialog(
                 "Open MIDI File With Options", MidiOpenDialogExtensions,
                 (result, paths) =>
                 {
@@ -203,14 +201,14 @@ public partial class MidiEditorWindow
 
     private void OpenGuitarTabDialog()
     {
-        var initDir = _plugin.Config.lastOpenedFolderPath;
+        var initDir = Config.lastOpenedFolderPath;
         var options = new MidiForgeImportOptions(
             RemoveNonLyricMetadata: true,
             RemoveSequencerSpecificEvents: true);
 
-        if (_plugin.Config.useLegacyFileDialog)
+        if (Config.useLegacyFileDialog)
         {
-            Win32.FileDialogs.OpenFileDialog((result, path, paths) =>
+            ZuneCommon.Ui.NativeFileDialogs.OpenFile((result, path, paths) =>
             {
                 if (result && !string.IsNullOrEmpty(path))
                 {
@@ -223,7 +221,7 @@ public partial class MidiEditorWindow
         }
         else
         {
-            _plugin.Ui.FileDialogService.FileDialogManager.OpenFileDialog(
+            FileDialogService.FileDialogManager.OpenFileDialog(
                 "Import Guitar Tab", GuitarTabOpenDialogExtensions,
                 (result, paths) =>
                 {
@@ -249,7 +247,7 @@ public partial class MidiEditorWindow
 
         try
         {
-            var midi = ServiceContainer.MidiFileService.LoadMidiFile(path);
+            var midi = _database.MidiFileService.LoadMidiFile(path);
             if (midi == null)
             {
                 DalamudApi.PluginLog.Error($"[MidiEditorWindow] Failed to load MIDI file: {path}");
@@ -262,17 +260,17 @@ public partial class MidiEditorWindow
                 new OpenNormalizedMidiFileOptions(midi, path, options));
             if (!commandResult.Succeeded)
             {
-                DalamudApi.PrintError(commandResult.Message);
+                Chat.PrintError(commandResult.Message);
                 return;
             }
 
             ApplyDocumentCommandResult(resetTransientState: true);
-            DalamudApi.PrintEcho(commandResult.Result!.Value.Summary);
+            Chat.Print(commandResult.Result!.Value.Summary);
         }
         catch (Exception e)
         {
             DalamudApi.PluginLog.Error(e, "[MidiEditorWindow] Failed to open MIDI file with options");
-            DalamudApi.PrintError("Failed to open MIDI file with options. See plugin log for details.");
+            Chat.PrintError("Failed to open MIDI file with options. See plugin log for details.");
         }
     }
 
@@ -302,7 +300,7 @@ public partial class MidiEditorWindow
             {
                 using var httpClient = MidiForgeSourceImporter.CreateDefaultHttpClient();
                 var importer = new MidiForgeSourceImporter(
-                    ServiceContainer.MidiFileService,
+                    _database.MidiFileService,
                     httpClient,
                     midiMapProvider: CreateEditorMidiMapProvider());
                 var result = await importer.ImportAsync(request, token);
@@ -329,7 +327,7 @@ public partial class MidiEditorWindow
                     state.InProgress = false;
                     state.Status = string.Empty;
                     state.Error = $"Import failed: {e.Message}";
-                    DalamudApi.PrintError("Import failed. See plugin log for details.");
+                    Chat.PrintError("Import failed. See plugin log for details.");
                 });
             }
         });
@@ -340,9 +338,9 @@ public partial class MidiEditorWindow
         OpenLoadedMidiFile(result.MidiFile, result.FilePath, result.IsDirty, result.DisplayName);
 
         foreach (var warning in result.Warnings)
-            DalamudApi.PrintEcho(warning);
+            Chat.Print(warning);
 
-        DalamudApi.PrintEcho($"Imported {result.DisplayName}. {OpenNormalizedMidiFileCommand.BuildImportSummary(result.NormalizationResult)}");
+        Chat.Print($"Imported {result.DisplayName}. {OpenNormalizedMidiFileCommand.BuildImportSummary(result.NormalizationResult)}");
 
         var state = GetImportPopupState();
         state.InProgress = false;

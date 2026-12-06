@@ -10,17 +10,20 @@ using MidiBard.Resources;
 
 namespace MidiBard;
 
-public sealed class DatabaseDebugWidget : Widget
+internal sealed class DatabaseDebugWidget : Widget
 {
     private int _playlistCount = 3;
     private int _songsPerPlaylist = 5;
     private string _statusMessage = string.Empty;
 
-    private readonly Plugin _plugin;
+    private WindowManager Windows { get; }
 
-    public DatabaseDebugWidget(Plugin plugin)
+    private readonly DatabaseAccessor _database;
+
+    public DatabaseDebugWidget(WindowManager windows, DatabaseAccessor database)
     {
-        _plugin = plugin;
+        _database = database;
+        Windows = windows;
     }
 
     public override void Draw()
@@ -51,7 +54,7 @@ public sealed class DatabaseDebugWidget : Widget
             if (ImGui.GetIO().KeyCtrl)
                 _ = ResetDatabaseAsync();
         }
-        ImGuiUtil.ToolTip(Language.common_tooltip_confirm);
+        ImUi.ToolTip(Language.common_tooltip_confirm);
 
         ImGui.Spacing();
         ImGui.Spacing();
@@ -67,7 +70,7 @@ public sealed class DatabaseDebugWidget : Widget
             if (ImGui.GetIO().KeyCtrl)
                 _ = ResetTableAsync("songs");
         }
-        ImGuiUtil.ToolTip(Language.common_tooltip_confirm);
+        ImUi.ToolTip(Language.common_tooltip_confirm);
 
         ImGui.SameLine();
 
@@ -76,7 +79,7 @@ public sealed class DatabaseDebugWidget : Widget
             if (ImGui.GetIO().KeyCtrl)
                 _ = ResetTableAsync("playlists");
         }
-        ImGuiUtil.ToolTip(Language.common_tooltip_confirm);
+        ImUi.ToolTip(Language.common_tooltip_confirm);
 
         ImGui.SameLine();
 
@@ -85,7 +88,7 @@ public sealed class DatabaseDebugWidget : Widget
             if (ImGui.GetIO().KeyCtrl)
                 _ = ResetTableAsync("tags");
         }
-        ImGuiUtil.ToolTip(Language.common_tooltip_confirm);
+        ImUi.ToolTip(Language.common_tooltip_confirm);
 
         ImGui.Spacing();
         ImGui.Spacing();
@@ -101,7 +104,7 @@ public sealed class DatabaseDebugWidget : Widget
             if (ImGui.GetIO().KeyCtrl)
                 ResetSequence("songs");
         }
-        ImGuiUtil.ToolTip(Language.common_tooltip_confirm);
+        ImUi.ToolTip(Language.common_tooltip_confirm);
 
         ImGui.SameLine();
 
@@ -110,7 +113,7 @@ public sealed class DatabaseDebugWidget : Widget
             if (ImGui.GetIO().KeyCtrl)
                 ResetSequence("playlists");
         }
-        ImGuiUtil.ToolTip(Language.common_tooltip_confirm);
+        ImUi.ToolTip(Language.common_tooltip_confirm);
 
         ImGui.SameLine();
 
@@ -119,7 +122,7 @@ public sealed class DatabaseDebugWidget : Widget
             if (ImGui.GetIO().KeyCtrl)
                 ResetSequence("tags");
         }
-        ImGuiUtil.ToolTip(Language.common_tooltip_confirm);
+        ImUi.ToolTip(Language.common_tooltip_confirm);
 
         if (!string.IsNullOrEmpty(_statusMessage))
         {
@@ -132,9 +135,9 @@ public sealed class DatabaseDebugWidget : Widget
     {
         _statusMessage = "Creating...";
 
-        var songRepo = ServiceContainer.SongRepository;
-        var playlistRepo = ServiceContainer.PlaylistRepository;
-        var playlistService = ServiceContainer.PlaylistService;
+        var songRepo = _database.SongRepository;
+        var playlistRepo = _database.PlaylistRepository;
+        var playlistService = _database.PlaylistService;
 
         await Task.Run(async () =>
         {
@@ -170,8 +173,8 @@ public sealed class DatabaseDebugWidget : Widget
     {
         _statusMessage = "Resetting...";
 
-        var songRepo = ServiceContainer.SongRepository;
-        var playlistService = ServiceContainer.PlaylistService;
+        var songRepo = _database.SongRepository;
+        var playlistService = _database.PlaylistService;
 
         await Task.Run(async () =>
         {
@@ -189,19 +192,19 @@ public sealed class DatabaseDebugWidget : Widget
     private async Task ResetTableAsync(string collectionName)
     {
         _statusMessage = $"Clearing '{collectionName}'...";
-        await Task.Run(() => ServiceContainer.DbContext?.ResetCollection(collectionName));
+        await Task.Run(() => _database.Current?.ResetCollection(collectionName));
         _statusMessage = $"Table '{collectionName}' cleared.";
         RefreshWindows();
     }
 
     private void ResetSequence(string collectionName)
     {
-        ServiceContainer.DbContext?.ResetSequence(collectionName);
+        _database.Current?.ResetSequence(collectionName);
         _statusMessage = $"Auto-increment for '{collectionName}' reset.";
     }
 
     private void RefreshWindows()
     {
-        _plugin.Ui.RefreshOpenWindows();
+        Windows.RefreshSongWindows();
     }
 }

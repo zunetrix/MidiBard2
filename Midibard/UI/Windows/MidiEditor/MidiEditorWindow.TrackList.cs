@@ -12,13 +12,11 @@ using Melanchall.DryWetMidi.Interaction;
 
 using MidiBard.Control.MidiControl.Editing;
 using MidiBard.Control.MidiControl.Editing.Commands.Track;
-using MidiBard.Control.MidiControl.Editing.State;
-using MidiBard.Extensions.Dalamud;
 using MidiBard.Util;
 
 namespace MidiBard;
 
-public partial class MidiEditorWindow
+internal partial class MidiEditorWindow
 {
     private const float TrackInstrumentIconScale = 1.45f;
     private const float TrackRowMinHeight = 30f;
@@ -61,25 +59,25 @@ public partial class MidiEditorWindow
             if (_globalTracksChecked) SelectAllTracks();
             else ClearTrackSelection();
         }
-        ImGuiUtil.ToolTip(MidiEditorOperationHelp.TrackSelectAll);
+        ImUi.ToolTip(MidiEditorOperationHelp.TrackSelectAll);
 
         ImGui.TableNextColumn();
 
         ImGui.TableNextColumn();
         ImGui.Text("Name");
         ImGui.SameLine();
-        if (ImGuiUtil.PrimaryIconButton(FontAwesomeIcon.Eye, "##ToggleAllTracksVisibility", MidiEditorOperationHelp.ToggleAllTracksVisibility))
+        if (ImUi.IconButtonStyled(FontAwesomeIcon.Eye, ImUiTone.Primary, "##ToggleAllTracksVisibility", MidiEditorOperationHelp.ToggleAllTracksVisibility))
             ToggleAllTracksVisibility();
 
         // Batch action bar
         using (ImRaii.Disabled(_selectedTrackIndices.Count == 0))
         {
             ImGui.SameLine();
-            if (ImGuiUtil.PrimaryIconButton(FontAwesomeIcon.Eraser, "##clearTrackSel", MidiEditorOperationHelp.TrackClearSelection))
+            if (ImUi.IconButtonStyled(FontAwesomeIcon.Eraser, ImUiTone.Primary, "##clearTrackSel", MidiEditorOperationHelp.TrackClearSelection))
                 ClearTrackSelection();
 
             ImGui.SameLine();
-            if (ImGuiUtil.DangerIconButton(FontAwesomeIcon.Trash, "##batchDelTracks",
+            if (ImUi.IconButtonStyled(FontAwesomeIcon.Trash, ImUiTone.Danger, "##batchDelTracks",
                MidiEditorOperationHelp.TrackDeleteSelected))
             {
                 if (ImGui.GetIO().KeyCtrl)
@@ -93,22 +91,11 @@ public partial class MidiEditorWindow
         if (_trackDisplayNumbers == null || _trackDisplayNumbers.Length != tracks.Count)
             RebuildTrackDisplayNumbers();
 
-        var clipper = new ImGuiListClipper();
-        // Workaround for ImGui table clipper calculating rows short when a frozen header is present. Scroll wont show all tracks
-        var frozenHeaderPaddingRows = 5;
-        var rowHeight = MathF.Max(
-            TrackRowMinHeight * scale,
-            ImGui.GetFrameHeight() * TrackInstrumentIconScale + ImGui.GetStyle().CellPadding.Y * 2f);
-        clipper.Begin(tracks.Count + frozenHeaderPaddingRows, rowHeight);
-        while (clipper.Step())
-        {
-            for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
-            {
-                if (i >= tracks.Count) break;
-                DrawTrackEntry(tracks[i], i);
-            }
-        }
-        clipper.End();
+        // No list clipper: a MIDI file has few tracks, and rows differ in height (the inline
+        // name edit row is two lines tall). A clipper with one fixed item height undercounts
+        // the content height, which cut off the last tracks from the scroll range.
+        for (int i = 0; i < tracks.Count; i++)
+            DrawTrackEntry(tracks[i], i);
     }
 
     private void DrawTrackEntry(EditableTrack track, int index)
@@ -196,12 +183,12 @@ public partial class MidiEditorWindow
 
             if (!track.IsConductorTrack)
             {
-                if (ImGuiUtil.PrimaryIconButton(FontAwesomeIcon.Check, "##saveTrackName", MidiEditorOperationHelp.TrackSaveName))
+                if (ImUi.IconButtonStyled(FontAwesomeIcon.Check, ImUiTone.Primary, "##saveTrackName", MidiEditorOperationHelp.TrackSaveName))
                     SaveTrackName();
 
                 ImGui.SameLine();
 
-                if (ImGuiUtil.DangerIconButton(FontAwesomeIcon.Times, "##cancelTrackName", MidiEditorOperationHelp.TrackCancelNameEdit))
+                if (ImUi.IconButtonStyled(FontAwesomeIcon.Times, ImUiTone.Danger, "##cancelTrackName", MidiEditorOperationHelp.TrackCancelNameEdit))
                     _editingTrack = null;
             }
         }
@@ -291,7 +278,7 @@ public partial class MidiEditorWindow
                 var tooltip = MidiEditorOperationHelp.TrackDragToReorder
                     + "\nDouble-click to edit"
                     + "\nRight-click for track actions";
-                ImGuiUtil.ToolTip(tooltip);
+                ImUi.ToolTip(tooltip);
             }
 
             if (!track.IsConductorTrack && !anyEditing && trackNameHovered
@@ -381,7 +368,7 @@ public partial class MidiEditorWindow
                 ImGuiSelectableFlags.None,
                 new Vector2(width, 0f)))
             ImGui.OpenPopup(chPopupId);
-        ImGuiUtil.ToolTip(MidiEditorOperationHelp.TrackChangeChannel);
+        ImUi.ToolTip(MidiEditorOperationHelp.TrackChangeChannel);
 
         using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
         using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
@@ -422,8 +409,8 @@ public partial class MidiEditorWindow
             return;
 
         ImGui.AlignTextToFramePadding();
-        ImGuiUtil.TextIcon(FontAwesomeIcon.InfoCircle, strings.Warnings.Count > 0 ? Style.Colors.Yellow : Style.Colors.Gray);
-        ImGuiUtil.ToolTip(string.Join("\n", strings.TooltipLines));
+        ImUi.TextIcon(FontAwesomeIcon.InfoCircle, strings.Warnings.Count > 0 ? Style.Colors.Yellow : Style.Colors.Gray);
+        ImUi.ToolTip(string.Join("\n", strings.TooltipLines));
     }
 
     private MidiForgeTrackAnalysis? GetTrackAnalysis(EditableTrack track)
@@ -485,7 +472,7 @@ public partial class MidiEditorWindow
         var iconSize = ImGuiHelpers.ScaledVector2(ImGui.GetFrameHeight() * TrackInstrumentIconScale);
         DalamudApi.TextureProvider.DrawIcon(iconId, iconSize);
         if (ImGui.IsItemHovered())
-            ImGuiUtil.ToolTip(BuildTrackInstrumentIconTooltip(instrumentName, includePickerHelp: false));
+            ImUi.ToolTip(BuildTrackInstrumentIconTooltip(instrumentName, includePickerHelp: false));
 
         return true;
     }
@@ -503,11 +490,11 @@ public partial class MidiEditorWindow
             var iconSize = ImGuiHelpers.ScaledVector2(ImGui.GetFrameHeight() * TrackInstrumentIconScale);
             DalamudApi.TextureProvider.DrawIcon(iconId, iconSize);
             if (ImGui.IsItemHovered())
-                ImGuiUtil.ToolTip(BuildTrackInstrumentIconTooltip(instrumentName, includePickerHelp: false));
+                ImUi.ToolTip(BuildTrackInstrumentIconTooltip(instrumentName, includePickerHelp: false));
             return true;
         }
 
-        if (UiComponents.IconGridPicker(
+        if (ImUi.IconGridPicker(
                 $"##TrackNameInstrumentPopup_{index}",
                 iconId,
                 BuildTrackInstrumentIconTooltip(instrumentName, includePickerHelp: true),
@@ -558,7 +545,7 @@ public partial class MidiEditorWindow
         if (!string.IsNullOrWhiteSpace(tooltip) &&
             ImGui.IsMouseHoveringRect(min, max))
         {
-            ImGuiUtil.ToolTip(tooltip);
+            ImUi.ToolTip(tooltip);
         }
     }
 
@@ -625,11 +612,11 @@ public partial class MidiEditorWindow
         {
             using (ImRaii.PushColor(ImGuiCol.Text, TrackLockBadgeIconColor()))
             {
-                if (ImGuiUtil.IconButton(FontAwesomeIcon.Lock, "##lockTrack", "Track locked (click to unlock)"))
+                if (ImUi.IconButton(FontAwesomeIcon.Lock, "##lockTrack", "Track locked (click to unlock)"))
                     displayState.IsLocked = false;
             }
         }
-        else if (ImGuiUtil.IconButton(FontAwesomeIcon.LockOpen, "##lockTrack", "Lock track (prevents note selection)"))
+        else if (ImUi.IconButton(FontAwesomeIcon.LockOpen, "##lockTrack", "Lock track (prevents note selection)"))
         {
             displayState.IsLocked = true;
         }
@@ -644,7 +631,7 @@ public partial class MidiEditorWindow
             ? MidiEditorOperationHelp.TrackVisibleInPianoRoll
             : MidiEditorOperationHelp.TrackHiddenInPianoRoll;
 
-        if (ImGuiUtil.IconButton(visibleIcon, "##ShwHideTrack", visTooltip))
+        if (ImUi.IconButton(visibleIcon, "##ShwHideTrack", visTooltip))
         {
             displayState.Visible = !displayState.Visible;
             RefreshPreviewVoiceLimits();
@@ -654,7 +641,7 @@ public partial class MidiEditorWindow
 
         using (ImRaii.Disabled(anyEditing))
         {
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Edit, "##editTrack", MidiEditorOperationHelp.TrackEditName))
+            if (ImUi.IconButton(FontAwesomeIcon.Edit, "##editTrack", MidiEditorOperationHelp.TrackEditName))
             {
                 _editingTrack = track;
                 _editTrackName = track.Name;
@@ -663,7 +650,7 @@ public partial class MidiEditorWindow
 
             ImGui.SameLine();
 
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Trash, "##delTrack", MidiEditorOperationHelp.TrackDelete))
+            if (ImUi.IconButton(FontAwesomeIcon.Trash, "##delTrack", MidiEditorOperationHelp.TrackDelete))
             {
                 if (ImGui.GetIO().KeyCtrl && !track.IsConductorTrack)
                 {
@@ -695,10 +682,10 @@ public partial class MidiEditorWindow
         var fp2 = TrackInlineToolFramePadding().X * 2f;
         var sp = ImGui.GetStyle().ItemSpacing.X;
 
-        var lockW = ImGuiUtil.GetIconButtonSize(FontAwesomeIcon.Lock).X + fp2;
-        var eyeW = ImGuiUtil.GetIconButtonSize(FontAwesomeIcon.Eye).X + fp2;
-        var editW = ImGuiUtil.GetIconButtonSize(FontAwesomeIcon.Edit).X + fp2;
-        var deleteW = ImGuiUtil.GetIconButtonSize(FontAwesomeIcon.Trash).X + fp2;
+        var lockW = ImUi.CalcIconSize(FontAwesomeIcon.Lock).X + fp2;
+        var eyeW = ImUi.CalcIconSize(FontAwesomeIcon.Eye).X + fp2;
+        var editW = ImUi.CalcIconSize(FontAwesomeIcon.Edit).X + fp2;
+        var deleteW = ImUi.CalcIconSize(FontAwesomeIcon.Trash).X + fp2;
 
         return lockW + sp + eyeW + sp + editW + sp + deleteW;
     }
@@ -735,7 +722,7 @@ public partial class MidiEditorWindow
 
         var instrument = InstrumentHelper.Instruments[(int)instrumentId.Value];
         iconId = instrument.IconId;
-        instrumentName = instrument.FFXIVDisplayName;
+        instrumentName = instrument.TrackName;
         return true;
     }
 
@@ -762,7 +749,7 @@ public partial class MidiEditorWindow
                 (uint)i,
                 option.IconId,
                 option.DisplayName,
-                UiComponents.IsInstrumentGroupBreak(instrumentId)));
+                InstrumentPicker.IsGroupBreak(instrumentId)));
         }
 
         return items;

@@ -7,12 +7,12 @@ using MidiBard.Resources;
 
 namespace MidiBard;
 
-public partial class PlaylistWindow
+internal partial class PlaylistWindow
 {
     private async Task DeleteSongAsync(int songId)
     {
         if (_selectedPlaylist == null) return;
-        await Plugin.PlaylistManager.RemoveSongFromPlaylistAsync(_selectedPlaylist.Id, songId);
+        await PlaylistManager.RemoveSongFromPlaylistAsync(_selectedPlaylist.Id, songId);
         _selectedSong = null;
         _selectedSongIndex = -1;
         await LoadPlaylistSongsAsync(_selectedPlaylist.Id);
@@ -22,14 +22,14 @@ public partial class PlaylistWindow
     {
         if (_selectedPlaylist == null) return;
 
-        if (Plugin.PlaylistManager.CurrentPlaylist?.Id == _selectedPlaylist.Id)
+        if (_navigator.CurrentPlaylist?.Id == _selectedPlaylist.Id)
         {
-            await Plugin.PlaylistManager.MoveSongByIdAsync(fromSongId, toSongId);
+            await PlaylistManager.MoveSongByIdAsync(fromSongId, toSongId);
             // _selectedPlaylist.Songs already mutated (same object as CurrentPlaylist.Songs)
         }
         else
         {
-            await ServiceContainer.PlaylistSongService.ReorderSongByIdAsync(_selectedPlaylist.Id, fromSongId, toSongId);
+            await _database.PlaylistSongService.ReorderSongByIdAsync(_selectedPlaylist.Id, fromSongId, toSongId);
             // Mirror the same mutation on the in-memory list (ReorderSongByIdAsync operates on a separate DB copy)
             var fromIdx = _selectedPlaylist.Songs.FindIndex(ps => ps.Song?.Id == fromSongId);
             var toIdx = _selectedPlaylist.Songs.FindIndex(ps => ps.Song?.Id == toSongId);
@@ -72,11 +72,11 @@ public partial class PlaylistWindow
             return;
 
         // Preferred path: current-playlist flow handles local update + DB persist + IPC.
-        if (Plugin.PlaylistManager.CurrentPlaylist?.Id == _selectedPlaylist.Id)
+        if (_navigator.CurrentPlaylist?.Id == _selectedPlaylist.Id)
         {
             // Keep the table responsive even if current playlist instance differs from selected instance.
             playlistSong.IsPlayed = isPlayed;
-            await Plugin.PlaylistManager.ChangeSongPlayedStatusAsync(songIndex, isPlayed);
+            await PlaylistManager.ChangeSongPlayedStatusAsync(songIndex, isPlayed);
             SearchSongs();
             return;
         }
@@ -87,7 +87,7 @@ public partial class PlaylistWindow
         playlistSong.IsPlayed = isPlayed;
         _selectedPlaylist.UpdatedAt = DateTime.UtcNow;
 
-        var updated = await Plugin.PlaylistManager.UpdatePlaylistAsync(_selectedPlaylist);
+        var updated = await PlaylistManager.UpdatePlaylistAsync(_selectedPlaylist);
         if (!updated)
         {
             playlistSong.IsPlayed = previousValue;
@@ -95,7 +95,7 @@ public partial class PlaylistWindow
             return;
         }
 
-        Plugin.IpcProvider.LoadPlaylist(_selectedPlaylist.Id);
+        IpcProvider.LoadPlaylist(_selectedPlaylist.Id);
 
         SearchSongs();
     }
@@ -105,15 +105,15 @@ public partial class PlaylistWindow
         if (_selectedPlaylist == null)
             return;
 
-        if (Plugin.PlaylistManager.CurrentPlaylist?.Id == _selectedPlaylist.Id)
+        if (_navigator.CurrentPlaylist?.Id == _selectedPlaylist.Id)
         {
             foreach (var song in _selectedPlaylist.Songs)
                 song.IsPlayed = false;
 
-            await Plugin.PlaylistManager.ResetAllSongsPlayedStatusAsync();
+            await PlaylistManager.ResetAllSongsPlayedStatusAsync();
 
             // resets main window filter
-            Plugin.Config.SearchFilterPlayedOption = FilterPlayedSongOptions.ShowAll;
+            Config.SearchFilterPlayedOption = FilterPlayedSongOptions.ShowAll;
             SearchSongs();
             return;
         }
@@ -124,7 +124,7 @@ public partial class PlaylistWindow
             song.IsPlayed = false;
         _selectedPlaylist.UpdatedAt = DateTime.UtcNow;
 
-        var updated = await Plugin.PlaylistManager.UpdatePlaylistAsync(_selectedPlaylist);
+        var updated = await PlaylistManager.UpdatePlaylistAsync(_selectedPlaylist);
         if (!updated)
         {
             for (int i = 0; i < _selectedPlaylist.Songs.Count; i++)
@@ -133,22 +133,22 @@ public partial class PlaylistWindow
             return;
         }
 
-        Plugin.IpcProvider.LoadPlaylist(_selectedPlaylist.Id);
-        Plugin.Config.SearchFilterPlayedOption = FilterPlayedSongOptions.ShowAll;
+        IpcProvider.LoadPlaylist(_selectedPlaylist.Id);
+        Config.SearchFilterPlayedOption = FilterPlayedSongOptions.ShowAll;
         SearchSongs();
     }
 
     private async Task PlaySongAsync()
     {
         if (_selectedSong == null || _selectedPlaylist == null) return;
-        await Plugin.PlaylistManager.LoadPlaylistSongAsync(
+        await PlaylistManager.LoadPlaylistSongAsync(
             _selectedPlaylist.Id,
             _selectedSong.Id);
     }
 
     private async Task LoadPlaylistToCurrentAsync(int playlistId)
     {
-        var playlist = await Plugin.PlaylistManager.LoadPlaylistToCurrentAsync(playlistId);
+        var playlist = await PlaylistManager.LoadPlaylistToCurrentAsync(playlistId);
         if (playlist == null) return;
 
         _selectedPlaylist = playlist;
@@ -161,7 +161,7 @@ public partial class PlaylistWindow
 
     private async Task ClearPlaylistAsync(int playlistId)
     {
-        await Plugin.PlaylistManager.ClearPlaylistAsync(playlistId);
+        await PlaylistManager.ClearPlaylistAsync(playlistId);
         await LoadPlaylistSongsAsync(playlistId);
         _messageDisplay.ShowSuccess(Language.playlist_msg_cleared);
     }

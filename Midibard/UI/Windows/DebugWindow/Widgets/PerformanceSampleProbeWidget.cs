@@ -7,24 +7,25 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
+using MidiBard.Control.MidiControl.Preview;
 using MidiBard.Util;
 
 namespace MidiBard;
 
-public sealed class PerformanceSampleProbeWidget : Widget
+internal sealed class PerformanceSampleProbeWidget : Widget
 {
     private bool autoScroll = true;
 
-    private readonly Plugin _plugin;
+    private PerformanceSampleProbe PerformanceSampleProbe { get; }
 
-    public PerformanceSampleProbeWidget(Plugin plugin)
+    public PerformanceSampleProbeWidget(PerformanceSampleProbe performanceSampleProbe)
     {
-        _plugin = plugin;
+        PerformanceSampleProbe = performanceSampleProbe;
     }
 
     public override void Draw()
     {
-        var probe = _plugin.PerformanceSampleProbe;
+        var probe = PerformanceSampleProbe;
         var entries = probe.Entries;
 
         var toggleLabel = probe.IsEnabled ? "Disable Probe##PerfSampleProbeToggle" : "Enable Probe##PerfSampleProbeToggle";
@@ -42,14 +43,14 @@ public sealed class PerformanceSampleProbeWidget : Widget
         ImGui.SameLine();
         using (ImRaii.Disabled(entries.Count == 0))
         {
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Trash, "##PerfSampleClear", "Clear captures"))
+            if (ImUi.IconButton(FontAwesomeIcon.Trash, "##PerfSampleClear", "Clear captures"))
                 probe.Clear();
         }
 
         ImGui.SameLine();
         using (ImRaii.Disabled(entries.Count == 0))
         {
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Clipboard, "##PerfSampleCopyRows", "Copy source rows"))
+            if (ImUi.IconButton(FontAwesomeIcon.Clipboard, "##PerfSampleCopyRows", "Copy source rows"))
                 ImGui.SetClipboardText(probe.BuildSourceRows());
         }
 

@@ -14,28 +14,28 @@ using MidiBard.Structs;
 
 namespace MidiBard;
 
-public partial class PlaylistWindow
+internal partial class PlaylistWindow
 {
     private void DrawMenuButtons()
     {
         using (ImRaii.Group())
         {
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Plus, "##PlaylistImportFileBtn", Language.main_btn_import_file, size: Style.Dimensions.ButtonLarge))
+            if (ImUi.IconButton(FontAwesomeIcon.Plus, "##PlaylistImportFileBtn", Language.main_btn_import_file, size: Style.Dimensions.ButtonLarge))
             {
                 RunImportFileTask();
             }
 
             ImGui.SameLine();
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.FolderOpen, "##PlaylistImportFolderBtn", Language.main_btn_import_folder, size: Style.Dimensions.ButtonLarge))
+            if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##PlaylistImportFolderBtn", Language.main_btn_import_folder, size: Style.Dimensions.ButtonLarge))
             {
                 RunImportFolderTask();
             }
 
 
             ImGui.SameLine();
-            using (ImRaii.Disabled(PlaylistSongs.Count == 0 || AgentPerformanceMetronome.IsEnsembleModeRunning || Plugin.CurrentBardPlayback.IsRunning))
+            using (ImRaii.Disabled(PlaylistSongs.Count == 0 || AgentPerformanceMetronome.IsEnsembleModeRunning || _session.IsRunning))
             {
-                if (ImGuiUtil.PrimaryIconButton(FontAwesomeIcon.Upload, "##LoadPlaylistToPlaybackBtn", Language.playlist_tooltip_load_to_playback, size: Style.Dimensions.ButtonLarge))
+                if (ImUi.IconButtonStyled(FontAwesomeIcon.Upload, ImUiTone.Primary, "##LoadPlaylistToPlaybackBtn", Language.playlist_tooltip_load_to_playback, size: Style.Dimensions.ButtonLarge))
                 {
                     if (_selectedPlaylist != null)
                     {
@@ -44,7 +44,7 @@ public partial class PlaylistWindow
                 }
 
                 ImGui.SameLine();
-                if (ImGuiUtil.DangerIconButton(FontAwesomeIcon.Trash, "##ClearPlaylistBtn", Language.playlist_tooltip_clear_songs, size: Style.Dimensions.ButtonLarge))
+                if (ImUi.IconButtonStyled(FontAwesomeIcon.Trash, ImUiTone.Danger, "##ClearPlaylistBtn", Language.playlist_tooltip_clear_songs, size: Style.Dimensions.ButtonLarge))
                 {
                     if (_selectedPlaylist != null)
                     {
@@ -54,29 +54,29 @@ public partial class PlaylistWindow
             }
 
             ImGui.SameLine();
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Eraser, "##ResetPlayedStatusBtn", Language.playlist_tooltip_reset_played, size: Style.Dimensions.ButtonLarge))
+            if (ImUi.IconButton(FontAwesomeIcon.Eraser, "##ResetPlayedStatusBtn", Language.playlist_tooltip_reset_played, size: Style.Dimensions.ButtonLarge))
             {
                 if (ImGui.GetIO().KeyCtrl)
                     _ = ResetPlaylistSongsPlayedStatusAsync();
             }
 
             // ImGui.SameLine();
-            // if (ImGuiUtil.IconButton(FontAwesomeIcon.FileImport, "##SongsImportSettingsBtn", "Import Rules\nDefine rules to extract info from file name", size: Style.Dimensions.ButtonLarge))
+            // if (ImUi.IconButton(FontAwesomeIcon.FileImport, "##SongsImportSettingsBtn", "Import Rules\nDefine rules to extract info from file name", size: Style.Dimensions.ButtonLarge))
             // {
-            //     Plugin.Ui.ExtractionRulesWindow.Toggle();
+            //     Windows.Toggle<ExtractionRulesWindow>();
             // }
 
             // ImGui.SameLine();
-            // if (ImGuiUtil.IconButton(FontAwesomeIcon.FileExport, "##PlaylistExportBtn", "Export", size: Style.Dimensions.ButtonLarge))
+            // if (ImUi.IconButton(FontAwesomeIcon.FileExport, "##PlaylistExportBtn", "Export", size: Style.Dimensions.ButtonLarge))
             // {
             //     if (_selectedPlaylist != null)
-            //         Plugin.Ui.ExportWindow.OpenForPlaylist(_selectedPlaylist.Name, PlaylistSongs);
+            //         Windows.Get<ExportWindow>().OpenForPlaylist(_selectedPlaylist.Name, PlaylistSongs);
             // }
 
             // ImGui.SameLine();
-            // if (ImGuiUtil.IconButton(FontAwesomeIcon.Tags, "#TagsWindowBtn", "Tags", size: Style.Dimensions.ButtonLarge))
+            // if (ImUi.IconButton(FontAwesomeIcon.Tags, "#TagsWindowBtn", "Tags", size: Style.Dimensions.ButtonLarge))
             // {
-            //     Plugin.Ui.TagsWindow.Toggle();
+            //     Windows.Toggle<TagsWindow>();
             // }
 
             // ImGui.SameLine();
@@ -85,7 +85,7 @@ public partial class PlaylistWindow
             ImGui.SameLine();
             using (ImRaii.Disabled(!HasActiveFiltersOrSort))
             {
-                if (ImGuiUtil.IconButton(FontAwesomeIcon.FilterCircleXmark, "##PlaylistClearFiltersBtn", Language.playlist_tooltip_clear_filters_sort, size: Style.Dimensions.ButtonLarge))
+                if (ImUi.IconButton(FontAwesomeIcon.FilterCircleXmark, "##PlaylistClearFiltersBtn", Language.playlist_tooltip_clear_filters_sort, size: Style.Dimensions.ButtonLarge))
                     ClearFiltersAndSort();
             }
 
@@ -103,7 +103,7 @@ public partial class PlaylistWindow
 
     private void DrawViewColumnsButton()
     {
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.Columns, "##PlaylistViewColumnsBtn", Language.playlist_tooltip_show_hide_columns, size: Style.Dimensions.ButtonLarge))
+        if (ImUi.IconButton(FontAwesomeIcon.Columns, "##PlaylistViewColumnsBtn", Language.playlist_tooltip_show_hide_columns, size: Style.Dimensions.ButtonLarge))
             ImGui.OpenPopup("PlaylistColumnsPopup");
     }
 
@@ -111,25 +111,25 @@ public partial class PlaylistWindow
     {
         if (!AgentPerformanceMetronome.IsEnsembleModeRunning)
         {
-            using var _ = ImRaii.Disabled(!Plugin.CurrentBardPlayback.IsLoaded || Plugin.CurrentBardPlayback.IsRunning);
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.UserCheck, "##PlaylistEnsembleStart", Language.ensemble_action_ready_check, size: Style.Dimensions.ButtonLarge))
+            using var _ = ImRaii.Disabled(!_session.IsLoaded || _session.IsRunning);
+            if (ImUi.IconButton(FontAwesomeIcon.UserCheck, "##PlaylistEnsembleStart", Language.ensemble_action_ready_check, size: Style.Dimensions.ButtonLarge))
             {
-                if (Plugin.Config.UpdateInstrumentBeforeReadyCheck)
+                if (Config.UpdateInstrumentBeforeReadyCheck)
                 {
-                    Plugin.EnsembleManager.BroadcastEquipInstruments();
-                    Plugin.EnsembleManager.BeginEnsembleReadyCheck(Plugin.Config.PreReadyCheckDelayMs);
+                    _ensemble.BroadcastEquipInstruments();
+                    _ensemble.BeginReadyCheck(Config.PreReadyCheckDelayMs);
                 }
                 else
                 {
-                    Plugin.EnsembleManager.BeginEnsembleReadyCheck();
+                    _ensemble.BeginReadyCheck();
                 }
             }
         }
         else
         {
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Stop, "##PlaylistEnsembleStop", Language.ensemble_action_stop, size: Style.Dimensions.ButtonLarge))
+            if (ImUi.IconButton(FontAwesomeIcon.Stop, "##PlaylistEnsembleStop", Language.ensemble_action_stop, size: Style.Dimensions.ButtonLarge))
             {
-                Plugin.EnsembleManager.BroadcastUnequipInstruments();
+                _ensemble.BroadcastUnequipInstruments();
             }
         }
     }
@@ -138,7 +138,7 @@ public partial class PlaylistWindow
     {
         if (_selectedPlaylist == null) return;
 
-        var files = await _importHelper.GetMidiFilesFromFileDialogAsync(Plugin);
+        var files = await _importHelper.GetMidiFilesFromFileDialogAsync();
         if (files != null)
             StartPlaylistImport(files);
     }
@@ -147,7 +147,7 @@ public partial class PlaylistWindow
     {
         if (_selectedPlaylist == null) return;
 
-        var files = await _importHelper.GetMidiFilesFromFolderDialogAsync(Plugin);
+        var files = await _importHelper.GetMidiFilesFromFolderDialogAsync();
         if (files != null)
             StartPlaylistImport(files);
     }
@@ -156,7 +156,7 @@ public partial class PlaylistWindow
     {
         if (_selectedPlaylist == null) return;
 
-        var mplPath = await _importHelper.GetMplFilePathAsync(Plugin);
+        var mplPath = await _importHelper.GetMplFilePathAsync();
         if (string.IsNullOrEmpty(mplPath) || !File.Exists(mplPath)) return;
 
         var filePaths = ParseMplFilePaths(mplPath);
@@ -166,7 +166,7 @@ public partial class PlaylistWindow
             return;
         }
 
-        Plugin.Config.lastOpenedFolderPath = Path.GetDirectoryName(mplPath) ?? Plugin.Config.lastOpenedFolderPath;
+        Config.lastOpenedFolderPath = Path.GetDirectoryName(mplPath) ?? Config.lastOpenedFolderPath;
         StartPlaylistImport(filePaths);
     }
 
@@ -209,20 +209,20 @@ public partial class PlaylistWindow
 
         _importHelper.OnImportCompleted = async () =>
         {
-            _selectedPlaylist = await Plugin.PlaylistManager.GetPlaylistByIdAsync(playlistId);
+            _selectedPlaylist = await PlaylistManager.GetPlaylistByIdAsync(playlistId);
             await LoadPlaylistSongsAsync(playlistId);
 
             // Broadcast to other clients when importing into the currently active playlist
-            if (Plugin.PlaylistManager.CurrentPlaylist?.Id == playlistId)
-                Plugin.IpcProvider.LoadPlaylist(playlistId);
+            if (_navigator.CurrentPlaylist?.Id == playlistId)
+                IpcProvider.LoadPlaylist(playlistId);
         };
 
         // - Fast path: song already exists in DB → apply SyncId if needed
         // - Slow path: new song → extract metadata, create new, apply SyncId if needed
         _importHelper.StartImport(files, async (filePath, _) =>
         {
-            var songRepo = ServiceContainer.SongRepository;
-            var playlistRepo = ServiceContainer.PlaylistRepository;
+            var songRepo = _database.SongRepository;
+            var playlistRepo = _database.PlaylistRepository;
 
             var song = await songRepo.GetByFilePathAsync(filePath);
             if (song == null)

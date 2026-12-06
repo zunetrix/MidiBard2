@@ -2,15 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 
-using Dalamud.Bindings.ImGui;
-
 using Melanchall.DryWetMidi.Interaction;
 
 using MidiBard.Extensions.DryWetMidi;
 
 namespace MidiBard;
 
-public partial class PianoRollWindow
+internal partial class PianoRollWindow
 {
     // Time grid line cache (invalidated by tempo map or viewport change)
     private TempoMap? _gridCacheTempoMap;

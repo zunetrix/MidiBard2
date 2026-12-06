@@ -11,9 +11,8 @@ using Melanchall.DryWetMidi.Multimedia;
 
 using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Extensions.DryWetMidi;
-using MidiBard.Extensions.Enumerable;
-using MidiBard.Extensions.General;
 using MidiBard.Extensions.Time;
+using MidiBard.Ipc;
 using MidiBard.Managers;
 using MidiBard.Util;
 using MidiBard.Util.MidiPreprocessor;
@@ -22,7 +21,11 @@ namespace MidiBard.Control.MidiControl.PlaybackInstance;
 
 internal sealed class BardPlayback : IDisposable
 {
-    private readonly Plugin Plugin;
+    private readonly Configuration _config;
+    private readonly IpcProvider _ipc;
+    // Lazy: both depend on PlaybackSession, which creates playbacks through BardPlaybackFactory
+    private readonly Lazy<MidiFileConfigManager> _midiFileConfigs;
+    private readonly Lazy<BardPlayDevice> _device;
     private Playback _playback;
     internal MidiFileConfig MidiFileConfig { get; set; }
     internal MidiFile MidiFile { get; init; }
@@ -31,11 +34,22 @@ internal sealed class BardPlayback : IDisposable
     internal TrackInfo[] TrackInfos { get; init; }
     internal string DisplayName { get; init; }
     private ulong[] Cids = new ulong[100];
-    public MidiFileConfig ReloadMidiFileConfig(MidiFileConfig midiFileConfig) => Plugin.MidiFileConfigManager.LoadDefaultPerformer(midiFileConfig, ref Cids);
+    public MidiFileConfig ReloadMidiFileConfig(MidiFileConfig midiFileConfig) => _midiFileConfigs.Value.LoadDefaultPerformer(midiFileConfig, ref Cids);
 
-    public BardPlayback(Plugin plugin)
+    private readonly EnsembleTiming _timing;
+
+    public BardPlayback(
+        Configuration config,
+        EnsembleTiming timing,
+        IpcProvider ipc,
+        Lazy<MidiFileConfigManager> midiFileConfigs,
+        Lazy<BardPlayDevice> device)
     {
-        Plugin = plugin;
+        _config = config;
+        _timing = timing;
+        _ipc = ipc;
+        _midiFileConfigs = midiFileConfigs;
+        _device = device;
     }
 
     public void Dispose()
@@ -81,7 +95,7 @@ internal sealed class BardPlayback : IDisposable
             InterruptNotesOnStop = true,
             TrackNotes = true,
             TrackProgram = true,
-            Speed = Plugin.Config.PlaySpeed,
+            Speed = _config.PlaySpeed,
             // When two tracks share the same channel+pitch, DryWetMidi 8.x filters duplicate
             // NoteOn/NoteOff via _activeNotesMetadata BEFORE calling TryPlayEvent. This breaks
             // per-track enabled/disabled filtering: a disabled track can block the enabled
@@ -93,9 +107,21 @@ internal sealed class BardPlayback : IDisposable
             SendNoteOffEventsForNonActiveNotes = true,
         };
 
-        var wrapper = new BardPlayback(Plugin)
+        // Per track (same index as TrackInfos / MidiFileConfig.Tracks): every client loads
+        // every track of the file and only filters at play time, so this covers the notes
+        // of the whole ensemble, not just this client's.
+        var lastNoteOnTicksByTrack = trackChunks
+            .Select(chunk => chunk.GetTimedEvents()
+                .Where(timedEvent => timedEvent.Event is NoteOnEvent noteOn && noteOn.Velocity > 0)
+                .Select(timedEvent => timedEvent.Time)
+                .DefaultIfEmpty(0)
+                .Max())
+            .ToArray();
+
+        var wrapper = new BardPlayback(_config, _timing, _ipc, _midiFileConfigs, _device)
         {
             _playback = internalPlayback,
+            LastNoteOnTicksByTrack = lastNoteOnTicksByTrack,
             MidiFile = file,
             FilePath = filePath,
             TrackChunks = trackChunks,
@@ -111,7 +137,7 @@ internal sealed class BardPlayback : IDisposable
     {
         try
         {
-            return Plugin.BardPlayDevice?.SendEventWithMetadata(midiEvent, metadata) ?? false;
+            return _device.Value.SendEventWithMetadata(midiEvent, metadata);
         }
         catch (Exception e)
         {
@@ -154,8 +180,8 @@ internal sealed class BardPlayback : IDisposable
     public string GetBpmLabel()
     {
         var bpm = GetCurrentTempo();
-        var label = $" {Plugin.Config.PlaySpeed:F2}";
-        if (bpm != null) label += $" ({bpm.BeatsPerMinute * Plugin.Config.PlaySpeed:F1} bpm)";
+        var label = $" {_config.PlaySpeed:F2}";
+        if (bpm != null) label += $" ({bpm.BeatsPerMinute * _config.PlaySpeed:F1} bpm)";
         return label;
     }
 
@@ -169,12 +195,63 @@ internal sealed class BardPlayback : IDisposable
         MoveToTime(currenttime);
 
         if (DalamudApi.PartyList.IsPartyLeader())
-            Plugin.IpcProvider.PlaybackSpeed(playSpeed);
+            _ipc.PlaybackSpeed(playSpeed);
     }
 
     // Delegate common Playback members to the internal playback instance
     public bool IsRunning => _playback?.IsRunning == true;
     public bool IsLoaded => _playback != null;
+
+    /// <summary>MIDI time of the last note start in each track.</summary>
+    internal long[] LastNoteOnTicksByTrack { get; init; } = Array.Empty<long>();
+
+    /// <summary>
+    /// True once playback has gone past the last note any ensemble member plays, i.e. only
+    /// silence remains. A file with a long silent tail can outlast the game's ensemble,
+    /// which ends on its own when nobody plays.
+    ///
+    /// Only tracks enabled and assigned to someone in the party count (the leader's config
+    /// holds every member's assignment); unassigned tracks are never heard. Without an
+    /// assignment, every track counts, which can only make this answer false (safe side).
+    /// </summary>
+    /// <param name="audioLag">
+    /// How far the game's audio runs behind this playback. In an ensemble the MIDI is
+    /// dispatched EnsembleIndicatorDelay ahead of the game's zero point, so a note sent
+    /// now is heard that much later: the last note only counts once it has been heard.
+    /// </param>
+    internal bool HasPlayedLastNote(TimeSpan audioLag)
+    {
+        if (_playback == null || LastNoteOnTicksByTrack.Length == 0 || TempoMap == null)
+            return false;
+
+        if (GetCurrentTime(TimeSpanType.Metric) is not MetricTimeSpan current)
+            return false;
+
+        var lastNote = TimeConverter.ConvertTo<MetricTimeSpan>(LastHeardNoteOnTicks(), TempoMap);
+        // Playback time is file time; the lag is wall-clock time, scaled by the play speed.
+        var lagMicroseconds = (long)(Math.Max(0, audioLag.TotalMilliseconds) * 1000 * Math.Max(Speed, 0.01));
+        return current.TotalMicroseconds - lagMicroseconds >= lastNote.TotalMicroseconds;
+    }
+
+    private long LastHeardNoteOnTicks()
+    {
+        var configTracks = MidiFileConfig?.Tracks;
+        long last = -1;
+        if (configTracks != null)
+        {
+            for (var i = 0; i < LastNoteOnTicksByTrack.Length && i < configTracks.Count; i++)
+            {
+                var track = configTracks[i];
+                if (track.Enabled &&
+                    MidiFileConfig.GetFirstCidInParty(track, _config.EnsembleMemberConfigs) != 0)
+                {
+                    last = Math.Max(last, LastNoteOnTicksByTrack[i]);
+                }
+            }
+        }
+
+        return last >= 0 ? last : LastNoteOnTicksByTrack.Max();
+    }
     public double Speed
     {
         get => _playback?.Speed ?? 1;
@@ -259,17 +336,17 @@ internal sealed class BardPlayback : IDisposable
     private MidiFileConfig ResolveMidiConfig(string filePath, TrackInfo[] trackInfos)
     {
         MidiFileConfig? fileConfig = null;
-        if (!Plugin.Config.IgnoreJsonConfigFile)
+        if (!_config.IgnoreJsonConfigFile)
         {
-            fileConfig = Plugin.MidiFileConfigManager.GetMidiConfigFromFile(filePath);
+            fileConfig = _midiFileConfigs.Value.GetMidiConfigFromFile(filePath);
             if (fileConfig?.InstrumentCompensation != null)
-                Plugin.EnsembleManager.SetPerSongCompensation(fileConfig.InstrumentCompensation);
+                _timing.SetPerSongCompensation(fileConfig.InstrumentCompensation);
             else
-                Plugin.EnsembleManager.ClearPerSongCompensation();
+                _timing.ClearPerSongCompensation();
         }
         else
         {
-            Plugin.EnsembleManager.ClearPerSongCompensation();
+            _timing.ClearPerSongCompensation();
         }
 
         // Not in party: solo play, no ensemble config needed
@@ -279,12 +356,12 @@ internal sealed class BardPlayback : IDisposable
             return null;
         }
 
-        var midiConfigFromTrack = Plugin.MidiFileConfigManager.GetMidiConfigFromTrack(trackInfos);
+        var midiConfigFromTrack = _midiFileConfigs.Value.GetMidiConfigFromTrack(trackInfos);
 
         // JSON file config (not affected by IgnoreDefaultPerformer)
         if (fileConfig != null)
         {
-            var isMidiTracksEqualJsonConfigFileTracks = Plugin.Config.IgnoreJsonConfigFileCheck ? true : IsMidiTracksEqualJsonConfigFileTracks(fileConfig, trackInfos);
+            var isMidiTracksEqualJsonConfigFileTracks = _config.IgnoreJsonConfigFileCheck ? true : IsMidiTracksEqualJsonConfigFileTracks(fileConfig, trackInfos);
             if (isMidiTracksEqualJsonConfigFileTracks)
             {
                 DalamudApi.PluginLog.Debug($"[LoadPlayback] using json midi file config");
@@ -293,29 +370,20 @@ internal sealed class BardPlayback : IDisposable
         }
 
         // Track assignment rules (not affected by IgnoreDefaultPerformer)
-        if (Plugin.Config.TrackAssignment.Enabled)
+        if (_config.TrackAssignment.Enabled)
         {
             DalamudApi.PluginLog.Debug($"[LoadPlayback] using track assignment rules");
             return LoadMidiConfigFromTrackAssignmentRules(midiConfigFromTrack);
         }
 
-        // PMD
-        if (Plugin.Config.playOnMultipleDevices)
-        {
-            if (Plugin.Config.usingFileSharingServices && !Plugin.Config.IgnoreDefaultPerformer)
-            {
-                DalamudApi.PluginLog.Debug($"[LoadPlayback] using shared default performer");
-                return LoadMidiConfigFromDefaultPerformer(midiConfigFromTrack);
-            }
-
-            DalamudApi.PluginLog.Debug($"[LoadPlayback] PMD using config TrackStatus");
-            return LoadMidiConfigFromTrackStatus(midiConfigFromTrack);
-        }
-
         // Default performer (skipped when IgnoreDefaultPerformer)
-        if (!Plugin.Config.IgnoreDefaultPerformer)
+        if (!_config.IgnoreDefaultPerformer)
         {
-            var defaultPerformerTrackMapping = Plugin.MidiFileConfigManager.defaultPerformer?.TrackMappingDict ?? new();
+            // Clients on other computers get no IPC update of the default performer: re-read it from disk.
+            if (_config.playOnMultipleDevices)
+                _midiFileConfigs.Value.LoadDefaultPerformer();
+
+            var defaultPerformerTrackMapping = _midiFileConfigs.Value.defaultPerformer?.TrackMappingDict ?? new();
             if (defaultPerformerTrackMapping.Count > 0)
             {
                 DalamudApi.PluginLog.Debug($"[LoadPlayback] using default performer");
@@ -323,19 +391,19 @@ internal sealed class BardPlayback : IDisposable
             }
         }
 
-        // Fallback: use Plugin.Config.TrackStatus
+        // Fallback: use _config.TrackStatus
         DalamudApi.PluginLog.Debug($"[LoadPlayback] using config TrackStatus");
         return LoadMidiConfigFromTrackStatus(midiConfigFromTrack);
     }
 
     private MidiFileConfig LoadMidiConfigFromJson(MidiFileConfig midiFileConfig)
     {
-        Plugin.MidiFileConfigManager.TrackAssignSource = TrackAssignSource.JsonFile;
+        _midiFileConfigs.Value.TrackAssignSource = TrackAssignSource.JsonFile;
         for (int i = 0; i < midiFileConfig.Tracks.Count; i++)
         {
             var cid = MidiFileConfig.GetFirstCidInParty(
                 midiFileConfig.Tracks[i],
-                Plugin.Config.EnsembleMemberConfigs);
+                _config.EnsembleMemberConfigs);
 
             if (cid is ulong value)
             {
@@ -352,13 +420,13 @@ internal sealed class BardPlayback : IDisposable
 
     private MidiFileConfig LoadMidiConfigFromTrackStatus(MidiFileConfig midiConfigFromTrack)
     {
-        Plugin.MidiFileConfigManager.TrackAssignSource = TrackAssignSource.TrackStatus;
+        _midiFileConfigs.Value.TrackAssignSource = TrackAssignSource.TrackStatus;
         Cids = new ulong[100];
 
         var bardCid = DalamudApi.PlayerState.ContentId;
         for (int i = 0; i < midiConfigFromTrack.Tracks.Count; i++)
         {
-            if (Plugin.Config.TrackStatus[i].Enabled)
+            if (_config.TrackStatus[i].Enabled)
             {
                 midiConfigFromTrack.Tracks[i].Enabled = true;
                 midiConfigFromTrack.Tracks[i].AssignedCids.Add(bardCid);
@@ -371,24 +439,20 @@ internal sealed class BardPlayback : IDisposable
 
     private MidiFileConfig LoadMidiConfigFromDefaultPerformer(MidiFileConfig midiConfigFromTrack)
     {
-        // PMD
-        if (Plugin.Config.usingFileSharingServices)
-            Plugin.MidiFileConfigManager.LoadDefaultPerformer();
-
-        return Plugin.MidiFileConfigManager.LoadDefaultPerformer(midiConfigFromTrack, ref Cids);
+        return _midiFileConfigs.Value.LoadDefaultPerformer(midiConfigFromTrack, ref Cids);
     }
 
     private MidiFileConfig LoadMidiConfigFromTrackAssignmentRules(MidiFileConfig midiConfigFromTrack)
     {
-        return Plugin.MidiFileConfigManager.BuildMidiConfigFromRules(midiConfigFromTrack, ref Cids);
+        return _midiFileConfigs.Value.BuildMidiConfigFromRules(midiConfigFromTrack, ref Cids);
     }
 
     private void PreparePlaybackData(MidiFile file, out TempoMap tempoMap, out TrackChunk[] trackChunks, out TrackInfo[] trackInfos, out TimedEventWithMetadata[] timedEventWithMetadata)
     {
-        if (Plugin.Config.AntiStackType != AntiStackType.Off)
-            file = MidiPreprocessor.RemoveStackedNotes(file, Plugin.Config.AntiStackType);
-        if (Plugin.Config.AlignMidi)
-            file = MidiPreprocessor.RealignMidiFile(file, Plugin.Config.AlignMidiStartOffset);
+        if (_config.AntiStackType != AntiStackType.Off)
+            file = MidiPreprocessor.RemoveStackedNotes(file, _config.AntiStackType);
+        if (_config.AlignMidi)
+            file = MidiPreprocessor.RealignMidiFile(file, _config.AlignMidiStartOffset);
 
         tempoMap = TryGetTempoMap(file);
         var map = tempoMap;
@@ -509,20 +573,20 @@ internal sealed class BardPlayback : IDisposable
             // keep other unimportant events order
             _ => -9999
         };
-        return new BardPlayDevice.MidiPlaybackMetaData(Plugin.BardPlayDevice, trackIndex, time, compareValue);
+        return new BardPlayDevice.MidiPlaybackMetaData(_device.Value, trackIndex, time, compareValue);
     }
 
     public uint GetInstrumentId()
     {
         // find instrument from config file
         uint? configInstrumentId = MidiFileConfig?.Tracks?
-            .FirstOrDefault(track => track.Enabled && MidiFileConfig.IsCidOnTrack(DalamudApi.PlayerState.ContentId, track, Plugin.Config.EnsembleMemberConfigs))
+            .FirstOrDefault(track => track.Enabled && MidiFileConfig.IsCidOnTrack(DalamudApi.PlayerState.ContentId, track, _config.EnsembleMemberConfigs))
             ?.Instrument;
 
         // find instrument from first enabled track
         uint? trackInstrumentId = TrackInfos?
-            .FirstOrDefault(i => i.IsEnabled(Plugin.Config.TrackStatus))
-            ?.InstrumentIdFromTrackName((ushort)Plugin.Config.DefaultInstrumentId, Plugin.Config.ForceDefaultInstrument);
+            .FirstOrDefault(i => i.IsEnabled(_config.TrackStatus))
+            ?.InstrumentIdFromTrackName((ushort)_config.DefaultInstrumentId, _config.ForceDefaultInstrument);
 
         uint defaultInstrumentId = 0;
         return (configInstrumentId ?? trackInstrumentId) ?? defaultInstrumentId;
@@ -538,20 +602,20 @@ internal sealed class BardPlayback : IDisposable
                 DalamudApi.PluginLog.Information($"applying transpose {transposePerTrack:+#;-#;0} for track [{trackInfo.Index + 1}] {trackInfo.TrackName}");
             }
 
-            Plugin.Config.TrackStatus[trackInfo.Index].Transpose = transposePerTrack;
+            _config.TrackStatus[trackInfo.Index].Transpose = transposePerTrack;
         }
 
-        Plugin.Config.TransposeGlobal = 0;
+        _config.TransposeGlobal = 0;
     }
 
     internal void UpdateGuitarToneByConfig()
     {
         foreach (var (trackInfo, index) in TrackInfos.Select((info, i) => (info, i)))
         {
-            var trackInstrumentId = trackInfo.InstrumentIdFromTrackName((ushort)Plugin.Config.DefaultInstrumentId, Plugin.Config.ForceDefaultInstrument);
+            var trackInstrumentId = trackInfo.InstrumentIdFromTrackName((ushort)_config.DefaultInstrumentId, _config.ForceDefaultInstrument);
             if (trackInstrumentId is uint instrumentId && InstrumentHelper.Instruments[instrumentId].IsGuitar)
             {
-                Plugin.Config.TrackStatus[index].Tone = InstrumentHelper.Instruments[instrumentId].GuitarTone;
+                _config.TrackStatus[index].Tone = InstrumentHelper.Instruments[instrumentId].GuitarTone;
             }
         }
     }
@@ -562,17 +626,16 @@ internal sealed class BardPlayback : IDisposable
             return;
 
         var tracks = MidiFileConfig.Tracks;
-        Plugin.Config.ResetTrackStatus();
+        _config.ResetTrackStatus();
         DalamudApi.PluginLog.Debug($"[LoadPlayback] SyncTrackStatusWithMidiFileConfig");
         for (var trackIndex = 0; trackIndex < MidiFileConfig.Tracks.Count; trackIndex++)
         {
             try
             {
-                var isBardAssignedToTrack = MidiFileConfig.GetFirstCidInParty(tracks[trackIndex], Plugin.Config.EnsembleMemberConfigs) == DalamudApi.PlayerState.ContentId;
-                Plugin.Config.TrackStatus[trackIndex].Enabled = tracks[trackIndex].Enabled && isBardAssignedToTrack;
-                Plugin.Config.TrackStatus[trackIndex].Transpose = tracks[trackIndex].Transpose;
-                Plugin.Config.TrackStatus[trackIndex].Tone = InstrumentHelper.GetGuitarTone(tracks[trackIndex].Instrument);
-                Plugin.Config.SoloedTrack = null;
+                var isBardAssignedToTrack = MidiFileConfig.GetFirstCidInParty(tracks[trackIndex], _config.EnsembleMemberConfigs) == DalamudApi.PlayerState.ContentId;
+                _config.TrackStatus[trackIndex].Enabled = tracks[trackIndex].Enabled && isBardAssignedToTrack;
+                _config.TrackStatus[trackIndex].Transpose = tracks[trackIndex].Transpose;
+                _config.TrackStatus[trackIndex].Tone = InstrumentHelper.GetGuitarTone(tracks[trackIndex].Instrument);
             }
             catch (Exception e)
             {

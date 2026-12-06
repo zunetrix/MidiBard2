@@ -240,7 +240,7 @@ public class LiteDbContext : IDisposable
                 {
                     try
                     {
-                        tagCollection.Insert(new Tag { Name = tagName });
+                        tagCollection.Insert(new Tag { Name = tagName, CreatedAt = DateTime.UtcNow });
                     }
                     catch (LiteException)
                     {
@@ -280,6 +280,9 @@ public class LiteDbContext : IDisposable
             sequences.Delete(collectionName);
         });
     }
+
+    /// <summary>Counts playlists, songs and tags in the open database (shown next to backups for comparison).</summary>
+    public BackupSummary ReadSummary() => _repositories.ExecuteRead(BackupService.CountContent);
 
     public void Dispose()
     {

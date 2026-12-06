@@ -20,14 +20,17 @@ using MidiBard.Control.MidiControl.Editing.Commands.Track;
 using MidiBard.Control.MidiControl.Editing.State;
 using MidiBard.Control.MidiControl.Preview;
 using MidiBard.Extensions.DryWetMidi;
+using MidiBard.Managers;
 using MidiBard.Util;
-using MidiBard.Util.ImGuiExt;
 
 namespace MidiBard;
 
-public partial class MidiEditorWindow : ThemedWindow, IDisposable
+internal partial class MidiEditorWindow : ThemedWindow, IDisposable
 {
-    private readonly Plugin _plugin;
+    private Configuration Config { get; }
+    private WindowManager Windows { get; }
+    private FileDialogService FileDialogService { get; }
+    private MidiFileConfigManager MidiFileConfigManager { get; }
 
     // State
     private EditableMidiFile? _file;
@@ -196,10 +199,8 @@ public partial class MidiEditorWindow : ThemedWindow, IDisposable
                     continue;
 
                 icons.TryAdd(instrument.FFXIVDisplayName, instrument.IconId);
-
-                var sanitizedName = InstrumentHelper.SanitizeName(instrument.FFXIVDisplayName);
-                if (!string.IsNullOrWhiteSpace(sanitizedName))
-                    icons.TryAdd(sanitizedName, instrument.IconId);
+                // default track names (MidiForgeTrackNaming) use this form
+                icons.TryAdd(instrument.TrackName, instrument.IconId);
             }
         }
 
@@ -214,11 +215,17 @@ public partial class MidiEditorWindow : ThemedWindow, IDisposable
             .FirstOrDefault(instrument => instrument.IsGuitar)?.IconId
            ?? MidiEditorTrackNameOptions.DefaultIconId;
 
-    public MidiEditorWindow(Plugin plugin) : base("MIDI Editor###MidiEditorWindow")
+    private readonly DatabaseAccessor _database;
+
+    public MidiEditorWindow(Configuration config, WindowManager windows, FileDialogService fileDialogService, MidiFileConfigManager midiFileConfigManager, DatabaseAccessor database, EnsembleTiming timing) : base("MIDI Editor###MidiEditorWindow")
     {
-        _plugin = plugin;
+        _database = database;
+        Config = config;
+        Windows = windows;
+        FileDialogService = fileDialogService;
+        MidiFileConfigManager = midiFileConfigManager;
         _editorCommandSession = new MidiEditorSessionState(_history);
-        _playbackPreview = new MidiEditorPlaybackPreview(plugin, IsPreviewTrackVisible);
+        _playbackPreview = new MidiEditorPlaybackPreview(Config, timing, IsPreviewTrackVisible);
         Size = ImGuiHelpers.ScaledVector2(960, 600);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints
@@ -227,7 +234,7 @@ public partial class MidiEditorWindow : ThemedWindow, IDisposable
         };
         Flags = ImGuiWindowFlags.MenuBar;
 
-        var settings = _plugin.Config.MidiEditor;
+        var settings = Config.MidiEditor;
         _showTrackPanel = settings.ShowTrackPanel;
         _showEventPanel = settings.ShowEventPanel;
         _previewState.ShowLeftPanel = settings.ShowLeftPanel;
@@ -365,7 +372,7 @@ public partial class MidiEditorWindow : ThemedWindow, IDisposable
 
         try
         {
-            var midi = ServiceContainer.MidiFileService.LoadMidiFile(path);
+            var midi = _database.MidiFileService.LoadMidiFile(path);
             if (midi == null)
             {
                 DalamudApi.PluginLog.Error($"[MidiEditorWindow] Failed to load MIDI file: {path}");

@@ -1,5 +1,3 @@
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
@@ -140,18 +138,15 @@ internal sealed record PlaybackEventResponse(
     string Type,
     Guid? PlaybackId);
 
+/// <summary>Same wire shape as <see cref="HttpError"/>, which the server writes; kept for the OpenAPI schema.</summary>
 internal sealed record ErrorResponse(string Code, string Message);
 
-internal sealed class RemoteControlException : Exception
+/// <summary>Answered by the server as <see cref="ErrorResponse"/> with <see cref="HttpException.StatusCode"/>.</summary>
+internal sealed class RemoteControlException : HttpException
 {
-    public int StatusCode { get; }
-    public string Code { get; }
-
     public RemoteControlException(int statusCode, string code, string message)
-        : base(message)
+        : base(statusCode, code, message)
     {
-        StatusCode = statusCode;
-        Code = code;
     }
 }
 

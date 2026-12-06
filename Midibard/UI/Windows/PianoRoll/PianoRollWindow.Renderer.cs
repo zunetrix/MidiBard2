@@ -6,7 +6,6 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
-using MidiBard.Extensions.General;
 using MidiBard.Extensions.Time;
 using MidiBard.Resources;
 
@@ -15,7 +14,7 @@ namespace MidiBard;
 /// <summary>
 /// Handles rendering operations for the Piano Roll.
 /// </summary>
-public partial class PianoRollWindow
+internal partial class PianoRollWindow
 {
     private PianoViewport BuildViewport(float width, float height)
     {
@@ -47,7 +46,7 @@ public partial class PianoRollWindow
                     if (ImGui.BeginMenu("Menu"))
                     {
                         bool panMode = State.PanMode;
-                        if (ImGuiUtil.IconButtonToggle("##HandToolBtn", ref panMode, FontAwesomeIcon.HandPaper, FontAwesomeIcon.MousePointer, "Hand Tool"))
+                        if (ImUi.IconToggleButton("##HandToolBtn", ref panMode, FontAwesomeIcon.HandPaper, FontAwesomeIcon.MousePointer, "Hand Tool"))
                             State.PanMode = panMode;
                         ImGui.EndMenu();
                     }
@@ -128,7 +127,7 @@ public partial class PianoRollWindow
             bool groupRegions = State.GroupVoiceLimitRegions;
             if (ImGui.Checkbox($"Group Voice Limit Regions", ref groupRegions))
                 State.GroupVoiceLimitRegions = groupRegions;
-            ImGuiUtil.ToolTip("Group voice limit markers to max 1 per second");
+            ImUi.ToolTip("Group voice limit markers to max 1 per second");
 
             ImGui.Text("Max Voice Limit:");
             ImGui.SetNextItemWidth(100 * ImGuiHelpers.GlobalScale);
@@ -138,7 +137,7 @@ public partial class PianoRollWindow
                 State.MaxVoiceLimit = maxVoiceLimit.Clamp(1, 30);
             }
             ImGui.SameLine();
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Undo, "##BtnResetVoiceLimit", Language.common_action_reset))
+            if (ImUi.IconButton(FontAwesomeIcon.Undo, "##BtnResetVoiceLimit", Language.common_action_reset))
             {
                 State.MaxVoiceLimit = 16;
             }
@@ -162,7 +161,7 @@ public partial class PianoRollWindow
             State.CameraTime = cameraProgress * maxScrollTime;
             State.AutoFollowPlayback = false;
         }
-        ImGuiUtil.ToolTip("Camera: start point of pianoroll view");
+        ImUi.ToolTip("Camera: start point of pianoroll view");
     }
 
     private void DrawTimelineSlider()
@@ -197,7 +196,7 @@ public partial class PianoRollWindow
     private void DrawNoteScaleSlider()
     {
         // Note scale slider
-        ImGuiUtil.IconButton(FontAwesomeIcon.ArrowsUpDown, "##TimescaleIconBtn");
+        ImUi.IconButton(FontAwesomeIcon.ArrowsUpDown, "##TimescaleIconBtn");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(100 * ImGuiHelpers.GlobalScale);
         float noteHeight = State.NoteMinHeight;
@@ -209,14 +208,14 @@ public partial class PianoRollWindow
         {
             State.NoteMinHeight = 10f;
         }
-        ImGuiUtil.ToolTip("""
+        ImUi.ToolTip("""
         Drag to change value
         Double-click to type
         Right-click to reset
         Mouse scroll wheel inside pianoroll for zoom
         """);
         // ImGui.SameLine();
-        // if (ImGuiUtil.IconButton(FontAwesomeIcon.Undo, "##BtnResetNoteScale", Language.common_action_reset))
+        // if (ImUi.IconButton(FontAwesomeIcon.Undo, "##BtnResetNoteScale", Language.common_action_reset))
         // {
         //     State.NoteMinHeight = 10f;
         // }
@@ -225,7 +224,7 @@ public partial class PianoRollWindow
     private void DrawTimeScaleSlider()
     {
         // Time scale slider
-        ImGuiUtil.IconButton(FontAwesomeIcon.ArrowsLeftRight, "##TimescaleIconBtn");
+        ImUi.IconButton(FontAwesomeIcon.ArrowsLeftRight, "##TimescaleIconBtn");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(100 * ImGuiHelpers.GlobalScale);
         float timePixels = State.TimePixelsPerSecond;
@@ -237,14 +236,14 @@ public partial class PianoRollWindow
         {
             State.TimePixelsPerSecond = 25f;
         }
-        ImGuiUtil.ToolTip("""
+        ImUi.ToolTip("""
         Drag to change value
         Double-click to type
         Right-click to reset
         Mouse scroll wheel inside pianoroll for zoom
         """);
         // ImGui.SameLine();
-        // if (ImGuiUtil.IconButton(FontAwesomeIcon.Undo, "##BtnResetTimeScale", Language.common_action_reset))
+        // if (ImUi.IconButton(FontAwesomeIcon.Undo, "##BtnResetTimeScale", Language.common_action_reset))
         // {
         //     State.TimePixelsPerSecond = 25f;
         // }
@@ -252,7 +251,7 @@ public partial class PianoRollWindow
 
     private void DrawBPM()
     {
-        var bpm = Plugin.CurrentBardPlayback?.GetBpm();
+        var bpm = _session.Current?.GetBpm();
         ImGui.Button($"BPM {bpm:F1}");
     }
 
@@ -263,7 +262,7 @@ public partial class PianoRollWindow
         ImGui.SameLine();
         ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
         var beatDivision = State.BeatDivision;
-        ImGuiUtil.EnumCombo("##BeatDivision", ref beatDivision);
+        ImUi.EnumCombo("##BeatDivision", ref beatDivision);
         State.BeatDivision = beatDivision;
 
         ImGui.SameLine();
@@ -309,7 +308,7 @@ public partial class PianoRollWindow
                 bool visible = track.Visible;
                 var color = track.Color ?? GetTrackColor(tinfo.Index, State.Tracks.Length);
 
-                // if (ImGuiUtil.IconButton(FontAwesomeIcon.SlidersH, $"##trackOpts{tinfo.Index}", tooltip: null))
+                // if (ImUi.IconButton(FontAwesomeIcon.SlidersH, $"##trackOpts{tinfo.Index}", tooltip: null))
                 //     ImGui.OpenPopup($"##trackOptions{tinfo.Index}");
 
                 if (ImGui.ColorButton($"##col{tinfo.Index}", color, ImGuiColorEditFlags.NoTooltip, new Vector2(16, 16)))
@@ -329,7 +328,7 @@ public partial class PianoRollWindow
                 {
                     ImGui.OpenPopup($"##trackOptions{tinfo.Index}");
                 }
-                ImGuiUtil.ToolTip("Right-click for more options");
+                ImUi.ToolTip("Right-click for more options");
 
                 if (ImGui.BeginPopup($"##trackColorPicker{tinfo.Index}"))
                 {
@@ -366,7 +365,7 @@ public partial class PianoRollWindow
 
     private void DrawVoiceLimitList(float pianoRollWidth)
     {
-        if (State.Tracks is not { Length: > 0 } || !Plugin.CurrentBardPlayback.IsLoaded)
+        if (State.Tracks is not { Length: > 0 } || !_session.IsLoaded)
             return;
 
         var voiceLimitRegions = State.VoiceLimitRegions;

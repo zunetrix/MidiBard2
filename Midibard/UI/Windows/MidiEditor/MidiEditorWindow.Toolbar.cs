@@ -12,13 +12,13 @@ using MidiBard.Resources;
 
 namespace MidiBard;
 
-public partial class MidiEditorWindow
+internal partial class MidiEditorWindow
 {
     private void DrawToolbar()
     {
         using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, ImGuiHelpers.ScaledVector2(4, 4));
 
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.FolderOpen, "##midiEdOpen", MidiEditorOperationHelp.OpenMidiFile,
+        if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##midiEdOpen", MidiEditorOperationHelp.OpenMidiFile,
             size: Style.Dimensions.ButtonLarge))
             OpenMidiFileDialog();
 
@@ -26,7 +26,7 @@ public partial class MidiEditorWindow
 
         using (ImRaii.Disabled(_file == null))
         {
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.FolderClosed, "##midiEdClose", Language.common_action_close,
+            if (ImUi.IconButton(FontAwesomeIcon.FolderClosed, "##midiEdClose", Language.common_action_close,
             size: Style.Dimensions.ButtonLarge))
                 CloseFile();
         }
@@ -35,7 +35,7 @@ public partial class MidiEditorWindow
 
         using (ImRaii.Disabled(_file is not { IsDirty: true } || string.IsNullOrWhiteSpace(_file.FilePath)))
         {
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Save, "##midiEdSave", MidiEditorOperationHelp.SaveMidiFile,
+            if (ImUi.IconButton(FontAwesomeIcon.Save, "##midiEdSave", MidiEditorOperationHelp.SaveMidiFile,
                 size: Style.Dimensions.ButtonLarge))
                 SaveMidiFile();
         }
@@ -44,7 +44,7 @@ public partial class MidiEditorWindow
 
         using (ImRaii.Disabled(_file == null))
         {
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.FileExport, "##midiEdSaveAs", MidiEditorOperationHelp.SaveMidiFileAs,
+            if (ImUi.IconButton(FontAwesomeIcon.FileExport, "##midiEdSaveAs", MidiEditorOperationHelp.SaveMidiFileAs,
                 size: Style.Dimensions.ButtonLarge))
                 SaveAsDialog();
         }
@@ -53,7 +53,7 @@ public partial class MidiEditorWindow
 
         using (ImRaii.Disabled(_file == null || !_history.CanUndo))
         {
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Undo, "##midiEdUndo", MidiEditorOperationHelp.Undo,
+            if (ImUi.IconButton(FontAwesomeIcon.Undo, "##midiEdUndo", MidiEditorOperationHelp.Undo,
                 size: Style.Dimensions.ButtonLarge))
                 UndoMidiEdit();
         }
@@ -62,7 +62,7 @@ public partial class MidiEditorWindow
 
         using (ImRaii.Disabled(_file == null || !_history.CanRedo))
         {
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Redo, "##midiEdRedo", MidiEditorOperationHelp.Redo,
+            if (ImUi.IconButton(FontAwesomeIcon.Redo, "##midiEdRedo", MidiEditorOperationHelp.Redo,
                 size: Style.Dimensions.ButtonLarge))
                 RedoMidiEdit();
         }
@@ -70,19 +70,19 @@ public partial class MidiEditorWindow
 
     private void OpenMidiFileDialog()
     {
-        var initDir = _plugin.Config.lastOpenedFolderPath;
+        var initDir = Config.lastOpenedFolderPath;
 
-        if (_plugin.Config.useLegacyFileDialog)
+        if (Config.useLegacyFileDialog)
         {
-            Win32.FileDialogs.OpenMidiFileDialog((result, paths) =>
+            ZuneCommon.Ui.NativeFileDialogs.OpenFile((result, _, paths) =>
             {
                 if (result == true && paths is { Length: > 0 })
                     OpenFile(paths[0]);
-            }, initDir);
+            }, initDir, multiselect: true, filter: MidiBard.Playlist.Services.MidiFileService.NativeDialogFilter);
         }
         else
         {
-            _plugin.Ui.FileDialogService.FileDialogManager.OpenFileDialog(
+            FileDialogService.FileDialogManager.OpenFileDialog(
                 "Open MIDI File", MidiOpenDialogExtensions,
                 (result, paths) =>
                 {
@@ -98,11 +98,11 @@ public partial class MidiEditorWindow
         if (_file == null) return;
 
         var defaultName = Path.GetFileName(_file.FilePath ?? _file.DisplayName);
-        var initDir = Path.GetDirectoryName(_file.FilePath) ?? _plugin.Config.lastOpenedFolderPath;
+        var initDir = Path.GetDirectoryName(_file.FilePath) ?? Config.lastOpenedFolderPath;
 
-        if (_plugin.Config.useLegacyFileDialog)
+        if (Config.useLegacyFileDialog)
         {
-            Win32.FileDialogs.SaveFileDialog(
+            ZuneCommon.Ui.NativeFileDialogs.SaveFile(
                 (result, path) =>
                 {
                     if (result && !string.IsNullOrEmpty(path))
@@ -112,7 +112,7 @@ public partial class MidiEditorWindow
         }
         else
         {
-            _plugin.Ui.FileDialogService.FileDialogManager.SaveFileDialog(
+            FileDialogService.FileDialogManager.SaveFileDialog(
                 "Save MIDI File As", "Midi files{.mid,.midi}",
                 defaultName, ".mid",
                 (result, path) =>
@@ -129,11 +129,11 @@ public partial class MidiEditorWindow
         if (_file == null) return;
 
         var defaultName = Path.ChangeExtension(Path.GetFileName(_file.FilePath ?? "untitled"), ".lrc");
-        var initDir = Path.GetDirectoryName(_file.FilePath) ?? _plugin.Config.lastOpenedFolderPath;
+        var initDir = Path.GetDirectoryName(_file.FilePath) ?? Config.lastOpenedFolderPath;
 
-        if (_plugin.Config.useLegacyFileDialog)
+        if (Config.useLegacyFileDialog)
         {
-            Win32.FileDialogs.SaveFileDialog(
+            ZuneCommon.Ui.NativeFileDialogs.SaveFile(
                 (result, path) =>
                 {
                     if (result && !string.IsNullOrEmpty(path))
@@ -143,7 +143,7 @@ public partial class MidiEditorWindow
         }
         else
         {
-            _plugin.Ui.FileDialogService.FileDialogManager.SaveFileDialog(
+            FileDialogService.FileDialogManager.SaveFileDialog(
                 "Export LRC File", "LRC files{.lrc}",
                 defaultName, ".lrc",
                 (result, path) =>
@@ -171,39 +171,39 @@ public partial class MidiEditorWindow
                 new ExportLrcMetadataOptions(path, title));
             if (!result.Succeeded)
             {
-                DalamudApi.PrintError(result.Message);
+                Chat.PrintError(result.Message);
                 return;
             }
 
             var export = result.Result!.Value;
             if (export.HasLyrics)
-                DalamudApi.PrintEcho($"Exported {export.LineCount} LRC line(s): {path}");
+                Chat.Print($"Exported {export.LineCount} LRC line(s): {path}");
             else
-                DalamudApi.PrintEcho("No MIDI lyric/text metadata found; exported a blank LRC template.");
+                Chat.Print("No MIDI lyric/text metadata found; exported a blank LRC template.");
         }
         catch (Exception e)
         {
             DalamudApi.PluginLog.Error(e, "[MidiEditor] Failed to export MIDI metadata as LRC");
-            DalamudApi.PrintError("Failed to export MIDI metadata as LRC. See plugin log for details.");
+            Chat.PrintError("Failed to export MIDI metadata as LRC. See plugin log for details.");
         }
     }
 
     private void OpenMergeSongDialog()
     {
         if (_file == null) return;
-        var initDir = Path.GetDirectoryName(_file.FilePath) ?? _plugin.Config.lastOpenedFolderPath;
+        var initDir = Path.GetDirectoryName(_file.FilePath) ?? Config.lastOpenedFolderPath;
 
-        if (_plugin.Config.useLegacyFileDialog)
+        if (Config.useLegacyFileDialog)
         {
-            Win32.FileDialogs.OpenMidiFileDialog((result, paths) =>
+            ZuneCommon.Ui.NativeFileDialogs.OpenFile((result, _, paths) =>
             {
                 if (result == true && paths is { Length: > 0 })
                     MergeSongFromFile(paths[0]);
-            }, initDir);
+            }, initDir, multiselect: true, filter: MidiBard.Playlist.Services.MidiFileService.NativeDialogFilter);
         }
         else
         {
-            _plugin.Ui.FileDialogService.FileDialogManager.OpenFileDialog(
+            FileDialogService.FileDialogManager.OpenFileDialog(
                 "Merge MIDI File", MidiOpenDialogExtensions,
                 (result, paths) =>
                 {
@@ -219,7 +219,7 @@ public partial class MidiEditorWindow
         if (_file == null || !File.Exists(path)) return;
         try
         {
-            var imported = ServiceContainer.MidiFileService.LoadMidiFile(path);
+            var imported = _database.MidiFileService.LoadMidiFile(path);
             if (imported == null) return;
 
             var mergeSongState = GetMergeSongPopupState();

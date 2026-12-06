@@ -7,14 +7,20 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 
-using MidiBard.Resources;
+using MidiBard.Control.MidiControl;
+using MidiBard.Ipc;
+using MidiBard.Managers;
 using MidiBard.Playlist;
+using MidiBard.Resources;
 
 namespace MidiBard;
 
-public partial class PlaylistWindow : ThemedWindow
+internal partial class PlaylistWindow : ThemedWindow, IDisposable
 {
-    private Plugin Plugin { get; }
+    private Configuration Config { get; }
+    private IpcProvider IpcProvider { get; }
+    private WindowManager Windows { get; }
+    private PlaylistManager PlaylistManager { get; }
 
     // UI State
     private List<Playlist.Playlist> _playlists = new();
@@ -52,14 +58,13 @@ public partial class PlaylistWindow : ThemedWindow
     private readonly SongImportHelper _importHelper;
 
     // Components
-    private readonly ImGuiMessageDisplay _messageDisplay = new();
+    private readonly MessageBanner _messageDisplay = new();
 
     // Per-column filters
     private string _filterName = string.Empty;
     private string _filterArtist = string.Empty;
     private string _filterYear = string.Empty;
     private string _filterTags = string.Empty;
-    private readonly ImGuiComboSearch _filterTagsCombo = new();
     private string _filterComments = string.Empty;
     private string _filterFilePath = string.Empty;
     // 0 = all, 1 = played only, 2 = not played
@@ -72,10 +77,25 @@ public partial class PlaylistWindow : ThemedWindow
     private SongSortColumn? _sortCol = null;
     private bool _sortAsc = true;
 
-    public PlaylistWindow(Plugin plugin) : base($"{Plugin.Name} {Language.window_playlist_tab} Editor###PlaylistWindow")
+    private readonly DatabaseAccessor _database;
+
+    private readonly PlaybackSession _session;
+    private readonly EnsembleController _ensemble;
+
+    private readonly PlaylistNavigator _navigator;
+
+    public PlaylistWindow(Configuration config, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, DatabaseAccessor database, SongImportHelper importHelper, PlaybackSession session, EnsembleController ensemble, PlaylistNavigator navigator) : base($"{Plugin.Name} {Language.window_playlist_tab} Editor###PlaylistWindow")
     {
-        Plugin = plugin;
-        _importHelper = new SongImportHelper(plugin);
+        _database = database;
+        _database.Reopened += OnDatabaseReopened;
+        Config = config;
+        IpcProvider = ipcProvider;
+        Windows = windows;
+        PlaylistManager = playlistManager;
+        _navigator = navigator;
+        _session = session;
+        _ensemble = ensemble;
+        _importHelper = importHelper;
 
         Flags = ImGuiWindowFlags.MenuBar;
         Size = ImGuiHelpers.ScaledVector2(800, 600);
@@ -115,7 +135,7 @@ public partial class PlaylistWindow : ThemedWindow
         _isLoading = true;
         try
         {
-            _playlists = await Plugin.PlaylistManager.GetAllPlaylistsAsync();
+            _playlists = await PlaylistManager.GetAllPlaylistsAsync();
             _playlistSearchIndexes.Clear();
             _playlistSearchIndexes.AddRange(Enumerable.Range(0, _playlists.Count));
 
@@ -138,7 +158,7 @@ public partial class PlaylistWindow : ThemedWindow
         _isLoading = true;
         try
         {
-            var playlist = await Plugin.PlaylistManager.GetPlaylistByIdAsync(playlistId);
+            var playlist = await PlaylistManager.GetPlaylistByIdAsync(playlistId);
             _selectedPlaylist = playlist ?? new Playlist.Playlist { Id = playlistId };
             _selectedSongIndex = -1;
             _selectedSong = null;
@@ -156,5 +176,13 @@ public partial class PlaylistWindow : ThemedWindow
         {
             _isLoading = false;
         }
+    }
+
+    public void Dispose() => _database.Reopened -= OnDatabaseReopened;
+
+    /// <summary>The database was reopened (e.g. restored from a backup): reload what the window shows.</summary>
+    private void OnDatabaseReopened()
+    {
+        if (IsOpen) _ = LoadPlaylistsAsync();
     }
 }

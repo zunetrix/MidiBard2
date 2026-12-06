@@ -7,12 +7,12 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
 using MidiBard.Control.MidiControl.Editing;
-using MidiBard.Extensions.Dalamud;
+using MidiBard.Ipc;
 using MidiBard.Util;
 
 namespace MidiBard;
 
-public sealed class MidiMapsSettingsWidget : Widget
+internal sealed class MidiMapsSettingsWidget : Widget
 {
     private const string MapsOverviewHelp =
         "These settings tell MIDI editor operations how to recognize instruments and drum notes. Changing a map does not edit the current MIDI by itself. The maps are used by Map Instruments, Prepare for Playback, and drumkit split/transpose operations.";
@@ -65,16 +65,18 @@ public sealed class MidiMapsSettingsWidget : Widget
     private readonly Dictionary<uint, string> instrumentAliasBuffers = new();
     private int transposePresetIndex;
 
-    private readonly Plugin _plugin;
+    private Configuration Config { get; }
+    private IpcProvider IpcProvider { get; }
 
-    public MidiMapsSettingsWidget(Plugin plugin)
+    public MidiMapsSettingsWidget(Configuration config, IpcProvider ipcProvider)
     {
-        _plugin = plugin;
+        Config = config;
+        IpcProvider = ipcProvider;
     }
 
     public override void Draw()
     {
-        var maps = _plugin.Config.MidiForgeMaps;
+        var maps = Config.MidiForgeMaps;
         MidiForgeMapDefaults.Normalize(maps);
 
         DrawActions(maps);
@@ -106,15 +108,15 @@ public sealed class MidiMapsSettingsWidget : Widget
 
     private void DrawActions(MidiForgeMapSettings maps)
     {
-        if (ImGuiUtil.SuccessButton("Save MIDI Maps"))
+        if (ImUi.ButtonStyled("Save MIDI Maps", ImUiTone.Success))
             SaveMaps(maps);
 
         ImGui.SameLine();
-        if (ImGuiUtil.DangerButton("Reset All MIDI Maps"))
+        if (ImUi.ButtonStyled("Reset All MIDI Maps", ImUiTone.Danger))
         {
-            _plugin.Config.MidiForgeMaps = MidiForgeMapDefaults.CreateDefaultSettings();
+            Config.MidiForgeMaps = MidiForgeMapDefaults.CreateDefaultSettings();
             ClearBuffers();
-            SaveMaps(_plugin.Config.MidiForgeMaps);
+            SaveMaps(Config.MidiForgeMaps);
         }
 
         ImGui.TextWrapped(MapsOverviewHelp);
@@ -172,7 +174,7 @@ public sealed class MidiMapsSettingsWidget : Widget
                 entry.TrackNameAliases = ParseTextList(aliasBuffer);
                 SaveMaps(maps);
             }
-            ImGuiUtil.ToolTip(InstrumentAliasHelp);
+            ImUi.ToolTip(InstrumentAliasHelp);
         }
     }
 
@@ -192,7 +194,7 @@ public sealed class MidiMapsSettingsWidget : Widget
         if (MidiForgeMapOptionCatalog.TryGetInstrumentRangeLabel(entry.InstrumentId, out var rangeLabel))
             tooltip += $"\nApproximate sounding range: {rangeLabel}\nInformational only; map commands do not transpose to this range.";
 
-        ImGuiUtil.ToolTip(tooltip);
+        ImUi.ToolTip(tooltip);
     }
 
     private static bool NamesMatchIgnoringSpacing(string left, string right)
@@ -224,7 +226,7 @@ public sealed class MidiMapsSettingsWidget : Widget
                 if (MidiForgeMapOptionCatalog.MoveInstrumentTarget(maps, entry.InstrumentId, -1))
                     SaveMaps(maps);
             }
-            ImGuiUtil.ToolTip($"Move earlier.\n{InstrumentOrderHelp}");
+            ImUi.ToolTip($"Move earlier.\n{InstrumentOrderHelp}");
         }
 
         ImGui.SameLine();
@@ -235,7 +237,7 @@ public sealed class MidiMapsSettingsWidget : Widget
                 if (MidiForgeMapOptionCatalog.MoveInstrumentTarget(maps, entry.InstrumentId, 1))
                     SaveMaps(maps);
             }
-            ImGuiUtil.ToolTip($"Move later.\n{InstrumentOrderHelp}");
+            ImUi.ToolTip($"Move later.\n{InstrumentOrderHelp}");
         }
     }
 
@@ -252,7 +254,7 @@ public sealed class MidiMapsSettingsWidget : Widget
             $"##instrumentPrograms{entry.InstrumentId}_{rowIndex}",
             preview,
             ImGuiComboFlags.HeightLarge);
-        ImGuiUtil.ToolTip(InstrumentProgramHelp);
+        ImUi.ToolTip(InstrumentProgramHelp);
         if (!comboOpen)
             return;
 
@@ -323,10 +325,10 @@ public sealed class MidiMapsSettingsWidget : Widget
                 entry.InstrumentName,
                 defaultEntry?.TrackName,
                 defaultEntry?.InstrumentName,
-                InstrumentHelper.SanitizeName(entry.TrackName ?? string.Empty),
-                InstrumentHelper.SanitizeName(entry.InstrumentName ?? string.Empty),
-                InstrumentHelper.SanitizeName(defaultEntry?.TrackName ?? string.Empty),
-                InstrumentHelper.SanitizeName(defaultEntry?.InstrumentName ?? string.Empty),
+                InstrumentHelper.ToTrackName(entry.TrackName ?? string.Empty),
+                InstrumentHelper.ToTrackName(entry.InstrumentName ?? string.Empty),
+                InstrumentHelper.ToTrackName(defaultEntry?.TrackName ?? string.Empty),
+                InstrumentHelper.ToTrackName(defaultEntry?.InstrumentName ?? string.Empty),
             }
             .Where(candidate => !string.IsNullOrWhiteSpace(candidate))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -335,10 +337,9 @@ public sealed class MidiMapsSettingsWidget : Widget
         foreach (var instrument in instruments)
         {
             var displayName = instrument.FFXIVDisplayName ?? string.Empty;
-            var sanitizedDisplayName = InstrumentHelper.SanitizeName(displayName);
             if (candidates.Any(candidate =>
                     string.Equals(candidate, displayName, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(candidate, sanitizedDisplayName, StringComparison.OrdinalIgnoreCase)))
+                    string.Equals(candidate, instrument.TrackName, StringComparison.OrdinalIgnoreCase)))
             {
                 return instrument.IconId;
             }
@@ -410,7 +411,7 @@ public sealed class MidiMapsSettingsWidget : Widget
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
         ImGui.Text(entry.TrackName);
-        ImGuiUtil.ToolTip(DrumTargetHelp);
+        ImUi.ToolTip(DrumTargetHelp);
     }
 
     private void DrawDrumNoteMultiSelect(
@@ -428,7 +429,7 @@ public sealed class MidiMapsSettingsWidget : Widget
             $"##drumSourceNotes{rowIndex}_{entry.InstrumentId}",
             preview,
             ImGuiComboFlags.HeightLarge);
-        ImGuiUtil.ToolTip(DrumSourceNotesHelp);
+        ImUi.ToolTip(DrumSourceNotesHelp);
         if (!comboOpen)
             return;
 
@@ -493,7 +494,7 @@ public sealed class MidiMapsSettingsWidget : Widget
             ref transposePresetIndex,
             DrumTransposePresetLabels,
             DrumTransposePresetLabels.Length);
-        ImGuiUtil.ToolTip(DrumTransposePresetHelp);
+        ImUi.ToolTip(DrumTransposePresetHelp);
 
         var preset = DrumTransposePresets[transposePresetIndex];
         var provider = new ConfigurationEditorMidiMapProvider(maps);
@@ -558,7 +559,7 @@ public sealed class MidiMapsSettingsWidget : Widget
             $"##transposeOutput{preset}{entry.InputNote}",
             preview,
             ImGuiComboFlags.HeightLarge);
-        ImGuiUtil.ToolTip(DrumTransposeOutputHelp);
+        ImUi.ToolTip(DrumTransposeOutputHelp);
         if (!comboOpen)
             return;
 
@@ -649,7 +650,7 @@ public sealed class MidiMapsSettingsWidget : Widget
     private void SaveMaps(MidiForgeMapSettings maps)
     {
         MidiForgeMapDefaults.Normalize(maps);
-        _plugin.IpcProvider.SyncAllSettings();
+        IpcProvider.SyncAllSettings();
     }
 
     private void ClearBuffers()

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
@@ -15,7 +14,7 @@ using MidiBard.Control.MidiControl.Editing.Commands.Note;
 
 namespace MidiBard;
 
-public partial class MidiEditorWindow
+internal partial class MidiEditorWindow
 {
     private const float ResizeHandlePx = 8f;
 

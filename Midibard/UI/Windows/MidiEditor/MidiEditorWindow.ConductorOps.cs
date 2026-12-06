@@ -5,17 +5,15 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
-using Dalamud.Utility;
 
 using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Interaction;
 
 using MidiBard.Control.MidiControl.Editing.Commands.Conductor;
-using MidiBard.Util;
 
 namespace MidiBard;
 
-public partial class MidiEditorWindow
+internal partial class MidiEditorWindow
 {
     private const string SetTempoPopupStateKey = "conductor.set-tempo.popup";
     private const string SetTimeSignaturePopupStateKey = "conductor.set-time-signature.popup";
@@ -120,7 +118,7 @@ public partial class MidiEditorWindow
         ImGui.Separator();
         ImGui.Spacing();
 
-        if (ImGuiUtil.SuccessButton("Apply##setTempoApply"))
+        if (ImUi.ButtonStyled("Apply##setTempoApply", ImUiTone.Success))
         {
             var result = _editorCommandExecutor.Execute(
                 new SetTempoAtTickCommand(),
@@ -134,7 +132,7 @@ public partial class MidiEditorWindow
         }
 
         ImGui.SameLine();
-        if (ImGuiUtil.DangerButton("Cancel##setTempoCancel"))
+        if (ImUi.ButtonStyled("Cancel##setTempoCancel", ImUiTone.Danger))
             ImGui.CloseCurrentPopup();
     }
 
@@ -175,7 +173,7 @@ public partial class MidiEditorWindow
         ImGui.Separator();
         ImGui.Spacing();
 
-        if (ImGuiUtil.SuccessButton("Apply##setTimeSigApply"))
+        if (ImUi.ButtonStyled("Apply##setTimeSigApply", ImUiTone.Success))
         {
             var result = _editorCommandExecutor.Execute(
                 new SetTimeSignatureAtTickCommand(),
@@ -189,7 +187,7 @@ public partial class MidiEditorWindow
         }
 
         ImGui.SameLine();
-        if (ImGuiUtil.DangerButton("Cancel##setTimeSigCancel"))
+        if (ImUi.ButtonStyled("Cancel##setTimeSigCancel", ImUiTone.Danger))
             ImGui.CloseCurrentPopup();
     }
 

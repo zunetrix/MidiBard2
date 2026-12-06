@@ -1,5 +1,3 @@
-using Dalamud.Interface.ImGuiNotification;
-
 namespace MidiBard.Ipc;
 
 internal partial class IpcProvider
@@ -8,20 +6,5 @@ internal partial class IpcProvider
     {
         var message = IpcMessage.Create(IpcMessageType.ReloadLyrics, lyricsFilePath).Serialize();
         BroadCast(message, includeSelf: true);
-    }
-
-    [IpcHandle(IpcMessageType.ReloadLyrics)]
-    private void HandleReloadLyrics(IpcMessage message)
-    {
-        var lrcPath = message.StringData[0];
-        try
-        {
-            Plugin.LyricsPlayer.LoadLyrics(lrcPath);
-            ImGuiUtil.AddNotification(NotificationType.Info, "Lrc Reloaded " + lrcPath);
-        }
-        catch
-        {
-            ImGuiUtil.AddNotification(NotificationType.Error, "Error when reloading Lrc " + lrcPath);
-        }
     }
 }

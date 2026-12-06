@@ -8,14 +8,15 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 
-using MidiBard.Extensions.List;
+using MidiBard.Ipc;
 using MidiBard.Resources;
 
 namespace MidiBard;
 
-public class TrackAssignmentRulesWindow : ThemedWindow
+internal class TrackAssignmentRulesWindow : ThemedWindow
 {
-    private Plugin Plugin { get; }
+    private Configuration Config { get; }
+    private IpcProvider IpcProvider { get; }
 
     private EnsembleMemberConfig? _member;
     private bool _isGlobalMode;
@@ -35,10 +36,11 @@ public class TrackAssignmentRulesWindow : ThemedWindow
     private static readonly string[] ModeNames = { "Group by Capture", "One Track per Player" };
     private static readonly string[] ScopeNames = { "Global", "Sequential" };
 
-    public TrackAssignmentRulesWindow(Plugin plugin)
+    public TrackAssignmentRulesWindow(Configuration config, IpcProvider ipcProvider)
         : base($"{Plugin.Name} Track Assignment Rules###TrackAssignmentRulesWindow")
     {
-        Plugin = plugin;
+        Config = config;
+        IpcProvider = ipcProvider;
         Size = ImGuiHelpers.ScaledVector2(540, 420);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints
@@ -67,7 +69,7 @@ public class TrackAssignmentRulesWindow : ThemedWindow
 
     private List<TrackAssignmentRule>? ActiveRules =>
         _isGlobalMode
-            ? Plugin.Config.TrackAssignment.CaptureRules
+            ? Config.TrackAssignment.CaptureRules
             : _member?.TrackRules;
 
     public override void Draw()
@@ -98,7 +100,7 @@ public class TrackAssignmentRulesWindow : ThemedWindow
         {
             ImGui.TextColored(Style.Colors.GrassGreen, "Global Capture Rules");
             ImGui.SameLine();
-            ImGuiUtil.HelpMarker("""
+            ImUi.HelpMarker("""
                 Global rules run after per-member rules and use capture groups
                 to dynamically group tracks by a shared key (e.g. a letter suffix).
 
@@ -118,7 +120,7 @@ public class TrackAssignmentRulesWindow : ThemedWindow
             if (ImGui.Checkbox($"Enable rules for {_member.Name}##TAEnabled", ref enabled))
             {
                 _member.TrackAssignmentEnabled = enabled;
-                Plugin.IpcProvider.SyncAllSettings();
+                IpcProvider.SyncAllSettings();
             }
         }
     }
@@ -191,7 +193,7 @@ public class TrackAssignmentRulesWindow : ThemedWindow
 
     private void DrawToolbar()
     {
-        if (ImGuiUtil.PrimaryIconButton(FontAwesomeIcon.Plus, "##TAAddRuleBtn", "Add New Rule", size: Style.Dimensions.ButtonLarge))
+        if (ImUi.IconButtonStyled(FontAwesomeIcon.Plus, ImUiTone.Primary, "##TAAddRuleBtn", "Add New Rule", size: Style.Dimensions.ButtonLarge))
         {
             BeginAddRule();
             ImGui.OpenPopup("##TAEditRulePopup");
@@ -265,13 +267,13 @@ public class TrackAssignmentRulesWindow : ThemedWindow
                         if (offset != 0 && original + offset >= 0)
                         {
                             rules.MoveItemToIndex(original, original + offset);
-                            Plugin.IpcProvider.SyncAllSettings();
+                            IpcProvider.SyncAllSettings();
                         }
                     }
                     ImGui.EndDragDropTarget();
                 }
             }
-            ImGuiUtil.ToolTip("Drag to reorder");
+            ImUi.ToolTip("Drag to reorder");
 
             ImGui.TableNextColumn();
             var patternText = string.IsNullOrWhiteSpace(rule.Pattern) ? "(no pattern)" : $"/{rule.Pattern}/";
@@ -296,23 +298,23 @@ public class TrackAssignmentRulesWindow : ThemedWindow
             if (ImGui.Checkbox($"##TAEnabled", ref enabled))
             {
                 rule.Enabled = enabled;
-                Plugin.IpcProvider.SyncAllSettings();
+                IpcProvider.SyncAllSettings();
             }
 
             ImGui.TableNextColumn();
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Edit, $"##TAEditRule_{i}", "Edit"))
+            if (ImUi.IconButton(FontAwesomeIcon.Edit, $"##TAEditRule_{i}", "Edit"))
             {
                 BeginEditRule(i, rule);
                 ImGui.OpenPopup("##TAEditRulePopup");
             }
 
             ImGui.SameLine();
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.TrashAlt, $"##TADelRule_{i}", Language.common_tooltip_confirm))
+            if (ImUi.IconButton(FontAwesomeIcon.TrashAlt, $"##TADelRule_{i}", Language.common_tooltip_confirm))
             {
                 if (ImGui.GetIO().KeyCtrl)
                 {
                     rules.SafeRemoveAt(i);
-                    Plugin.IpcProvider.SyncAllSettings();
+                    IpcProvider.SyncAllSettings();
                     _testResults = null;
                     ImGui.PopID();
                     break;
@@ -341,7 +343,7 @@ public class TrackAssignmentRulesWindow : ThemedWindow
 
         ImGui.Text("Label");
         ImGui.SameLine();
-        ImGuiUtil.HelpMarker("Short description shown in the rules list. Optional.");
+        ImUi.HelpMarker("Short description shown in the rules list. Optional.");
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##TAEL", "e.g. Letter group", ref _editLabel, 100);
 
@@ -351,7 +353,7 @@ public class TrackAssignmentRulesWindow : ThemedWindow
         ImGui.SameLine();
         if (_isGlobalMode)
         {
-            ImGuiUtil.HelpMarker("""
+            ImUi.HelpMarker("""
                 Pattern matched against the track name.
 
                 For Group by Capture, use a capture group ( ) to extract
@@ -368,7 +370,7 @@ public class TrackAssignmentRulesWindow : ThemedWindow
         }
         else
         {
-            ImGuiUtil.HelpMarker("""
+            ImUi.HelpMarker("""
                 Pattern matched against the track name.
                 All matching tracks are assigned to this member.
 
@@ -397,7 +399,7 @@ public class TrackAssignmentRulesWindow : ThemedWindow
             ImGuiHelpers.ScaledDummy(0, 4);
             ImGui.Text("Mode");
             ImGui.SameLine();
-            ImGuiUtil.HelpMarker("""
+            ImUi.HelpMarker("""
         Group by Capture: tracks sharing the same captured value
         (e.g. the same letter) are assigned to the same player slot.
         Player slots are allocated in order of first appearance.
@@ -415,7 +417,7 @@ public class TrackAssignmentRulesWindow : ThemedWindow
                 ImGuiHelpers.ScaledDummy(0, 4);
                 ImGui.Text("Scope");
                 ImGui.SameLine();
-                ImGuiUtil.HelpMarker("""
+                ImUi.HelpMarker("""
             Global: a track can join an existing group at any position
             in the list, even after unrelated tracks appear in between.
               e.g.
@@ -519,7 +521,7 @@ public class TrackAssignmentRulesWindow : ThemedWindow
             rule.GroupScope = _editScope;
         }
 
-        Plugin.IpcProvider.SyncAllSettings();
+        IpcProvider.SyncAllSettings();
         _testResults = null;
     }
 

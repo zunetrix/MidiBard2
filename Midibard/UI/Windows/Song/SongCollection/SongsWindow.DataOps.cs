@@ -8,7 +8,7 @@ using MidiBard.Playlist.Helpers;
 
 namespace MidiBard;
 
-public partial class SongsWindow
+internal partial class SongsWindow
 {
     private TimeSpan GetSelectedSongsDuration()
         => _songs
@@ -46,7 +46,7 @@ public partial class SongsWindow
 
         _importHelper.StartSync(songs, async song =>
         {
-            if (await Plugin.PlaylistManager.ComputeSyncSongFileDataAsync(song))
+            if (await PlaylistManager.ComputeSyncSongFileDataAsync(song))
                 modified.Add(song);
         });
     }
@@ -54,7 +54,7 @@ public partial class SongsWindow
     /// <summary>
     /// Sync with selectable metadata fields - used when UseSyncByFileId is ON.
     /// </summary>
-    private void ExecuteSyncFileDataWithFields()
+    private async Task ExecuteSyncFileDataWithFieldsAsync()
     {
         var syncFields = new HashSet<ExtractionField>();
         if (_syncFieldSongName) syncFields.Add(ExtractionField.SongName);
@@ -64,7 +64,7 @@ public partial class SongsWindow
         if (_syncFieldComments) syncFields.Add(ExtractionField.Comments);
         if (_syncFieldTags) syncFields.Add(ExtractionField.Tags);
 
-        var extractionRules = Plugin.Config.ExtractionRules;
+        var extractionRules = Config.ExtractionRules;
         var songs = _syncForSelectedOnly
             ? _songs.Where(s => _selectedSongIds.Contains(s.Id)).ToList()
             : _songs.ToList();
@@ -73,6 +73,9 @@ public partial class SongsWindow
 
         var modified = new List<Song>();
         var tagsToSync = syncFields.Contains(ExtractionField.Tags);
+        var tagContext = tagsToSync
+            ? TagMappingContext.Create(await _database.TagService.GetAllAsync(), Config.TagMappings)
+            : TagMappingContext.Empty;
 
         // Collect tag operations separately instead of running them inline.
         // This prevents BulkUpdateAsync (which uses lightweight Song objects
@@ -87,7 +90,7 @@ public partial class SongsWindow
 
         _importHelper.StartSync(songs, async song =>
         {
-            if (await Plugin.PlaylistManager.ComputeSyncSongFileDataAsync(song, syncFields, extractionRules))
+            if (await PlaylistManager.ComputeSyncSongFileDataAsync(song, syncFields, extractionRules))
                 modified.Add(song);
 
             // Collect tags, don't write to DB yet
@@ -95,7 +98,7 @@ public partial class SongsWindow
             {
                 var baseName = System.IO.Path.GetFileNameWithoutExtension(song.FilePath);
                 var cleanName = SongFileOperationHelper.CleanNameFromSyncId(baseName);
-                var metadata = SongMetadataExtractor.Extract(cleanName, extractionRules);
+                var metadata = SongMetadataExtractor.Extract(cleanName, extractionRules, tagContext, song.FilePath);
 
                 foreach (var tagName in metadata.Tags)
                     pendingTagOps.Add((song.Id, tagName));
@@ -113,13 +116,13 @@ public partial class SongsWindow
     {
         // 1. Persist scalar field changes first.
         if (modified.Count > 0)
-            await ServiceContainer.SongService.BulkUpdateAsync(modified);
+            await _database.SongService.BulkUpdateAsync(modified);
 
         // 2. NOW apply tags - after BulkUpdate can no longer clobber them.
         if (pendingTagOps != null && pendingTagOps.Count > 0)
         {
             foreach (var (songId, tagName) in pendingTagOps)
-                await ServiceContainer.SongService.AddTagAsync(songId, tagName);
+                await _database.SongService.AddTagAsync(songId, tagName);
         }
 
         _ = LoadSongsAsync();
@@ -129,26 +132,26 @@ public partial class SongsWindow
     {
         var ids = _selectedSongIds.ToList();
         foreach (var id in ids)
-            await ServiceContainer.SongService.DeleteAsync(id);
+            await _database.SongService.DeleteAsync(id);
         _selectedSongIds.Clear();
         await LoadSongsAsync();
-        if (Plugin.Ui.PlaylistWindow.IsOpen)
-            await Plugin.Ui.PlaylistWindow.LoadPlaylistsAsync();
+        if (Windows.IsOpen<PlaylistWindow>())
+            if (Windows.TryGet<PlaylistWindow>(out var playlistWindow)) await playlistWindow.LoadPlaylistsAsync(); // reloads on open otherwise
     }
 
     private async Task DeleteSongAsync(int songId)
     {
-        await ServiceContainer.SongService.DeleteAsync(songId);
+        await _database.SongService.DeleteAsync(songId);
 
         await LoadSongsAsync();
-        if (Plugin.Ui.PlaylistWindow.IsOpen)
-            await Plugin.Ui.PlaylistWindow.LoadPlaylistsAsync();
+        if (Windows.IsOpen<PlaylistWindow>())
+            if (Windows.TryGet<PlaylistWindow>(out var playlistWindow)) await playlistWindow.LoadPlaylistsAsync(); // reloads on open otherwise
     }
 
     private async Task DeleteAllSongsAsync()
     {
-        var songRepo = ServiceContainer.SongRepository;
-        var playlistRepo = ServiceContainer.PlaylistRepository;
+        var songRepo = _database.SongRepository;
+        var playlistRepo = _database.PlaylistRepository;
 
         {
             // Clear all songs from all playlists first
@@ -159,8 +162,8 @@ public partial class SongsWindow
         }
 
         await LoadSongsAsync();
-        if (Plugin.Ui.PlaylistWindow.IsOpen)
-            await Plugin.Ui.PlaylistWindow.LoadPlaylistsAsync();
+        if (Windows.IsOpen<PlaylistWindow>())
+            if (Windows.TryGet<PlaylistWindow>(out var playlistWindow)) await playlistWindow.LoadPlaylistsAsync(); // reloads on open otherwise
     }
 
     public void SelectAllSongs()
@@ -215,7 +218,7 @@ public partial class SongsWindow
                 if (extractedId.HasValue && song.SyncId == null)
                 {
                     // Check if the extracted ID is free in DB and not pending
-                    var existingOwner = await ServiceContainer.SongRepository.GetBySyncIdAsync(extractedId.Value);
+                    var existingOwner = await _database.SongRepository.GetBySyncIdAsync(extractedId.Value);
                     if (existingOwner == null && !pendingIds.Contains(extractedId.Value))
                     {
                         // Adopt existing ID from filename
@@ -229,7 +232,7 @@ public partial class SongsWindow
                     }
 
                     // ID is in use or pending - need a new ID and rename
-                    var newId = await SongFileOperationHelper.GetNextSyncIdAsync(fillGaps, pendingIds);
+                    var newId = await SongFileOperationHelper.GetNextSyncIdAsync(_database.SongRepository, fillGaps, pendingIds);
                     pendingIds.Add(newId);
 
                     var cleanBase = SongFileOperationHelper.CleanNameFromSyncId(baseName);
@@ -255,7 +258,7 @@ public partial class SongsWindow
                 // Category 3: No ID in file name and SyncId null → assign new ID and rename
                 if (!extractedId.HasValue && song.SyncId == null)
                 {
-                    var nextId = await SongFileOperationHelper.GetNextSyncIdAsync(fillGaps, pendingIds);
+                    var nextId = await SongFileOperationHelper.GetNextSyncIdAsync(_database.SongRepository, fillGaps, pendingIds);
                     pendingIds.Add(nextId);
 
                     var cleanBase = SongFileOperationHelper.CleanNameFromSyncId(baseName);
@@ -336,7 +339,7 @@ public partial class SongsWindow
         }
 
         if (modified.Count > 0)
-            await ServiceContainer.SongService.BulkUpdateAsync(modified);
+            await _database.SongService.BulkUpdateAsync(modified);
 
         await LoadSongsAsync();
 

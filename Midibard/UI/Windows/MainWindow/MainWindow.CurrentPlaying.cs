@@ -9,17 +9,17 @@ using MidiBard.Resources;
 
 namespace MidiBard;
 
-public partial class MainWindow
+internal partial class MainWindow
 {
     private bool _playlistScrollToCurrentSong;
 
     private void DrawCurrentPlaying()
     {
-        if (Plugin.CurrentBardPlayback.IsLoaded)
+        if (_session.IsLoaded)
         {
-            using (ImRaii.PushColor(ImGuiCol.Text, Plugin.Config.themeColor * new Vector4(1, 1, 1, 1.3f)))
+            using (ImRaii.PushColor(ImGuiCol.Text, Config.themeColor * new Vector4(1, 1, 1, 1.3f)))
             {
-                ImGui.Text(Plugin.CurrentBardPlayback.DisplayName);
+                ImGui.Text(_session.Current.DisplayName);
             }
 
             if (ImGui.IsItemHovered())
@@ -31,20 +31,20 @@ public partial class MainWindow
             {
                 _playlistScrollToCurrentSong = true;
             }
-            ImGuiUtil.ToolTip("Click to scroll to current playing song in playlist");
+            ImUi.ToolTip("Click to scroll to current playing song in playlist");
         }
         else
         {
-            var totalDuration = Plugin.PlaylistManager.CurrentPlaylist?.Duration ?? TimeSpan.Zero;
+            var totalDuration = _navigator.CurrentPlaylist?.Duration ?? TimeSpan.Zero;
             var durationString = totalDuration == TimeSpan.Zero
                 ? ""
                 : $"{Language.common_label_duration}: {totalDuration.GetDurationString()}";
 
-            var totalSongs = Plugin.PlaylistManager.CurrentPlaylist?.Songs?.Count ?? 0;
+            var totalSongs = _navigator.CurrentPlaylist?.Songs?.Count ?? 0;
             var tracksText = string.Format(Language.main_status_tracks_in_playlist, totalSongs);
             ImGui.Text(tracksText);
 
-            ImGui.SameLine(ImGuiUtil.GetWindowContentRegionWidth() - ImGui.CalcTextSize(durationString).X + ImGui.GetCursorPosX());
+            ImGui.SameLine(ImUi.GetWindowContentRegionWidth() - ImGui.CalcTextSize(durationString).X + ImGui.GetCursorPosX());
             ImGui.Text(durationString);
         }
     }

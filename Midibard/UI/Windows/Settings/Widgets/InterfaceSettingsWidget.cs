@@ -4,120 +4,102 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility.Raii;
 
-using MidiBard.Extensions.List;
+using MidiBard.Ipc;
 using MidiBard.Resources;
-using MidiBard.Util;
 
 namespace MidiBard;
 
-public sealed class InterfaceSettingsWidget : Widget
+internal sealed class InterfaceSettingsWidget : Widget
 {
-    private readonly Plugin _plugin;
+    private Configuration Config { get; }
+    private IpcProvider IpcProvider { get; }
+    private FileDialogService FileDialogService { get; }
+    private ServerBarProvider ServerBarProvider { get; }
 
-    public InterfaceSettingsWidget(Plugin plugin)
+    public InterfaceSettingsWidget(Configuration config, IpcProvider ipcProvider, FileDialogService fileDialogService, ServerBarProvider serverBarProvider)
     {
-        _plugin = plugin;
+        Config = config;
+        IpcProvider = ipcProvider;
+        FileDialogService = fileDialogService;
+        ServerBarProvider = serverBarProvider;
     }
 
     public override void Draw()
     {
-        var cfg = _plugin.Config;
+        var cfg = Config;
 
-        // Main window info
-        if (ImGui.Checkbox(Language.setting_interface_show_now_playing, ref cfg.showNowPlayingInfo))
-            _plugin.IpcProvider.SyncAllSettings();
-        ImGuiUtil.ToolTip(Language.setting_interface_show_now_playing);
-
-        if (ImGui.Checkbox(Language.setting_interface_hide_player_info, ref cfg.hidePlayerInformationFromUi))
-            _plugin.IpcProvider.SyncAllSettings();
-        ImGuiUtil.ToolTip(Language.setting_interface_hide_player_info);
-
-        if (ImGui.Checkbox(Language.setting_general_show_server_bar_icon, ref cfg.ShowServerBarIcon))
+        using (ImUi.Card("Main Window", FontAwesomeIcon.WindowMaximize))
         {
-            _plugin.IpcProvider.SyncAllSettings();
-            _plugin.ServerBarProvider.Update();
+            if (ImGui.Checkbox(Language.setting_interface_show_now_playing, ref cfg.showNowPlayingInfo))
+                IpcProvider.SyncAllSettings();
+            ImUi.ToolTip(Language.setting_interface_show_now_playing);
+
+            if (ImGui.Checkbox(Language.setting_interface_hide_player_info, ref cfg.hidePlayerInformationFromUi))
+                IpcProvider.SyncAllSettings();
+            ImUi.ToolTip(Language.setting_interface_hide_player_info);
+
+            if (ImGui.Checkbox(Language.setting_general_show_server_bar_icon, ref cfg.ShowServerBarIcon))
+            {
+                IpcProvider.SyncAllSettings();
+                ServerBarProvider.Update();
+            }
         }
 
         ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.Spacing();
 
-        // Show / hide elements
-        ImGui.Text(Language.setting_interface_show_hide_elements);
-        ImGui.Spacing();
+        using (ImUi.Card("Lists", FontAwesomeIcon.ListOl))
+        {
 
-        if (ImGui.Checkbox(Language.setting_perf_track_selection, ref cfg.ShowTrackSelection))
-            _plugin.IpcProvider.SyncAllSettings();
+            ImGui.Text(Language.setting_perf_playlist_rows);
+            ImGui.SetNextItemWidth(ImGui.GetFrameHeight() * 4f);
+            if (ImUi.InputIntWithReset("##PlaylistMaxRows", ref cfg.PlaylistMaxVisibleRows, 1, () => 15))
+                cfg.PlaylistMaxVisibleRows = Math.Clamp(cfg.PlaylistMaxVisibleRows, 1, 20);
+            ImUi.ToolTip(Language.setting_perf_playlist_rows_tooltip);
 
-        if (ImGui.Checkbox(Language.setting_perf_auto_align_midi, ref cfg.UiShowAutoAlignMidi))
-            _plugin.IpcProvider.SyncAllSettings();
+            ImGui.Spacing();
+            ImGui.Text("Playlist song name");
+            ImUi.HelpMarker("""
+            How songs are named in the main window playlist, from the song's database fields.
+            Leave empty to show the file name. The search matches the file name and this name.
+            A song whose template gives an empty text shows its file name.
 
-        if (ImGui.Checkbox(Language.setting_perf_auto_adapt_notes, ref cfg.UiShowAdaptNotesOOR))
-            _plugin.IpcProvider.SyncAllSettings();
+            Available tokens:
+                {SongName}   - song name
+                {Artist}     - artist
+                {Year}       - release year
+                {Duration}   - duration (m:ss)
+                {Comments}   - comments
+                {Tag[0]}     - first tag
+                {Tag[1]}     - second tag  (and so on)
 
-        if (ImGui.Checkbox(Language.setting_perf_tone_mode, ref cfg.UiShowGuitarToneMode))
-            _plugin.IpcProvider.SyncAllSettings();
-
-        if (ImGui.Checkbox(Language.setting_perf_play_speed, ref cfg.UiShowPlaySpeed))
-            _plugin.IpcProvider.SyncAllSettings();
-
-        if (ImGui.Checkbox(Language.setting_perf_global_transpose, ref cfg.UiShowTransposeGlobal))
-            _plugin.IpcProvider.SyncAllSettings();
-
-        if (ImGui.Checkbox(Language.setting_perf_ads_links, ref cfg.UiShowAdsLinks))
-            _plugin.IpcProvider.SyncAllSettings();
-
-        if (ImGui.Checkbox(Language.setting_perf_ensemble_panel, ref cfg.UiShowEnsemblePanel))
-            _plugin.IpcProvider.SyncAllSettings();
-
-        if (ImGui.Checkbox(Language.setting_perf_ensemble_start_mode, ref cfg.PlayButtonShowEnsembleStart))
-            _plugin.IpcProvider.SyncAllSettings();
-
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.Spacing();
-
-        // Row counts
-        ImGui.Text(Language.setting_perf_playlist_rows);
-        ImGui.SetNextItemWidth(ImGui.GetFrameHeight() * 4f);
-        if (ImGuiUtil.InputIntWithReset("##PlaylistMaxRows", ref cfg.PlaylistMaxVisibleRows, 1, () => 15))
-            cfg.PlaylistMaxVisibleRows = Math.Clamp(cfg.PlaylistMaxVisibleRows, 1, 20);
-        ImGuiUtil.ToolTip(Language.setting_perf_playlist_rows_tooltip);
-
-        ImGui.Text(Language.setting_perf_track_selection_rows);
-        ImGui.SetNextItemWidth(ImGui.GetFrameHeight() * 4f);
-        if (ImGuiUtil.InputIntWithReset("##TrackMaxRows", ref cfg.TrackSelectionMaxVisibleRows, 1, () => 8))
-            cfg.TrackSelectionMaxVisibleRows = Math.Clamp(cfg.TrackSelectionMaxVisibleRows, 1, 20);
-        ImGuiUtil.ToolTip(Language.setting_perf_track_selection_rows_tooltip);
+            Example:
+                Template:  {SongName} - {Artist}
+                Display:   Bohemian Rhapsody - Queen
+            """);
+            ImGui.SetNextItemWidth(-1);
+            if (ImGui.InputTextWithHint("##PlaylistDisplayTemplate", "File name (e.g. {SongName} - {Artist})", ref cfg.PlaylistDisplayTemplate, 500))
+                IpcProvider.SyncAllSettings();
+        }
 
         ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.Spacing();
 
-        // Pinned import folders
         DrawPinnedImportFolders();
     }
 
     private void DrawPinnedImportFolders()
     {
-        if (!ImGui.CollapsingHeader(Language.setting_interface_pinned_import_folders, ImGuiTreeNodeFlags.NoAutoOpenOnLog)) return;
+        using var card = ImUi.CollapsibleCard(Language.setting_interface_pinned_import_folders, FontAwesomeIcon.Thumbtack,
+            defaultOpen: false, badge: Config.PinnedImportFolders.Count.ToString());
+        if (!card.Open) return;
 
-        using (ImRaii.PushIndent())
         {
-            ImGui.Spacing();
-            ImGui.Spacing();
-
-            if (ImGuiUtil.PrimaryIconButton(FontAwesomeIcon.Plus, "##BtnAddPinnedFolder", Language.common_action_add_folder))
+            if (ImUi.IconButtonStyled(FontAwesomeIcon.Plus, ImUiTone.Primary, "##BtnAddPinnedFolder", Language.common_action_add_folder))
                 AddPinnedFolderDialog();
-            ImGuiUtil.HelpMarker(Language.setting_perf_pinned_folder_tooltip);
+            ImUi.HelpMarker(Language.setting_perf_pinned_folder_tooltip);
 
             ImGui.Spacing();
-            ImGui.Spacing();
-            ImGui.Spacing();
-            ImGui.Separator();
-            ImGui.Spacing();
 
-            var cfg = _plugin.Config;
+            var cfg = Config;
 
             if (ImGui.BeginTable("##PinnedFoldersTable", 3,
                     ImGuiTableFlags.RowBg | ImGuiTableFlags.PadOuterX |
@@ -163,8 +145,8 @@ public sealed class InterfaceSettingsWidget : Widget
                                 if (offset != 0 && originalIndex + offset >= 0)
                                 {
                                     cfg.PinnedImportFolders.MoveItemToIndex(originalIndex, originalIndex + offset);
-                                    _plugin.IpcProvider.SyncAllSettings();
-                                    _plugin.Ui.FileDialogService.OverwriteCustomPinnedFolders(cfg.PinnedImportFolders);
+                                    IpcProvider.SyncAllSettings();
+                                    FileDialogService.OverwriteCustomPinnedFolders(cfg.PinnedImportFolders);
                                 }
                             }
                             ImGui.EndDragDropTarget();
@@ -172,16 +154,16 @@ public sealed class InterfaceSettingsWidget : Widget
                     }
 
                     ImGui.TableNextColumn();
-                    if (ImGuiUtil.IconButton(FontAwesomeIcon.FolderOpen, $"##OpenPinned_{i}", Language.common_action_open_folder))
+                    if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, $"##OpenPinned_{i}", Language.common_action_open_folder))
                         WindowsApi.OpenFolder(cfg.PinnedImportFolders[i]);
 
                     ImGui.SameLine();
-                    if (ImGuiUtil.DangerIconButton(FontAwesomeIcon.TrashAlt, $"##RemovePinned_{i}", Language.common_tooltip_confirm))
+                    if (ImUi.IconButtonStyled(FontAwesomeIcon.TrashAlt, ImUiTone.Danger, $"##RemovePinned_{i}", Language.common_tooltip_confirm))
                     {
                         if (ImGui.GetIO().KeyCtrl)
                         {
                             cfg.PinnedImportFolders.SafeRemoveAt(i);
-                            _plugin.Ui.FileDialogService.OverwriteCustomPinnedFolders(cfg.PinnedImportFolders);
+                            FileDialogService.OverwriteCustomPinnedFolders(cfg.PinnedImportFolders);
                         }
                     }
 
@@ -194,15 +176,15 @@ public sealed class InterfaceSettingsWidget : Widget
 
     private void AddPinnedFolderDialog()
     {
-        var cfg = _plugin.Config;
-        _plugin.Ui.FileDialogService.FileDialogManager.OpenFolderDialog(
+        var cfg = Config;
+        FileDialogService.FileDialogManager.OpenFolderDialog(
             "Select pinned folder",
             (result, filePath) =>
             {
                 if (!result) return;
                 cfg.PinnedImportFolders.Add(filePath);
-                _plugin.IpcProvider.SyncAllSettings();
-                _plugin.Ui.FileDialogService.OverwriteCustomPinnedFolders(cfg.PinnedImportFolders);
+                IpcProvider.SyncAllSettings();
+                FileDialogService.OverwriteCustomPinnedFolders(cfg.PinnedImportFolders);
             },
             cfg.lastOpenedFolderPath);
     }

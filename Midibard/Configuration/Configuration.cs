@@ -1,21 +1,22 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Reflection;
+using System.Threading.Tasks;
 
 using Dalamud.Configuration;
 using Dalamud.Game.Text;
 using Dalamud.Plugin;
 
 using MidiBard.Control.MidiControl.Editing;
-using MidiBard.Extensions.Json;
 
 namespace MidiBard;
 
-public class Configuration : IPluginConfiguration
+public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditableThemeStore
 {
     public int Version { get; set; } = 1;
     public event Action? OnConfigurationChanged;
@@ -25,7 +26,6 @@ public class Configuration : IPluginConfiguration
     public MidiEditorViewSettings MidiEditor { get; set; } = new();
 
     private IDalamudPluginInterface PluginInterface { get; set; }
-    private Plugin Plugin { get; set; }
 
     // Per-bard track assignments - must NOT be synced from the leader because each client
     // has different tracks assigned to their character. SyncTrackStatusWithMidiFileConfig
@@ -39,12 +39,18 @@ public class Configuration : IPluginConfiguration
 
     // folder / file dialogs
     public List<string> PinnedImportFolders { get; set; } = new();
+
+    /// <summary>Window pages the user moved to their own window (<see cref="IDetachedPageStore"/>).</summary>
+    public List<string> DetachedPages { get; set; } = new();
+    ICollection<string> IDetachedPageStore.DetachedPages => DetachedPages;
     public string lastOpenedFolderPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
     public string defaultPerformerFolder = DalamudApi.PluginInterface.ConfigDirectory.FullName;
     public string defaultPlaylistFolder = DalamudApi.PluginInterface.ConfigDirectory.FullName;
     // backup
     public string DefaultBackupFolder = DalamudApi.PluginInterface.ConfigDirectory.FullName;
     public int MaxBackupCount = 5;
+    /// <summary>Besides the newest MaxBackupCount, keep the newest backup of each of the last N days (0 = off).</summary>
+    public int BackupDailyRetentionDays = 7;
     public bool BackupOnInit = true;
 
     public bool useLegacyFileDialog = false;
@@ -62,7 +68,6 @@ public class Configuration : IPluginConfiguration
     public bool AlignMidi = false;
     public double AlignMidiStartOffset = 0;
     public AntiStackType AntiStackType = AntiStackType.Off;
-    public int? SoloedTrack = null;
     public bool lazyNoteRelease = true;
     public bool autoSwitchInstrumentBySongName = true;
     public bool autoTransposeBySongName = true;
@@ -82,8 +87,6 @@ public class Configuration : IPluginConfiguration
     public bool UnequipInstrumentsOnEnsembleEnd = true;
     public int PreReadyCheckDelayMs = 500;
     public bool UpdateInstrumentBeforeReadyCheck;
-    public bool PlayButtonShowEnsembleStart = false;
-    public bool UiShowEnsemblePanel = false;
     public bool StopPlayingWhenEnsembleEnds = true;
     // time to wait before start non ensemble clients usually equals metronome delay
     public float HeartbeatStartDelay = 4;
@@ -151,7 +154,6 @@ public class Configuration : IPluginConfiguration
     // Play on multiple devices
     public bool playOnMultipleDevices = false;
     public bool useChatPlaylistSync = false;
-    public bool usingFileSharingServices = true;
     public bool IgnoreDefaultPerformer = false;
     public bool IgnoreJsonConfigFile = false;
     public bool IgnoreJsonConfigFileCheck = false;
@@ -159,9 +161,13 @@ public class Configuration : IPluginConfiguration
     // Lyrics
     public bool playLyrics = true;
     public XivChatType LyricsChatTarget = XivChatType.None;
+    /// <summary>Lyrics are posted this many ms early (covers the chat delay to the other clients).</summary>
+    public int LyricsSyncMs = 100;
 
     // Metadata extraction rules (regex-based)
     public List<ExtractionRule> ExtractionRules = new();
+    /// <summary>Maps values extracted by Tags import rules to existing tags.</summary>
+    public List<TagMapping> TagMappings = new();
 
     // Post Song
     public PostSongConfig PostSong = new();
@@ -179,12 +185,19 @@ public class Configuration : IPluginConfiguration
     public Vector4 themeColorDark => themeColor * new Vector4(0.25f, 0.25f, 0.25f, 1);
     public Vector4 themeColorTransparent => themeColor * new Vector4(1, 1, 1, 0.33f);
     public Vector4 playedSongColor = new Vector4(0.0f, 0.9804f, 1.0f, 1.0f);
-    public ThemeVariant CurrentTheme = ThemeVariant.Default;
-    /// <summary>ID of the active custom theme. Null/empty means a built-in variant is active.</summary>
-    public string? SelectedCustomThemeId = null;
+    /// <summary>Selected <see cref="UiTheme"/> id (built-in or custom). Empty until the legacy theme fields are migrated.</summary>
+    public string SelectedThemeId { get; set; } = string.Empty;
     /// <summary>User-created custom themes.</summary>
     [Newtonsoft.Json.JsonProperty(ObjectCreationHandling = Newtonsoft.Json.ObjectCreationHandling.Replace)]
-    public List<CustomThemeData> CustomThemes = new();
+    public List<UiTheme> Themes { get; set; } = new();
+    IReadOnlyList<UiTheme> IThemeStore.CustomThemes => Themes;
+    IList<UiTheme> IEditableThemeStore.CustomThemes => Themes;
+
+    // Legacy theme fields: read once by MigrateThemes. Kept for one version so a downgrade keeps the old choice.
+    public ThemeVariant CurrentTheme = ThemeVariant.Default;
+    public string? SelectedCustomThemeId = null;
+    [Newtonsoft.Json.JsonProperty("CustomThemes", ObjectCreationHandling = Newtonsoft.Json.ObjectCreationHandling.Replace)]
+    public List<CustomThemeData> LegacyCustomThemes = new();
 
     // search
     public bool enableSearching = false;
@@ -195,6 +208,8 @@ public class Configuration : IPluginConfiguration
 
     // window behavior
     public bool OpenOnStartup = false;
+    // What's new window: changelog version the user chose not to see again
+    public string LastSeenChangelogVersion = string.Empty;
     public bool OpenOnLogin { get; set; } = false;
     public bool AllowMovement { get; set; } = true;
     public bool AllowResize { get; set; } = true;
@@ -209,15 +224,12 @@ public class Configuration : IPluginConfiguration
     public bool LockPlot = false;
     public string UiLanguage = DalamudApi.PluginInterface.UiLanguage ?? "en";
     // show / hide items
-    public bool ShowTrackSelection = true;
     public int PlaylistMaxVisibleRows = 15;
-    public int TrackSelectionMaxVisibleRows = 8;
-    public bool UiShowGuitarToneMode = false;
-    public bool UiShowPlaySpeed = false;
-    public bool UiShowTransposeGlobal = false;
-    public bool UiShowAdaptNotesOOR = false;
-    public bool UiShowAutoAlignMidi = false;
-    public bool UiShowAdsLinks = true;
+    /// <summary>
+    /// Template for the song names in the main window playlist, with the database fields of
+    /// SongExtensions.FormatFromTemplate ({SongName}, {Artist}...). Empty shows the file name.
+    /// </summary>
+    public string PlaylistDisplayTemplate = string.Empty;
     public bool showNowPlayingInfo = true;
     public bool ShowServerBarIcon = false;
 
@@ -232,14 +244,48 @@ public class Configuration : IPluginConfiguration
     /// </summary>
     public bool UseSyncByFileId = false;
 
-    //[JsonIgnore] public bool OverrideGuitarTones => GuitarToneMode == GuitarToneMode.Override;
-
     public void Migrate()
     {
         MigratePostSong();
         MigrateChatTypes();
         MigrateEnsembleIndicatorDelay();
         MigrateInstrumentCompensation();
+        MigrateTunnelCommandLoopback();
+        MigrateThemes();
+    }
+
+    /// <summary>
+    /// <see cref="ThemeVariant"/> + <see cref="CustomThemeData"/> → <see cref="UiTheme"/> ids and themes.
+    /// Runs while <see cref="SelectedThemeId"/> is empty (configs saved before the move to ZuneCommon themes).
+    /// </summary>
+    public void MigrateThemes()
+    {
+        if (!string.IsNullOrEmpty(SelectedThemeId))
+            return;
+
+        foreach (var legacy in LegacyCustomThemes)
+        {
+            if (!Themes.Exists(t => t.Id == legacy.Id))
+                Themes.Add(legacy.ToUiTheme());
+        }
+
+        SelectedThemeId = !string.IsNullOrEmpty(SelectedCustomThemeId) && Themes.Exists(t => t.Id == SelectedCustomThemeId)
+            ? SelectedCustomThemeId
+            : MidiBardTheme.FromLegacyVariant(CurrentTheme);
+    }
+
+    /// <summary>
+    /// The remote-control server listens on IPv4 loopback only; "localhost" may resolve to ::1
+    /// in the tunnel client and fail to connect. Rewrite saved commands to use 127.0.0.1.
+    /// </summary>
+    private void MigrateTunnelCommandLoopback()
+    {
+        if (string.IsNullOrEmpty(TunnelCommand))
+            return;
+
+        TunnelCommand = TunnelCommand
+            .Replace("://localhost:", "://127.0.0.1:", StringComparison.OrdinalIgnoreCase)
+            .Replace(" localhost:{port}", " 127.0.0.1:{port}", StringComparison.OrdinalIgnoreCase);
     }
 
     public void MigrateInstrumentCompensation()
@@ -256,7 +302,7 @@ public class Configuration : IPluginConfiguration
             {
                 migrated[key] = ms;
             }
-            else if (Util.InstrumentHelper.TryGetRowIdBySanitizedName(key, out var rowId))
+            else if (Util.InstrumentHelper.TryGetRowIdByTrackName(key, out var rowId))
             {
                 migrated[rowId.ToString()] = ms;
                 changed = true;
@@ -336,10 +382,9 @@ public class Configuration : IPluginConfiguration
         postSongNameReplacement = "";
     }
 
-    public void Initialize(Plugin plugin, IDalamudPluginInterface pluginInterface)
+    public void Initialize(IDalamudPluginInterface pluginInterface)
     {
         PluginInterface = pluginInterface;
-        Plugin = plugin;
         InitExtractionRules();
         InitCaptureRules();
         MidiForgeMaps ??= MidiForgeMapDefaults.CreateDefaultSettings();
@@ -402,6 +447,24 @@ public class Configuration : IPluginConfiguration
     {
         PluginInterface.SavePluginConfig(this);
         OnConfigurationChanged?.Invoke();
+    }
+
+    /// <summary>Saves on the thread pool, so a UI or network handler does not wait for the disk; failures are logged.</summary>
+    public void SaveInBackground()
+    {
+        var stopwatch = Stopwatch.StartNew();
+        Task.Run(() =>
+        {
+            try
+            {
+                Save();
+                DalamudApi.PluginLog.Verbose($"config saved in {stopwatch.Elapsed.TotalMilliseconds}ms");
+            }
+            catch (Exception e)
+            {
+                DalamudApi.PluginLog.Warning($"error when saving config {e.Message}");
+            }
+        });
     }
 
     public void PersistViewSettings()
@@ -497,6 +560,7 @@ public class Configuration : IPluginConfiguration
             return;
 
         UpdateFrom(incoming);
+        MigrateThemes(); // the sender may run a version that only has the legacy theme fields
     }
 
     public void ToggleSearchFilterPlayedOption()
@@ -566,32 +630,6 @@ public class Configuration : IPluginConfiguration
     public void ResetTrackStatus()
     {
         TrackStatus = TrackStatus = Enumerable.Range(0, 100).Select(_ => new TrackStatus()).ToArray();
-    }
-
-    // TODO: find better way to set plugin dependency
-    public void SetTransposeGlobal(int transpose, Plugin plugin)
-    {
-        bool isDrumTrackPlaying = false;
-        if (plugin.CurrentBardPlayback?.TrackInfos?.Any() == true)
-        {
-            foreach (var trackInfo in plugin.CurrentBardPlayback?.TrackInfos)
-            {
-                var insID = trackInfo.InstrumentIdFromTrackName((ushort)plugin.Config.DefaultInstrumentId, plugin.Config.ForceDefaultInstrument);
-                if (trackInfo.IsEnabled(plugin.Config.TrackStatus) && insID >= 10 && insID <= 14)
-                {
-                    isDrumTrackPlaying = true;
-                    break;
-                }
-            }
-        }
-
-        if (isDrumTrackPlaying)
-        {
-            TransposeGlobal = 0;
-            return;
-        }
-
-        TransposeGlobal = transpose;
     }
 }
 

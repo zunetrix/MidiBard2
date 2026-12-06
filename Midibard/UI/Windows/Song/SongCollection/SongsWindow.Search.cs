@@ -5,7 +5,7 @@ using MidiBard.Playlist;
 
 namespace MidiBard;
 
-public partial class SongsWindow
+internal partial class SongsWindow
 {
     private bool HasActiveFiltersOrSort =>
         _sortCol != null ||
@@ -16,6 +16,13 @@ public partial class SongsWindow
         !string.IsNullOrEmpty(_filterFilePath) ||
         !string.IsNullOrEmpty(_filterComments) ||
         !string.IsNullOrEmpty(_filterTags);
+
+    /// <summary>Filters the list to the songs whose tags contain <paramref name="tagName"/> (the tags column filter).</summary>
+    public void FilterByTag(string tagName)
+    {
+        _filterTags = tagName;
+        Search();
+    }
 
     private void ClearFiltersAndSort()
     {

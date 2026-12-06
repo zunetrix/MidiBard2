@@ -13,10 +13,9 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Utility;
 
-using MidiBard.Extensions.String;
+using MidiBard.Ipc;
 using MidiBard.OnlineLibrary;
 using MidiBard.Resources;
-using MidiBard.Util;
 
 namespace MidiBard;
 
@@ -42,14 +41,16 @@ enum DownloadTarget
     Playlist
 }
 
-public class BardMusicLibraryWindow : ThemedWindow, IDisposable
+internal class BardMusicLibraryWindow : ThemedWindow, IDisposable
 {
-    private static readonly Vector4 XivTagText = Style.HexToVector4("#6DA7EC");
-    private static readonly Vector4 XivTagBg = Style.HexToVector4("#032042");
-    private static readonly Vector4 BmpTagText = Style.HexToVector4("#A096EB");
-    private static readonly Vector4 BmpTagBg = Style.HexToVector4("#1D1649");
+    private static readonly Vector4 XivTagColor = ColorUtil.HexToVector4("#6DA7EC");
+    private static readonly Vector4 BmpTagColor = ColorUtil.HexToVector4("#A096EB");
 
-    private Plugin Plugin { get; }
+    private Configuration Config { get; }
+    private IpcProvider IpcProvider { get; }
+    private FileDialogService FileDialogService { get; }
+    private ChatWatcher ChatWatcher { get; }
+    private OnlineLibraryService OnlineLibrary { get; }
 
     // Created on the first search, so the HTTP client is not created until the user searches.
     private OnlineSearch? _search;
@@ -97,10 +98,14 @@ public class BardMusicLibraryWindow : ThemedWindow, IDisposable
         EnsembleSizes.Labels.Select((label, size) => (label, size)).ToArray();
 
 
-    public BardMusicLibraryWindow(Plugin plugin)
+    public BardMusicLibraryWindow(Configuration config, IpcProvider ipcProvider, FileDialogService fileDialogService, ChatWatcher chatWatcher, OnlineLibraryService onlineLibrary)
         : base($"{Plugin.Name} {Language.window_online_midi_browser}###BardMusicLibraryWindow")
     {
-        Plugin = plugin;
+        Config = config;
+        IpcProvider = ipcProvider;
+        FileDialogService = fileDialogService;
+        ChatWatcher = chatWatcher;
+        OnlineLibrary = onlineLibrary;
         Size = ImGuiHelpers.ScaledVector2(640, 420);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
@@ -164,7 +169,7 @@ public class BardMusicLibraryWindow : ThemedWindow, IDisposable
 
     private void StartSearch()
     {
-        _search ??= new OnlineSearch(Plugin.OnlineLibrary.Client);
+        _search ??= new OnlineSearch(OnlineLibrary.Client);
         _search.Start(new SearchFilters(_artist.Trim(), _title.Trim(), _editor.Trim(), _ensemble, _source, _sort));
     }
 
@@ -173,12 +178,12 @@ public class BardMusicLibraryWindow : ThemedWindow, IDisposable
     {
         using (ImRaii.Disabled(!snapshot.Running))
         {
-            if (ImGuiUtil.DangerIconButton(FontAwesomeIcon.Times, "##cancel", Language.common_action_cancel))
+            if (ImUi.IconButtonStyled(FontAwesomeIcon.Times, ImUiTone.Danger, "##cancel", Language.common_action_cancel))
                 _search?.Cancel();
         }
 
         ImGui.SameLine();
-        if (ImGuiUtil.SuccessIconButton(FontAwesomeIcon.Sync, "##doSearch", "Search / reload"))
+        if (ImUi.IconButtonStyled(FontAwesomeIcon.Sync, ImUiTone.Success, "##doSearch", "Search / reload"))
             StartSearch();
 
         if (snapshot.Running)
@@ -199,7 +204,7 @@ public class BardMusicLibraryWindow : ThemedWindow, IDisposable
             ImGui.SameLine();
             ImGui.TextDisabled(snapshot.Entries.Count == 1 ? "1 result" : $"{snapshot.Entries.Count} results");
             if (snapshot.SkippedNoUrl > 0)
-                ImGuiUtil.ToolTip($"{snapshot.SkippedNoUrl} results without a download link were skipped");
+                ImUi.ToolTip($"{snapshot.SkippedNoUrl} results without a download link were skipped");
 
             ImGui.SameLine();
             ImGui.TextDisabled($"({string.Join(" \u00b7 ", progress)})");
@@ -208,8 +213,7 @@ public class BardMusicLibraryWindow : ThemedWindow, IDisposable
         if (snapshot.Truncated)
         {
             ImGui.SameLine();
-            ImGuiUtil.DrawTag("Partial results", Style.Colors.WarningText, Style.Colors.WarningBg);
-            ImGuiUtil.ToolTip("The page limit was reached or the search was cancelled: refine your search");
+            ImUi.Badge("Partial results", ImUiTone.Warning, tooltip: "The page limit was reached or the search was cancelled: refine your search");
         }
 
         DrawDownloadFolder();
@@ -233,32 +237,32 @@ public class BardMusicLibraryWindow : ThemedWindow, IDisposable
     // Right-aligned on the search bar: shortened download folder path, then open / change buttons.
     private void DrawDownloadFolder()
     {
-        var cfg = Plugin.Config;
+        var cfg = Config;
         var folder = string.IsNullOrWhiteSpace(cfg.OnlineLibraryDownloadFolder)
             ? Configuration.DefaultOnlineLibraryDownloadFolder
             : cfg.OnlineLibraryDownloadFolder;
         var shortFolder = folder.EllipsisPath(30);
 
         var style = ImGui.GetStyle();
-        var openW = ImGuiUtil.GetIconButtonSize(FontAwesomeIcon.FolderOpen).X + 2 * style.FramePadding.X;
-        var changeW = ImGuiUtil.GetIconButtonSize(FontAwesomeIcon.FolderPlus).X + 2 * style.FramePadding.X;
+        var openW = ImUi.CalcIconSize(FontAwesomeIcon.FolderOpen).X + 2 * style.FramePadding.X;
+        var changeW = ImUi.CalcIconSize(FontAwesomeIcon.FolderPlus).X + 2 * style.FramePadding.X;
         var groupW = ImGui.CalcTextSize(shortFolder).X + openW + changeW + 2 * style.ItemSpacing.X;
 
         ImGui.SameLine();
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - groupW));
 
         ImGui.TextDisabled(shortFolder);
-        ImGuiUtil.ToolTip($"Download folder: files added to a playlist are saved here.\n{folder}");
+        ImUi.ToolTip($"Download folder: files added to a playlist are saved here.\n{folder}");
 
         ImGui.SameLine();
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.FolderOpen, "##BtnOpenDownloadFolder", Language.common_action_open_folder))
+        if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##BtnOpenDownloadFolder", Language.common_action_open_folder))
         {
             Directory.CreateDirectory(folder);
             WindowsApi.OpenFolder(folder);
         }
 
         ImGui.SameLine();
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.FolderPlus, "##BtnChangeDownloadFolder", Language.common_action_change_folder))
+        if (ImUi.IconButton(FontAwesomeIcon.FolderPlus, "##BtnChangeDownloadFolder", Language.common_action_change_folder))
             _ = PickDownloadFolderAsync(folder);
     }
 
@@ -277,7 +281,7 @@ public class BardMusicLibraryWindow : ThemedWindow, IDisposable
             startPath = Directory.Exists(Configuration.DefaultOnlineLibraryDownloadFolder) ? Configuration.DefaultOnlineLibraryDownloadFolder : null;
         }
 
-        Plugin.Ui.FileDialogService.FileDialogManager.OpenFolderDialog(
+        FileDialogService.FileDialogManager.OpenFolderDialog(
             "Select download folder",
             (ok, path) => tcs.TrySetResult(ok && Directory.Exists(path) ? path : null),
             startPath);
@@ -285,8 +289,8 @@ public class BardMusicLibraryWindow : ThemedWindow, IDisposable
         var selected = await tcs.Task;
         if (selected == null) return;
 
-        Plugin.Config.OnlineLibraryDownloadFolder = selected;
-        Plugin.IpcProvider.SyncAllSettings();
+        Config.OnlineLibraryDownloadFolder = selected;
+        IpcProvider.SyncAllSettings();
     }
 
     private void DrawLocalFilter(SearchSnapshot snapshot)
@@ -322,8 +326,9 @@ public class BardMusicLibraryWindow : ThemedWindow, IDisposable
 
         const int Cols = 11;        // Must match the number of TableSetupColumn calls in SetupColumns
 
-        // Renamed from ##bodyTbl so layouts saved before sorting existed do not override the default sort.
-        using var body = ImRaii.Table("##bodyTbl2", Cols, flags);
+        // Renamed (##bodyTbl, ##bodyTbl2) whenever saved layouts must not apply: the default sort,
+        // then the Src column width (saved widths of fixed columns override the initial width).
+        using var body = ImRaii.Table("##bodyTbl3", Cols, flags);
         if (!body) return;
 
         SetupColumns();
@@ -387,7 +392,9 @@ public class BardMusicLibraryWindow : ThemedWindow, IDisposable
 
     private static void SetupColumns()
     {
-        ImGui.TableSetupColumn("Src", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, 36, (uint)Column.Src);
+        // wide enough for the source badge (XIV / BMP), at any UI scale
+        var srcWidth = MathF.Max(ImUi.CalcBadgeSize("XIV").X, ImUi.CalcBadgeSize("BMP").X) + 2f * ImGuiHelpers.GlobalScale;
+        ImGui.TableSetupColumn("Src", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, srcWidth, (uint)Column.Src);
         ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize | ImGuiTableColumnFlags.NoSort, 36f);
         ImGui.TableSetupColumn("Artist", ImGuiTableColumnFlags.WidthStretch | ImGuiTableColumnFlags.NoHide, 1.4f, (uint)Column.Artist);
         ImGui.TableSetupColumn("Title", ImGuiTableColumnFlags.WidthStretch | ImGuiTableColumnFlags.NoHide, 2f, (uint)Column.Title);
@@ -410,11 +417,11 @@ public class BardMusicLibraryWindow : ThemedWindow, IDisposable
         ImGui.TableNextColumn();
         if (entry.Source is EntrySource.Xivmidi)
         {
-            ImGuiUtil.DrawTag("XIV", XivTagText, XivTagBg);
+            ImUi.Badge("XIV", XivTagColor);
         }
         else if (entry.Source is EntrySource.Bmp)
         {
-            ImGuiUtil.DrawTag("BMP", BmpTagText, BmpTagBg);
+            ImUi.Badge("BMP", BmpTagColor);
         }
 
         // #
@@ -470,7 +477,7 @@ public class BardMusicLibraryWindow : ThemedWindow, IDisposable
 
         using (ImRaii.Disabled(entry.PageUrl.IsNullOrWhitespace()))
         {
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.ExternalLinkAlt, "##url", "Open in browser"))
+            if (ImUi.IconButton(FontAwesomeIcon.ExternalLinkAlt, "##url", "Open in browser"))
             {
                 WindowsApi.OpenUrl(entry.PageUrl);
             }
@@ -480,13 +487,13 @@ public class BardMusicLibraryWindow : ThemedWindow, IDisposable
             }
         }
         ImGui.SameLine();
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.Download, "##dl", "Add to playlist"))
+        if (ImUi.IconButton(FontAwesomeIcon.Download, "##dl", "Add to playlist"))
         {
             EnqueueDownload(entry, DownloadTarget.Playlist);
         }
 
         ImGui.SameLine();
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.Play, "##play", "Load to playback"))
+        if (ImUi.IconButton(FontAwesomeIcon.Play, "##play", "Load to playback"))
         {
             EnqueueDownload(entry, DownloadTarget.Playback);
         }
@@ -638,11 +645,11 @@ public class BardMusicLibraryWindow : ThemedWindow, IDisposable
 
         if (target == DownloadTarget.Playlist)
         {
-            Plugin.OnlineLibrary.DownloadToPlaylist(url);
+            OnlineLibrary.DownloadToPlaylist(url);
             return;
         }
 
-        Plugin.ChatWatcher.SendDownloadSong(entry.Url);
-        Plugin.OnlineLibrary.DownloadToPlayback(url);
+        ChatWatcher.SendDownloadSong(entry.Url);
+        OnlineLibrary.DownloadToPlayback(url);
     }
 }

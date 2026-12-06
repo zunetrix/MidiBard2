@@ -19,16 +19,17 @@ namespace MidiBard;
 /// Window for editing a PlaylistSong and its related Song within a specific playlist context.
 /// Edits composite: Song metadata (global) + PlaylistSong state (playlist-scoped).
 /// </summary>
-public class PlaylistSongEditWindow : ThemedWindow
+internal class PlaylistSongEditWindow : ThemedWindow
 {
-    private Plugin Plugin { get; }
+    private Configuration Config { get; }
+    private WindowManager Windows { get; }
+    private PlaylistManager PlaylistManager { get; }
     private readonly SongImportHelper _importHelper;
 
     // IDs for the entities being edited
     private int _playlistId = -1;
     private int _songId = -1;
     private bool _isLoading = true;
-    private readonly ImGuiComboSearch _addTagCombo = new();
 
     // Edit state - nested class for organization
     private class EditState
@@ -59,11 +60,16 @@ public class PlaylistSongEditWindow : ThemedWindow
 
     private EditState _editState = new();
 
-    public PlaylistSongEditWindow(Plugin plugin)
+    private readonly DatabaseAccessor _database;
+
+    public PlaylistSongEditWindow(Configuration config, WindowManager windows, PlaylistManager playlistManager, DatabaseAccessor database, SongImportHelper importHelper)
         : base($"{Plugin.Name} Edit Playlist Song###PlaylistSonEditgWindow")
     {
-        Plugin = plugin;
-        _importHelper = new SongImportHelper(plugin);
+        _database = database;
+        Config = config;
+        Windows = windows;
+        PlaylistManager = playlistManager;
+        _importHelper = importHelper;
 
         Size = ImGuiHelpers.ScaledVector2(600, 700);
         SizeCondition = ImGuiCond.FirstUseEver;
@@ -91,8 +97,8 @@ public class PlaylistSongEditWindow : ThemedWindow
     {
         try
         {
-            var songService = ServiceContainer.SongService;
-            var playlistService = ServiceContainer.PlaylistService;
+            var songService = _database.SongService;
+            var playlistService = _database.PlaylistService;
 
             var song = await songService.GetByIdAsync(_songId);
             var playlist = await playlistService.GetByIdAsync(_playlistId);
@@ -126,7 +132,7 @@ public class PlaylistSongEditWindow : ThemedWindow
             _editState.EditAddedAt = playlistSong.AddedAt.ToString("g");
 
             // Split tags into assigned and available
-            var allTags = await ServiceContainer.TagService.GetAllAsync();
+            var allTags = await _database.TagService.GetAllAsync();
             var assignedTagIds = song.Tags.Select(t => t.Id).ToHashSet();
             _editState.SongTags = song.Tags.ToList();
             _editState.AvailableTags = allTags.Where(t => !assignedTagIds.Contains(t.Id)).ToList();
@@ -149,7 +155,7 @@ public class PlaylistSongEditWindow : ThemedWindow
     public async Task RefreshTagsAsync()
     {
         if (_songId < 0) return;
-        var allTags = await ServiceContainer.TagService.GetAllAsync();
+        var allTags = await _database.TagService.GetAllAsync();
         var allTagIds = allTags.Select(t => t.Id).ToHashSet();
         var tagById = allTags.ToDictionary(t => t.Id);
 
@@ -173,7 +179,7 @@ public class PlaylistSongEditWindow : ThemedWindow
     {
         if (_isLoading)
         {
-            ImGuiUtil.DrawColoredBanner("Loading...", Style.Colors.Violet);
+            ImUi.DrawColoredBanner("Loading...", Style.Colors.Violet);
             return;
         }
 
@@ -209,15 +215,15 @@ public class PlaylistSongEditWindow : ThemedWindow
         ImGui.Text(Language.common_label_rating);
         ImGui.SliderInt("##EditPlaylistSongRating", ref _editState.EditRating, 0, 5);
 
-        ImGuiUtil.TextIcon(FontAwesomeIcon.Clock);
+        ImUi.TextIcon(FontAwesomeIcon.Clock);
         ImGui.SameLine();
         ImGui.Text($"{Language.common_label_duration}: {_editState.EditDuration}");
 
         ImGui.Text(Language.common_label_file_path);
         ImGui.SameLine();
-        ImGuiUtil.HelpMarker("Selecting a new file recalculates the duration and updates the path.\nIf 'Update Song Name' is checked, the song name will be overwritten from the new file.");
+        ImUi.HelpMarker("Selecting a new file recalculates the duration and updates the path.\nIf 'Update Song Name' is checked, the song name will be overwritten from the new file.");
 
-        if (ImGuiUtil.PrimaryIconButton(FontAwesomeIcon.FolderOpen, "##ChangePlaylistSongFilePath", Language.playlist_song_edit_change_path))
+        if (ImUi.IconButtonStyled(FontAwesomeIcon.FolderOpen, ImUiTone.Primary, "##ChangePlaylistSongFilePath", Language.playlist_song_edit_change_path))
             _ = ChangeFilePathAsync();
         ImGui.SameLine();
         ImGui.Checkbox($"{Language.playlist_song_edit_update_name}##PLUpdateSongName", ref _editState.UpdateSongName);
@@ -253,7 +259,7 @@ public class PlaylistSongEditWindow : ThemedWindow
         {
             var tagNames = _editState.AvailableTags.Select(t => t.Name).ToList();
             string selectedTag = tagNames.Count > 0 && _editState.SelectedTagIndex >= 0 && _editState.SelectedTagIndex < tagNames.Count ? tagNames[_editState.SelectedTagIndex] : "";
-            if (_addTagCombo.Draw("##EditPlaylistSongAddTagCombo", tagNames, ref selectedTag, 10))
+            if (ImUi.SearchCombo("##EditPlaylistSongAddTagCombo", tagNames, ref selectedTag, maxVisible: 10))
             {
                 var idx = tagNames.IndexOf(selectedTag);
                 if (idx >= 0 && idx < _editState.AvailableTags.Count)
@@ -278,7 +284,7 @@ public class PlaylistSongEditWindow : ThemedWindow
             {
                 foreach (var tag in _editState.SongTags.ToList())
                 {
-                    if (ImGuiUtil.DangerIconButton(FontAwesomeIcon.Times, $"##RemoverSongTag_{tag.Id}", Language.common_action_remove))
+                    if (ImUi.IconButtonStyled(FontAwesomeIcon.Times, ImUiTone.Danger, $"##RemoverSongTag_{tag.Id}", Language.common_action_remove))
                     {
                         _editState.SongTags.Remove(tag);
                         _editState.AvailableTags.Add(tag);
@@ -298,23 +304,23 @@ public class PlaylistSongEditWindow : ThemedWindow
 
         ImGui.Separator();
 
-        if (ImGuiUtil.SuccessButton($"{Language.common_action_save}##EditPlaylistSongSave", ImGuiHelpers.ScaledVector2(100, 0)))
+        if (ImUi.ButtonStyled($"{Language.common_action_save}##EditPlaylistSongSave", ImUiTone.Success, ImGuiHelpers.ScaledVector2(100, 0)))
             _ = SaveAsync();
 
         ImGui.SameLine();
 
-        if (ImGuiUtil.DangerButton($"{Language.common_action_cancel}##EditPlaylistSongCancel", ImGuiHelpers.ScaledVector2(100, 0)))
+        if (ImUi.ButtonStyled($"{Language.common_action_cancel}##EditPlaylistSongCancel", ImUiTone.Danger, ImGuiHelpers.ScaledVector2(100, 0)))
             this.IsOpen = false;
     }
 
     private async Task ChangeFilePathAsync()
     {
-        var newFilePath = await _importHelper.GetMidiFilePathAsync(Plugin, Path.GetDirectoryName(_editState.EditFilePath));
+        var newFilePath = await _importHelper.GetMidiFilePathAsync(Path.GetDirectoryName(_editState.EditFilePath));
 
         if (string.IsNullOrWhiteSpace(newFilePath) || newFilePath == _editState.EditFilePath)
             return;
 
-        var existing = await ServiceContainer.SongRepository.GetByFilePathAsync(newFilePath);
+        var existing = await _database.SongRepository.GetByFilePathAsync(newFilePath);
         if (existing != null && existing.Id != _songId)
         {
             _editState.FilePathError = $"File already registered as \"{existing.Name}\".";
@@ -326,12 +332,12 @@ public class PlaylistSongEditWindow : ThemedWindow
 
         if (_editState.UpdateSongName)
         {
-            var midiName = ServiceContainer.MidiFileService.ExtractSongNameFromMidi(newFilePath);
-            var metadata = SongMetadataExtractor.Extract(midiName, Plugin.Config.ExtractionRules);
+            var midiName = _database.MidiFileService.ExtractSongNameFromMidi(newFilePath);
+            var metadata = SongMetadataExtractor.Extract(midiName, Config.ExtractionRules, filePath: newFilePath);
             _editState.EditName = metadata.SongName ?? midiName ?? Path.GetFileNameWithoutExtension(newFilePath);
         }
 
-        var duration = await ServiceContainer.MidiFileService.CalculateDurationFromFileAsync(newFilePath);
+        var duration = await _database.MidiFileService.CalculateDurationFromFileAsync(newFilePath);
         _editState.EditDuration = duration.ToString(@"mm\:ss");
     }
 
@@ -339,8 +345,8 @@ public class PlaylistSongEditWindow : ThemedWindow
     {
         try
         {
-            var songService = ServiceContainer.SongService;
-            var playlistService = ServiceContainer.PlaylistService;
+            var songService = _database.SongService;
+            var playlistService = _database.PlaylistService;
 
             // Update Song metadata via service
             var song = await songService.GetByIdAsync(_songId);
@@ -358,7 +364,7 @@ public class PlaylistSongEditWindow : ThemedWindow
                 await songService.UpdateAsync(song);
 
                 // Sync file metadata (FilePath, FileLastModifiedAt, Duration) from disk
-                await Plugin.PlaylistManager.SyncSongFileDataAsync(song);
+                await PlaylistManager.SyncSongFileDataAsync(song);
             }
 
             // Update PlaylistSong state via playlist service
@@ -377,7 +383,7 @@ public class PlaylistSongEditWindow : ThemedWindow
 
             DalamudApi.PluginLog.Information($"[PlaylistSonEditgWindow] Saved changes for song {_songId}");
 
-            Plugin.Ui.RefreshOpenWindows();
+            Windows.RefreshSongWindows();
 
             this.IsOpen = false;
         }

@@ -1,11 +1,9 @@
 using System;
 using System.Numerics;
 
-using Dalamud.Bindings.ImGui;
-
 namespace MidiBard;
 
-public partial class PianoRollWindow
+internal partial class PianoRollWindow
 {
     internal void DrawNoteGrid(PianoRenderContext ctx, PianoRollState state)
     {

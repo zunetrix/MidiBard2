@@ -1,79 +1,85 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
+using System.Globalization;
 
 using Dalamud.Game.Text;
-using Dalamud.Game.Chat;
 
-using MidiBard.Extensions.Dalamud;
+using MidiBard.Control.CharacterControl;
+using MidiBard.Control.MidiControl;
+using MidiBard.Control.SongFlow;
 using MidiBard.Extensions.Dalamud.Party;
-using MidiBard.Util;
+using MidiBard.Ipc;
+using MidiBard.Managers;
+using MidiBard.OnlineLibrary;
 
 namespace MidiBard;
 
-internal class ChatWatcher : IDisposable
+/// <summary>
+/// Party chat sync for play on multiple devices: sends the "/p &lt;command&gt;" messages and applies the ones
+/// received (each client in the party, the sender included, applies them).
+/// </summary>
+[AutoConstruct]
+internal sealed partial class ChatWatcher : IDisposable
 {
-    private Plugin Plugin { get; }
-    private readonly Dictionary<string, Action<string[]>> CommandHandlers;
+    private readonly Configuration _config;
+    private readonly PlaybackSession _session;
+    private readonly SongFlowCoordinator _songFlow;
+    private readonly SongPlayer _songPlayer;
+    private readonly EnsembleController _ensemble;
+    private readonly EnsembleManager _ensembleManager;
+    private readonly PlaylistManager _playlistManager;
+    private readonly InstrumentSwitcher _instrumentSwitcher;
+    private readonly MidiFileConfigManager _midiFileConfigManager;
+    private readonly OnlineLibraryService _onlineLibrary;
+    private readonly IpcProvider _ipc;
+    private readonly IUiNavigator _ui;
 
-    public ChatWatcher(Plugin plugin)
+    // party chat only; commands are "<command> <args...>", split on whitespace
+    private readonly ChatCommandRouter _router = new(DalamudApi.ChatGui, DalamudApi.PluginLog)
     {
-        Plugin = plugin;
+        ChannelFilter = type => type == XivChatType.Party,
+        TextSelector = message => message.Message.ToString(),
+    };
 
-        CommandHandlers =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["pmd"] = HandlePlayOnMultipleDevices,
-            ["switchto"] = HandleSwitchTo,
-            ["startensemble"] = HandleStartEnsemble,
-            ["stopensemble"] = HandleStopEnsemble,
-            ["usechatplaylistsync"] = HandleSendUseChatPlaylistSync,
-            ["playlistremove"] = HandleRemoveSong,
-            ["playlistmove"] = HandleChangeSongOrder,
-            ["reloadplaylist"] = HandleReloadPlaylist,
-            ["updatedefaultperformer"] = HandleUpdateDefaultPerformer,
-            ["updateinstrument"] = HandleUpdateInstrument,
-            ["close"] = HandleClose,
-            ["speed"] = HandleChangeSpeed,
-            ["transpose"] = HandleSetGlobalTranspose,
-            ["downloadsong"] = HandleDownloadSong,
-            ["play"] = HandlePlay,
-            ["stop"] = HandleStop,
-            ["armsync"] = HandleArmSync,
-        };
-
-        DalamudApi.ChatGui.ChatMessage += OnChatMessage;
+    [AutoPostConstruct]
+    private void RegisterCommands()
+    {
+        Register("pmd", HandlePlayOnMultipleDevices);
+        Register("switchto", HandleSwitchTo);
+        Register("startensemble", HandleStartEnsemble);
+        Register("stopensemble", HandleStopEnsemble);
+        Register("usechatplaylistsync", HandleSendUseChatPlaylistSync);
+        Register("playlistremove", HandleRemoveSong);
+        Register("playlistmove", HandleChangeSongOrder);
+        Register("reloadplaylist", HandleReloadPlaylist);
+        Register("updatedefaultperformer", HandleUpdateDefaultPerformer);
+        Register("updateinstrument", HandleUpdateInstrument);
+        Register("close", HandleClose);
+        Register("speed", HandleChangeSpeed);
+        Register("transpose", HandleSetGlobalTranspose);
+        Register("downloadsong", HandleDownloadSong);
+        Register("play", HandlePlay);
+        Register("stop", HandleStop);
+        Register("armsync", HandleArmSync);
     }
+
+    private void Register(string command, Action<string[]> handler) =>
+        _router.Register(command, ctx => handler(ctx.Args));
 
     public void Dispose()
     {
-        DalamudApi.ChatGui.ChatMessage -= OnChatMessage;
+        _router.Dispose();
     }
 
-    internal void OnChatMessage(IHandleableChatMessage message)
+    /// <summary>
+    /// Sends "/p &lt;command&gt;" to party chat as typed: every party member with play on multiple devices
+    /// on (this client included) runs it. Used by the party command panel in the settings.
+    /// </summary>
+    internal static void SendPartyCommand(string command)
     {
-        if (message.IsHandled || message.LogKind != XivChatType.Party)
+        if (string.IsNullOrWhiteSpace(command) || !DalamudApi.PartyList.IsInParty())
             return;
 
-        var messageString = message.Message.ToString();
-        if (!CommandHandlers.Keys.Any(cmd => messageString.StartsWith(cmd, StringComparison.OrdinalIgnoreCase)))
-            return;
-
-        string[] parts = messageString.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length < 1)
-            return;
-
-        string cmd = parts[0].ToLower();
-        string[] args = parts.Skip(1).ToArray();
-
-#if DEBUG
-        DalamudApi.PluginLog.Debug($"OnChatMessage [{cmd}] ({string.Join(", ", args)})");
-#endif
-
-        if (CommandHandlers.TryGetValue(cmd, out var action))
-        {
-            action.Invoke(args);
-        }
+        Chat.SendMessage($"/p {command.Trim()}");
     }
 
     internal void SendPlayOnMultipleDevices(bool isOn)
@@ -94,16 +100,16 @@ internal class ChatWatcher : IDisposable
 
         var value = args[0].ToLower();
         if (value == "on")
-            Plugin.Config.playOnMultipleDevices = true;
+            _config.playOnMultipleDevices = true;
         else if (value == "off")
-            Plugin.Config.playOnMultipleDevices = false;
+            _config.playOnMultipleDevices = false;
     }
 
     // -------------------------
 
     internal void SendUseChatPlaylistSync(bool isOn)
     {
-        if (!Plugin.Config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2)
+        if (!_config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2)
         {
             return;
         }
@@ -114,23 +120,23 @@ internal class ChatWatcher : IDisposable
 
     private void HandleSendUseChatPlaylistSync(string[] args)
     {
-        if (!Plugin.Config.playOnMultipleDevices) return;
+        if (!_config.playOnMultipleDevices) return;
 
         if (args.Length < 1)
             return;
 
         var value = args[0].ToLower();
         if (value == "on")
-            Plugin.Config.useChatPlaylistSync = true;
+            _config.useChatPlaylistSync = true;
         else if (value == "off")
-            Plugin.Config.useChatPlaylistSync = false;
+            _config.useChatPlaylistSync = false;
     }
 
     // -------------------------
 
     internal void SendSwitchTo(int songIndex)
     {
-        if (!Plugin.Config.playOnMultipleDevices || !DalamudApi.PartyList.IsInParty())
+        if (!_config.playOnMultipleDevices || !DalamudApi.PartyList.IsInParty())
         {
             return;
         }
@@ -140,14 +146,14 @@ internal class ChatWatcher : IDisposable
 
     private void HandleSwitchTo(string[] args)
     {
-        if (!Plugin.Config.playOnMultipleDevices || !DalamudApi.PartyList.IsInParty() || args.Length < 1)
+        if (!_config.playOnMultipleDevices || !DalamudApi.PartyList.IsInParty() || args.Length < 1)
             return;
 
         if (int.TryParse(args[0], out int songIndex))
         {
-            Plugin.MidiPlayerControl.StopLrc();
-            Plugin.PlaylistManager.LoadPlayback(songIndex - 1);
-            Plugin.Ui.MainWindow.IsOpen = true;
+            _songPlayer.StopLrc();
+            _playlistManager.LoadPlayback(songIndex - 1);
+            _ui.OpenMainWindow(focus: false);
         }
     }
 
@@ -155,7 +161,7 @@ internal class ChatWatcher : IDisposable
 
     internal void SendStartEnsemble()
     {
-        if (!Plugin.Config.playOnMultipleDevices)
+        if (!_config.playOnMultipleDevices)
         {
             return;
         }
@@ -165,17 +171,17 @@ internal class ChatWatcher : IDisposable
 
     private void HandleStartEnsemble(string[] args)
     {
-        if (!Plugin.Config.playOnMultipleDevices || !DalamudApi.PartyList.IsPartyLeader())
+        if (!_config.playOnMultipleDevices || !DalamudApi.PartyList.IsPartyLeader())
             return;
 
-        Plugin.EnsembleManager.BeginEnsembleReadyCheck();
+        _ensemble.BeginReadyCheck();
     }
 
     // -------------------------
 
     internal void SendStopEnsemble()
     {
-        if (!Plugin.Config.playOnMultipleDevices)
+        if (!_config.playOnMultipleDevices)
         {
             return;
         }
@@ -183,33 +189,20 @@ internal class ChatWatcher : IDisposable
         Chat.SendMessage($"/p stopensemble");
     }
 
+    // Every client closes on its own (unequipping ends the ensemble), so no "/p close" follows.
     private void HandleStopEnsemble(string[] args)
     {
-        if (!Plugin.Config.playOnMultipleDevices || !DalamudApi.PartyList.IsPartyLeader())
+        if (!_config.playOnMultipleDevices)
             return;
 
-        // StopEnsemble();
-        if (Plugin.Config.playOnMultipleDevices && DalamudApi.PartyList.Length > 1)
-        {
-            Plugin.ChatWatcher.SendClose();
-        }
-        else if (DalamudApi.PartyList.Length <= 1)
-        {
-            Plugin.InstrumentSwitcher.SwitchToContinue(0);
-            Plugin.MidiPlayerControl.Stop();
-            return;
-        }
-        else
-        {
-            Plugin.IpcProvider.UpdateInstrument(false);
-        }
+        _songFlow.Close();
     }
 
     // -------------------------
 
     internal void SendPlay()
     {
-        if (!Plugin.Config.playOnMultipleDevices)
+        if (!_config.playOnMultipleDevices)
         {
             return;
         }
@@ -219,17 +212,17 @@ internal class ChatWatcher : IDisposable
 
     private void HandlePlay(string[] args)
     {
-        if (!Plugin.Config.playOnMultipleDevices)
+        if (!_config.playOnMultipleDevices)
             return;
 
-        Plugin.MidiPlayerControl.PlayPause();
+        _songFlow.PlayPause();
     }
 
     // -------------------------
 
     internal void SendStop()
     {
-        if (!Plugin.Config.playOnMultipleDevices)
+        if (!_config.playOnMultipleDevices)
         {
             return;
         }
@@ -239,25 +232,18 @@ internal class ChatWatcher : IDisposable
 
     private void HandleStop(string[] args)
     {
-        if (!Plugin.Config.playOnMultipleDevices)
+        if (!_config.playOnMultipleDevices)
             return;
 
-        if (Plugin.FilePlayback.IsWaiting)
-        {
-            Plugin.FilePlayback.CancelWaiting();
-        }
-        else
-        {
-            Plugin.MidiPlayerControl.Stop();
-            Plugin.InstrumentSwitcher.SwitchToAsync(0);
-        }
+        // every client applies the stop it received: re-broadcasting would make each one send "/p close"
+        _songFlow.Stop(unequipInstrument: true, broadcast: false);
     }
 
     // -------------------------
 
     internal void SendRemoveSong(int songIndex)
     {
-        if (!Plugin.Config.playOnMultipleDevices || !Plugin.Config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || !DalamudApi.PartyList.IsPartyLeader())
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || !DalamudApi.PartyList.IsPartyLeader())
         {
             return;
         }
@@ -267,12 +253,12 @@ internal class ChatWatcher : IDisposable
 
     private void HandleRemoveSong(string[] args)
     {
-        if (!Plugin.Config.playOnMultipleDevices || !Plugin.Config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || args.Length < 1)
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || args.Length < 1)
             return;
 
         if (int.TryParse(args[0], out int songIndex))
         {
-            Plugin.PlaylistManager.RemoveSongLocal(songIndex - 1);
+            _playlistManager.RemoveSongLocal(songIndex - 1);
         }
     }
 
@@ -280,7 +266,7 @@ internal class ChatWatcher : IDisposable
 
     internal void SendChangeSongOrder(int songIndex, int targetIndex)
     {
-        if (!Plugin.Config.playOnMultipleDevices || !Plugin.Config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || !DalamudApi.PartyList.IsPartyLeader())
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || !DalamudApi.PartyList.IsPartyLeader())
         {
             return;
         }
@@ -290,12 +276,12 @@ internal class ChatWatcher : IDisposable
 
     private void HandleChangeSongOrder(string[] args)
     {
-        if (!Plugin.Config.playOnMultipleDevices || !Plugin.Config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || args.Length < 2)
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || args.Length < 2)
             return;
 
         if (int.TryParse(args[0], out int fromIndex) && int.TryParse(args[1], out int toIndex))
         {
-            Plugin.PlaylistManager.MoveSongToIndexLocal(fromIndex - 1, toIndex - 1);
+            _playlistManager.MoveSongToIndexLocal(fromIndex - 1, toIndex - 1);
         }
     }
 
@@ -303,22 +289,22 @@ internal class ChatWatcher : IDisposable
 
     internal void SendChangeSpeed(float speed)
     {
-        if (!Plugin.Config.playOnMultipleDevices || !Plugin.Config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || !DalamudApi.PartyList.IsPartyLeader())
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || !DalamudApi.PartyList.IsPartyLeader())
         {
             return;
         }
 
-        Chat.SendMessage($"/p speed {speed}");
+        Chat.SendMessage($"/p speed {speed.ToString(CultureInfo.InvariantCulture)}");
     }
 
     private void HandleChangeSpeed(string[] args)
     {
-        if (!Plugin.Config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2 || args.Length < 1)
+        if (!_config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2 || args.Length < 1)
             return;
 
-        if (float.TryParse(args[0], out float speed))
+        if (float.TryParse(args[0].Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out float speed))
         {
-            Plugin.Config.PlaySpeed = Math.Max(0.1f, speed);
+            _config.PlaySpeed = Math.Max(0.1f, speed);
         }
     }
 
@@ -326,7 +312,7 @@ internal class ChatWatcher : IDisposable
 
     internal void SendSetGlobalTranspose(int transpose)
     {
-        if (!Plugin.Config.playOnMultipleDevices || !Plugin.Config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || !DalamudApi.PartyList.IsPartyLeader())
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || !DalamudApi.PartyList.IsPartyLeader())
         {
             return;
         }
@@ -336,31 +322,32 @@ internal class ChatWatcher : IDisposable
 
     private void HandleSetGlobalTranspose(string[] args)
     {
-        if (!Plugin.Config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2 || args.Length < 1)
+        if (!_config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2 || args.Length < 1)
             return;
 
         if (int.TryParse(args[0], out int transpose))
         {
-            Plugin.Config.SetTransposeGlobal(transpose, Plugin);
+            _session.SetTransposeGlobal(transpose);
         }
     }
 
     // -------------------------
 
-    internal void SendClose()
+    /// <summary>Sends "/p close" to the party; returns false when nothing was sent (PMD off or no party).</summary>
+    internal static bool SendClose(Configuration config)
     {
-        if (!Plugin.Config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2)
+        if (!config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2)
         {
-            return;
+            return false;
         }
 
         Chat.SendMessage("/p close");
+        return true;
     }
 
     private void HandleClose(string[] args)
     {
-        Plugin.MidiPlayerControl.Stop();
-        Plugin.InstrumentSwitcher.SwitchToAsync(0);
+        _songFlow.Close();
     }
 
     // -------------------------
@@ -377,7 +364,7 @@ internal class ChatWatcher : IDisposable
 
     private void HandleReloadPlaylist(string[] args)
     {
-        Plugin.PlaylistManager.LoadLastPlaylist();
+        _playlistManager.LoadLastPlaylist();
     }
 
     // -------------------------
@@ -394,12 +381,12 @@ internal class ChatWatcher : IDisposable
 
     private void HandleUpdateDefaultPerformer(string[] args)
     {
-        Plugin.MidiFileConfigManager.LoadDefaultPerformer();
+        _midiFileConfigManager.LoadDefaultPerformer();
     }
 
     // -------------------------
 
-    internal void SendUpdateInstrument()
+    internal static void SendUpdateInstrument()
     {
         if (DalamudApi.PartyList.Length < 2)
         {
@@ -411,22 +398,22 @@ internal class ChatWatcher : IDisposable
 
     private void HandleUpdateInstrument(string[] args)
     {
-        if (!Plugin.CurrentBardPlayback.IsLoaded)
+        if (!_session.IsLoaded)
         {
             return;
         }
 
-        Plugin.CurrentBardPlayback.SyncTrackStatusWithMidiFileConfig();
-        uint instrumentId = Plugin.CurrentBardPlayback.GetInstrumentId();
+        _session.Current.SyncTrackStatusWithMidiFileConfig();
+        uint instrumentId = _session.Current.GetInstrumentId();
 
-        Plugin.InstrumentSwitcher.SwitchToContinue(instrumentId);
+        _instrumentSwitcher.SwitchToContinue(instrumentId);
     }
 
     // -------------------------
 
     internal void SendDownloadSong(string url)
     {
-        if (!DalamudApi.PartyList.IsPartyLeader() || !Plugin.Config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2)
+        if (!DalamudApi.PartyList.IsPartyLeader() || !_config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2)
             return;
         Chat.SendMessage($"/p downloadsong {url}");
     }
@@ -437,13 +424,13 @@ internal class ChatWatcher : IDisposable
             return;
 
         // The URL comes from another player's chat message: only accept HTTPS downloads from the known library hosts.
-        if (!Plugin.OnlineLibrary.Endpoints.IsTrustedDownload(url))
+        if (!_onlineLibrary.Endpoints.IsTrustedDownload(url))
         {
             DalamudApi.PluginLog.Warning("Ignored download from untrusted URL: {url}", url);
             return;
         }
 
-        Plugin.OnlineLibrary.DownloadToPlayback(url);
+        _onlineLibrary.DownloadToPlayback(url);
     }
 
     // -------------------------
@@ -452,7 +439,7 @@ internal class ChatWatcher : IDisposable
     // Uses character name instead of EntityId to avoid exposing internal IDs in party chat.
     internal void SendArmSync()
     {
-        if (!Plugin.Config.playOnMultipleDevices || !DalamudApi.PartyList.IsInParty())
+        if (!_config.UseHeartbeatSync || !DalamudApi.PartyList.IsInParty())
             return;
 
         var localPlayer = DalamudApi.ObjectTable.LocalPlayer;
@@ -465,7 +452,7 @@ internal class ChatWatcher : IDisposable
 
     private void HandleArmSync(string[] args)
     {
-        if (!Plugin.Config.UseHeartbeatSync) return;
+        if (!_config.UseHeartbeatSync) return;
 
         // Resolve the Name@World string to a local EntityId.
         // 0 = accept any performer (fallback when name not found or not provided).
@@ -476,7 +463,7 @@ internal class ChatWatcher : IDisposable
             targetEntityId = FindEntityIdByNameWorld(nameWorld);
         }
 
-        Plugin.EnsembleManager.ArmHeartbeatSync(targetEntityId);
+        _ensembleManager.ArmHeartbeatSync(targetEntityId);
     }
 
     public static uint FindEntityIdByNameWorld(string nameWorld)

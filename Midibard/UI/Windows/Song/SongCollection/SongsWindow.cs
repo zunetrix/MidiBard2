@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -6,14 +7,18 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 
-using MidiBard.Resources;
+using MidiBard.Ipc;
 using MidiBard.Playlist;
+using MidiBard.Resources;
 
 namespace MidiBard;
 
-public partial class SongsWindow : ThemedWindow
+internal partial class SongsWindow : ThemedWindow, IDisposable
 {
-    private Plugin Plugin { get; }
+    private Configuration Config { get; }
+    private IpcProvider IpcProvider { get; }
+    private WindowManager Windows { get; }
+    private PlaylistManager PlaylistManager { get; }
 
     // UI State
     private List<Song> _songs = new();
@@ -36,7 +41,6 @@ public partial class SongsWindow : ThemedWindow
     // Bulk tag selected songs
     private readonly List<Tag> _tagTargets = new();
     private string _selectedTagTargetName = string.Empty;
-    private readonly ImGuiComboSearch _bulkTagCombo = new();
     private bool _isLoadingTagTargets = false;
     private bool _closeBulkTagPopup = false;
     private bool _bulkTagAdd = true;
@@ -51,7 +55,7 @@ public partial class SongsWindow : ThemedWindow
     private readonly SongImportHelper _importHelper;
 
     // Components
-    private readonly ImGuiMessageDisplay _messageDisplay = new();
+    private readonly MessageBanner _messageDisplay = new();
 
     // Per-column filters
     private string _filterName = string.Empty;
@@ -60,7 +64,6 @@ public partial class SongsWindow : ThemedWindow
     private string _filterFilePath = string.Empty;
     private string _filterComments = string.Empty;
     private string _filterTags = string.Empty;
-    private readonly ImGuiComboSearch _filterTagsCombo = new();
 
     // Sort state
     private SongSortColumn? _sortCol = null;
@@ -75,10 +78,17 @@ public partial class SongsWindow : ThemedWindow
     private bool _syncFieldTags = false;
     private bool _syncForSelectedOnly = false;
 
-    public SongsWindow(Plugin plugin) : base($"{Plugin.Name} {Language.window_songs} Collection###SongsWindow")
+    private readonly DatabaseAccessor _database;
+
+    public SongsWindow(Configuration config, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, DatabaseAccessor database, SongImportHelper importHelper) : base($"{Plugin.Name} {Language.window_songs} Collection###SongsWindow")
     {
-        Plugin = plugin;
-        _importHelper = new SongImportHelper(plugin);
+        _database = database;
+        _database.Reopened += OnDatabaseReopened;
+        Config = config;
+        IpcProvider = ipcProvider;
+        Windows = windows;
+        PlaylistManager = playlistManager;
+        _importHelper = importHelper;
         _importHelper.OnImportCompleted = OnImportCompleted;
         _importHelper.OnSyncCompleted = OnSyncCompleted;
 
@@ -126,7 +136,7 @@ public partial class SongsWindow : ThemedWindow
         _isLoading = true;
         try
         {
-            _songs = await ServiceContainer.SongRepository.GetAllSongsWithTagsAsync();
+            _songs = await _database.SongRepository.GetAllSongsWithTagsAsync();
             _availableTagNames = _songs
                 .SelectMany(s => s.Tags)
                 .Select(t => t.Name ?? "")
@@ -140,5 +150,13 @@ public partial class SongsWindow : ThemedWindow
         {
             _isLoading = false;
         }
+    }
+
+    public void Dispose() => _database.Reopened -= OnDatabaseReopened;
+
+    /// <summary>The database was reopened (e.g. restored from a backup): reload what the window shows.</summary>
+    private void OnDatabaseReopened()
+    {
+        if (IsOpen) _ = LoadSongsAsync();
     }
 }

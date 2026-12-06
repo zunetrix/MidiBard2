@@ -5,11 +5,11 @@ using Dalamud.Bindings.ImGui;
 
 namespace MidiBard;
 
-public partial class PianoRollWindow
+internal partial class PianoRollWindow
 {
     private void DrawPlaybackCursor(PianoRenderContext ctx, double timelinePos)
     {
-        // float cursorX = ctx.X + (float)((timelinePos + Plugin.Config.EnsembleIndicatorDelay - State.CameraTime) * ctx.View.PixelsPerSecond);
+        // float cursorX = ctx.X + (float)((timelinePos + Config.EnsembleIndicatorDelay - State.CameraTime) * ctx.View.PixelsPerSecond);
         float cursorX = ctx.X + (float)((timelinePos - State.CameraTime) * ctx.View.PixelsPerSecond);
 
         if (cursorX >= ctx.X && cursorX <= ctx.X + ctx.Width)
@@ -90,7 +90,7 @@ public partial class PianoRollWindow
 
     private void DrawVoiceLimitRegions(PianoRenderContext ctx)
     {
-        if (State.Tracks is not { Length: > 0 } || !Plugin.CurrentBardPlayback.IsLoaded)
+        if (State.Tracks is not { Length: > 0 } || !_session.IsLoaded)
             return;
 
         DrawVoiceLimitRegions(ctx, State.VoiceLimitRegions);

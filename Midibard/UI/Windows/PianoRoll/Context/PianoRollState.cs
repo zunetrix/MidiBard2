@@ -4,10 +4,6 @@ using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
 
-using Melanchall.DryWetMidi.Interaction;
-
-using MidiBard.Extensions.Time;
-
 namespace MidiBard;
 
 public enum BeatSubdivision
@@ -249,21 +245,6 @@ public class PianoRollState
         InitialCenterCameraPositionDone = false;
         CameraTime = 0;
         TimelinePos = 0;
-    }
-
-    /// <summary>Get the maximum scrollable time based on current MIDI duration.</summary>
-    public double GetMaxScrollTime(Plugin plugin)
-    {
-        try
-        {
-            if (plugin.CurrentBardPlayback?.IsLoaded == true)
-            {
-                var duration = plugin.CurrentBardPlayback.GetDuration<MetricTimeSpan>();
-                return duration.GetTotalSeconds();
-            }
-        }
-        catch { }
-        return 10;
     }
 
     /// <summary>Clamp camera position to valid bounds.</summary>

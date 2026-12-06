@@ -15,7 +15,7 @@ using MidiBard.Util.NetworkCapture;
 
 namespace MidiBard;
 
-public sealed class NetworkDebugWidget : Widget
+internal sealed class NetworkDebugWidget : Widget
 {
     private bool _autoScroll = true;
     private int _selectedPacket = -1;
@@ -24,20 +24,22 @@ public sealed class NetworkDebugWidget : Widget
     private string? _lastExportedPath;
     private string? _exportError;
 
-    private readonly Plugin _plugin;
+    private Configuration Config { get; }
+    private EnsembleManager EnsembleManager { get; }
 
-    public NetworkDebugWidget(Plugin plugin)
+    public NetworkDebugWidget(Configuration config, EnsembleManager ensembleManager)
     {
-        _plugin = plugin;
+        Config = config;
+        EnsembleManager = ensembleManager;
     }
 
     public override void Draw()
     {
-        var em = _plugin.EnsembleManager;
+        var em = EnsembleManager;
 
         // Controls row - monitor checkbox
         ImGui.Checkbox("Monitor Performance Packets##NetDbgEnable", ref em.NetworkDebugEnabled);
-        ImGuiUtil.ToolTip(
+        ImUi.ToolTip(
             "Captures the game's ~3-second performance broadcast packet.\n" +
             "Each packet contains up to 8 performer slots with note data.\n" +
             "Sent to ALL players in the same zone (not party-only).");
@@ -48,7 +50,7 @@ public sealed class NetworkDebugWidget : Widget
         ImGui.SameLine();
         using (ImRaii.Disabled(!em.NetworkDebugEnabled && em.NetworkDebugLog.Count == 0))
         {
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Trash, "##NetDbgClear", "Clear log"))
+            if (ImUi.IconButton(FontAwesomeIcon.Trash, "##NetDbgClear", "Clear log"))
             {
                 em.ClearNetworkDebugLog();
                 _selectedPacket = -1;
@@ -201,12 +203,12 @@ public sealed class NetworkDebugWidget : Widget
                 $"Recording  {elapsed:mm\\:ss}  -  {captured} packets");
 
             ImGui.SameLine();
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Stop, "##NetRecordStop", "Stop recording and export MIDI"))
+            if (ImUi.IconButton(FontAwesomeIcon.Stop, "##NetRecordStop", "Stop recording and export MIDI"))
                 DoStopAndExport(em);
         }
         else
         {
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Circle, "##NetRecordStart", "Start recording packets to MIDI"))
+            if (ImUi.IconButton(FontAwesomeIcon.Circle, "##NetRecordStart", "Start recording packets to MIDI"))
             {
                 _lastExportedPath = null;
                 _exportError = null;
@@ -226,7 +228,7 @@ public sealed class NetworkDebugWidget : Widget
             ImGui.TextUnformatted(_lastExportedPath);
 
             ImGui.SameLine();
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.FolderOpen, "##NetRecordOpenFolder", "Open containing folder"))
+            if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##NetRecordOpenFolder", "Open containing folder"))
             {
                 var dir = Path.GetDirectoryName(_lastExportedPath);
                 if (dir != null && Directory.Exists(dir))
@@ -384,7 +386,7 @@ public sealed class NetworkDebugWidget : Widget
         var partyMember = DalamudApi.PartyList.FirstOrDefault(p => p.EntityId == entityId);
         if (partyMember != null)
         {
-            var configs = _plugin.Config.EnsembleMemberConfigs;
+            var configs = Config.EnsembleMemberConfigs;
             var cfgMatch = configs.FirstOrDefault(c => c.Cid == partyMember.ContentId);
             if (cfgMatch?.Name is { Length: > 0 } cfgName)
                 return cfgName;

@@ -13,9 +13,10 @@ using MidiBard.Resources;
 
 namespace MidiBard;
 
-public class ExportWindow : ThemedWindow
+internal class ExportWindow : ThemedWindow
 {
-    private Plugin Plugin { get; }
+    private Configuration Config { get; }
+    private FileDialogService FileDialogService { get; }
 
     // Export mode
     private bool _isPlaylistMode;
@@ -27,11 +28,15 @@ public class ExportWindow : ThemedWindow
     private readonly ExportOptions _options = new();
 
     // Feedback
-    private readonly ImGuiMessageDisplay _messageDisplay = new();
+    private readonly MessageBanner _messageDisplay = new();
 
-    public ExportWindow(Plugin plugin) : base($"{Plugin.Name} Export###ExportWindow")
+    private readonly DatabaseAccessor _database;
+
+    public ExportWindow(Configuration config, FileDialogService fileDialogService, DatabaseAccessor database) : base($"{Plugin.Name} Export###ExportWindow")
     {
-        Plugin = plugin;
+        _database = database;
+        Config = config;
+        FileDialogService = fileDialogService;
         Size = ImGuiHelpers.ScaledVector2(400, 370);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints
@@ -128,11 +133,11 @@ public class ExportWindow : ThemedWindow
             ? SanitizeFileName(_playlistName) + $"_export_{timestamp}"
             : $"songs_export_{timestamp}";
 
-        var defaultFolder = string.IsNullOrEmpty(Plugin.Config.defaultPlaylistFolder)
+        var defaultFolder = string.IsNullOrEmpty(Config.defaultPlaylistFolder)
             ? DalamudApi.PluginInterface.ConfigDirectory.FullName
-            : Plugin.Config.defaultPlaylistFolder;
+            : Config.defaultPlaylistFolder;
 
-        Plugin.Ui.FileDialogService.FileDialogManager.SaveFileDialog(
+        FileDialogService.FileDialogManager.SaveFileDialog(
             isJson ? Language.playlist_export_title_json : Language.playlist_export_title_csv,
             extension,
             baseName + extension,
@@ -145,14 +150,14 @@ public class ExportWindow : ThemedWindow
                 if (_isPlaylistMode)
                 {
                     success = isJson
-                        ? await ServiceContainer.PlaylistExportService.ExportPlaylistSongsToJsonAsync(_playlistName, _songs, _songLookup, path, _options)
-                        : await ServiceContainer.PlaylistExportService.ExportPlaylistSongsToCsvAsync(_playlistName, _songs, _songLookup, path, _options);
+                        ? await _database.PlaylistExportService.ExportPlaylistSongsToJsonAsync(_playlistName, _songs, _songLookup, path, _options)
+                        : await _database.PlaylistExportService.ExportPlaylistSongsToCsvAsync(_playlistName, _songs, _songLookup, path, _options);
                 }
                 else
                 {
                     success = isJson
-                        ? await ServiceContainer.PlaylistExportService.ExportSongsToJsonAsync(_songs, path, _options)
-                        : await ServiceContainer.PlaylistExportService.ExportSongsToCsvAsync(_songs, path, _options);
+                        ? await _database.PlaylistExportService.ExportSongsToJsonAsync(_songs, path, _options)
+                        : await _database.PlaylistExportService.ExportSongsToCsvAsync(_songs, path, _options);
                 }
 
                 if (success)

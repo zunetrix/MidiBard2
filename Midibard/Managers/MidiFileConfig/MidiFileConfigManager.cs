@@ -7,13 +7,19 @@ using System.Text.RegularExpressions;
 
 using Dalamud.Interface.ImGuiNotification;
 
+using MidiBard.Control.MidiControl;
+using MidiBard.Ipc;
+
 using Newtonsoft.Json;
 
 namespace MidiBard.Managers;
 
-internal class MidiFileConfigManager
+[AutoConstruct]
+internal partial class MidiFileConfigManager
 {
-    private readonly Plugin Plugin;
+    private readonly Configuration _config;
+    private readonly PlaybackSession _playbackSession;
+    private readonly IpcProvider _ipcProvider;
     public TrackAssignSource TrackAssignSource = TrackAssignSource.None;
     public DefaultPerformer defaultPerformer { get; set; }
     public string DefaultPerformerFileName = "MidiBardDefaultPerformer.json";
@@ -23,9 +29,9 @@ internal class MidiFileConfigManager
         //TypeNameHandling = TypeNameHandling.Objects
     };
 
-    public MidiFileConfigManager(Plugin plugin)
+    [AutoPostConstruct]
+    private void Initialize()
     {
-        Plugin = plugin;
         LoadDefaultPerformer();
     }
 
@@ -40,7 +46,7 @@ internal class MidiFileConfigManager
             track.AssignedCids = track.AssignedCids.Where(cid => cid > 0).ToList();
         }
 
-        File.WriteAllText(fullName, JsonConvert.SerializeObject(config, Formatting.Indented, JsonSerializerSettings));
+        JsonFile.Save(fullName, config, JsonSerializerSettings);
     }
 
     public FileInfo GetMidiConfigFileInfo(string songPath)
@@ -56,22 +62,9 @@ internal class MidiFileConfigManager
             return null;
 
         var configFile = GetMidiConfigFileInfo(songPath);
-        MidiFileConfig config = null;
         if (!configFile.Exists) return null;
-        string fileContent = "";
-        try
-        {
-            using (FileStream fs = File.Open(configFile.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            {
-                StreamReader sr = new StreamReader(fs);
-                fileContent = sr.ReadToEnd();
-                config = JsonConvert.DeserializeObject<MidiFileConfig>(fileContent, JsonSerializerSettings);
-            }
-        }
-        catch (Exception e)
-        {
-            DalamudApi.PluginLog.Error(e.ToString());
-        }
+
+        JsonFile.TryLoad<MidiFileConfig>(configFile.FullName, out var config, JsonSerializerSettings);
         return config;
     }
 
@@ -83,18 +76,18 @@ internal class MidiFileConfigManager
             {
                 Index = i.Index,
                 Name = i.TrackName,
-                Instrument = i.InstrumentIdFromTrackName((ushort)Plugin.Config.DefaultInstrumentId, Plugin.Config.ForceDefaultInstrument) ?? 0,
+                Instrument = i.InstrumentIdFromTrackName((ushort)_config.DefaultInstrumentId, _config.ForceDefaultInstrument) ?? 0,
                 Transpose = i.TransposeFromTrackName,
             }).ToList(),
-            AdaptNotes = Plugin.Config.AdaptNotesOOR,
-            ToneMode = Plugin.Config.GuitarToneMode,
+            AdaptNotes = _config.AdaptNotesOOR,
+            ToneMode = _config.GuitarToneMode,
             Speed = 1,
         };
     }
 
     public void SetDefaultPerformerFolder(string path)
     {
-        Plugin.Config.defaultPerformerFolder = path;
+        _config.defaultPerformerFolder = path;
         LoadDefaultPerformer();
     }
 
@@ -103,7 +96,7 @@ internal class MidiFileConfigManager
         DalamudApi.PluginLog.Debug("Reseting Default Performer...");
         defaultPerformer = new DefaultPerformer();
 
-        var folder = EnsureValidFolder(ref Plugin.Config.defaultPerformerFolder);
+        var folder = EnsureValidFolder(ref _config.defaultPerformerFolder);
         var defaultPerformerFilePath = Path.Combine(folder, DefaultPerformerFileName);
 
         if (!File.Exists(defaultPerformerFilePath))
@@ -112,17 +105,16 @@ internal class MidiFileConfigManager
         }
 
         var defaultPerformerFileInfo = new FileInfo(defaultPerformerFilePath);
-        var serializedContents = JsonConvert.SerializeObject(defaultPerformer, Formatting.Indented);
-        File.WriteAllText(defaultPerformerFileInfo.FullName, serializedContents);
+        JsonFile.Save(defaultPerformerFileInfo.FullName, defaultPerformer);
         DalamudApi.PluginLog.Debug($"{defaultPerformerFileInfo.FullName} Saved");
-        ImGuiUtil.AddNotification(NotificationType.Info, $"Default performer reseted");
+        DalamudApi.ShowNotification($"Default performer reseted", NotificationType.Info, 5000);
     }
 
     public DefaultPerformer LoadDefaultPerformer()
     {
         DalamudApi.PluginLog.Debug("Loading Default Performer...");
 
-        var folder = EnsureValidFolder(ref Plugin.Config.defaultPerformerFolder);
+        var folder = EnsureValidFolder(ref _config.defaultPerformerFolder);
         var path = Path.Combine(folder, DefaultPerformerFileName);
 
         if (!File.Exists(path))
@@ -136,8 +128,7 @@ internal class MidiFileConfigManager
 
         try
         {
-            var json = File.ReadAllText(path);
-            defaultPerformer = JsonConvert.DeserializeObject<DefaultPerformer>(json, JsonSerializerSettings);
+            defaultPerformer = JsonFile.Load<DefaultPerformer>(path, JsonSerializerSettings);
         }
         catch (Exception e)
         {
@@ -169,7 +160,7 @@ internal class MidiFileConfigManager
             try
             {
                 var track = midiFileConfig.Tracks[i];
-                if (MidiFileConfig.GetFirstCidInParty(track, Plugin.Config.EnsembleMemberConfigs) <= 0 && Cids[i] > 0)
+                if (MidiFileConfig.GetFirstCidInParty(track, _config.EnsembleMemberConfigs) <= 0 && Cids[i] > 0)
                 {
                     if (!track.AssignedCids.Contains(Cids[i]))
                         track.AssignedCids.Insert(0, Cids[i]);
@@ -189,8 +180,8 @@ internal class MidiFileConfigManager
         TrackAssignSource = TrackAssignSource.Rules;
         Cids = new ulong[100];
 
-        var config = Plugin.Config.TrackAssignment;
-        var members = Plugin.Config.EnsembleMemberConfigs;
+        var config = _config.TrackAssignment;
+        var members = _config.EnsembleMemberConfigs;
         var tracks = midiFileConfig.Tracks;
 
         DalamudApi.PluginLog.Debug(
@@ -544,7 +535,7 @@ internal class MidiFileConfigManager
         catch (Exception e)
         {
             DalamudApi.PluginLog.Error($"Invalid folder path: {folder}, using fallback. {e.Message}");
-            ImGuiUtil.AddNotification(NotificationType.Error, $"Invalid Default Performer folder. Using default instead.");
+            DalamudApi.ShowNotification($"Invalid Default Performer folder. Using default instead.", NotificationType.Error, 5000);
             folder = DalamudApi.PluginInterface.ConfigDirectory.FullName;
         }
 
@@ -556,7 +547,7 @@ internal class MidiFileConfigManager
         var fallbackFolder = DalamudApi.PluginInterface.ConfigDirectory.FullName;
         var fallbackPath = Path.Combine(fallbackFolder, DefaultPerformerFileName);
 
-        ImGuiUtil.AddNotification(NotificationType.Error, "Failed to save Default Performer, using fallback folder.");
+        DalamudApi.ShowNotification("Failed to save Default Performer, using fallback folder.", NotificationType.Error, 5000);
         SaveDefaultPerformer();
 
         return fallbackPath;
@@ -581,8 +572,7 @@ internal class MidiFileConfigManager
 
             if (trackMappingFileInfo != null)
             {
-                var serializedContents = JsonConvert.SerializeObject(defaultPerformer, Formatting.Indented);
-                File.WriteAllText(trackMappingFileInfo.FullName, serializedContents);
+                JsonFile.Save(trackMappingFileInfo.FullName, defaultPerformer);
                 DalamudApi.PluginLog.Warning($"{trackMappingFileInfo.FullName} Saved");
             }
         }
@@ -597,24 +587,37 @@ internal class MidiFileConfigManager
 
     FileInfo GetDefaultPerformerFileInfo()
     {
-        if (string.IsNullOrEmpty(Plugin.Config.defaultPerformerFolder))
+        if (string.IsNullOrEmpty(_config.defaultPerformerFolder))
         {
             DalamudApi.PluginLog.Warning("Default Performer folder is not set. Using fallback folder.");
-            Plugin.Config.defaultPerformerFolder = DalamudApi.PluginInterface.ConfigDirectory.FullName;
+            _config.defaultPerformerFolder = DalamudApi.PluginInterface.ConfigDirectory.FullName;
         }
 
-        return new FileInfo(Path.Combine(Plugin.Config.defaultPerformerFolder, DefaultPerformerFileName));
+        return new FileInfo(Path.Combine(_config.defaultPerformerFolder, DefaultPerformerFileName));
+    }
+
+    /// <summary>Saves the default performer after an edit in the settings and sends it to the other clients.</summary>
+    public void SaveEditedDefaultPerformer()
+    {
+        if (!SaveDefaultPerformer())
+        {
+            DalamudApi.ShowNotification("Fail to save the Default Performer!", NotificationType.Error, 5000);
+            return;
+        }
+
+        if (!_config.playOnMultipleDevices)
+            _ipcProvider.UpdateDefaultPerformer(defaultPerformer);
     }
 
     public void ExportToDefaultPerformer()
     {
-        if (Plugin.CurrentBardPlayback?.MidiFileConfig == null)
+        if (_playbackSession.Current?.MidiFileConfig == null)
         {
-            ImGuiUtil.AddNotification(NotificationType.Error, "Please choose a song first!");
+            DalamudApi.ShowNotification("Please choose a song first!", NotificationType.Error, 5000);
             return;
         }
 
-        var midiFileConfig = Plugin.CurrentBardPlayback?.MidiFileConfig;
+        var midiFileConfig = _playbackSession.Current?.MidiFileConfig;
         Dictionary<ulong, List<int>> trackDict = new Dictionary<ulong, List<int>>();
         List<ulong> existingCidInConfig = new List<ulong>();
         foreach (var cur in midiFileConfig.Tracks)
@@ -667,16 +670,16 @@ internal class MidiFileConfigManager
         if (succeed)
         {
             TrackAssignSource = TrackAssignSource.DefaultPerformer;
-            ImGuiUtil.AddNotification(NotificationType.Success, "Default Performer Exported.");
-            GetMidiConfigFileInfo(Plugin.CurrentBardPlayback.FilePath).Delete();
-            if (!Plugin.Config.playOnMultipleDevices)
+            DalamudApi.ShowNotification("Default Performer Exported.", NotificationType.Success, 5000);
+            GetMidiConfigFileInfo(_playbackSession.Current.FilePath).Delete();
+            if (!_config.playOnMultipleDevices)
             {
-                Plugin.IpcProvider.UpdateDefaultPerformer();
+                _ipcProvider.UpdateDefaultPerformer(defaultPerformer);
             }
         }
         else
         {
-            ImGuiUtil.AddNotification(NotificationType.Error, "Fail to Export Default Performer!");
+            DalamudApi.ShowNotification("Fail to Export Default Performer!", NotificationType.Error, 5000);
         }
     }
 }

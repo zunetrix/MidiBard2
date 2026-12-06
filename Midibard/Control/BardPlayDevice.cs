@@ -9,13 +9,14 @@ using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Multimedia;
 
 using MidiBard.Control.MidiControl;
+using MidiBard.Managers;
 using MidiBard.Structs;
 
 namespace MidiBard.Control;
 
-public class BardPlayDevice : IOutputDevice
+internal sealed class BardPlayDevice : IOutputDevice
 {
-    private Plugin Plugin { get; }
+    private readonly Configuration _config;
     // Immutable snapshot stored as a volatile reference - CLR guarantees atomic
     // reads/writes for reference-type fields, so no lock is needed here.
     private sealed record LastNoteOnState(MidiPlaybackMetaData Metadata, int DelayMs);
@@ -43,9 +44,14 @@ public class BardPlayDevice : IOutputDevice
     private readonly ConcurrentQueue<(MidiEvent, MidiPlaybackMetaData)>[] MidiEventsBuffer;
     const int BufferLength = 500;
 
-    public BardPlayDevice(Plugin plugin)
+    private readonly PlaybackSession _session;
+    private readonly EnsembleTiming _timing;
+
+    public BardPlayDevice(Configuration config, PlaybackSession session, EnsembleTiming timing)
     {
-        Plugin = plugin;
+        _config = config;
+        _session = session;
+        _timing = timing;
 
         _lastNoteOn = new LastNoteOnState(new MidiPlaybackMetaData(this, -1, -1, -1), 0);
 
@@ -113,11 +119,11 @@ public class BardPlayDevice : IOutputDevice
         int delayMs;
         if (midiEvent is not NoteEvent noteEvent)
         {
-            delayMs = Plugin.EnsembleManager.GetCompensationNew(PerformanceState.CurrentInstrumentWithTone, -1);
+            delayMs = _timing.GetCompensation(PerformanceState.CurrentInstrumentWithTone, -1);
         }
         else
         {
-            delayMs = Plugin.EnsembleManager.GetCompensationNew(PerformanceState.CurrentInstrumentWithTone, GetNoteNumberTranslatedByTrack(noteEvent.NoteNumber, trackIndex));
+            delayMs = _timing.GetCompensation(PerformanceState.CurrentInstrumentWithTone, GetNoteNumberTranslatedByTrack(noteEvent.NoteNumber, trackIndex));
 
             if (midiEvent is NoteOnEvent noteOn)
             {
@@ -147,7 +153,7 @@ public class BardPlayDevice : IOutputDevice
         // advance past this slot between the snapshot and the Add.
         var delayedBufferIndex = (Interlocked.Read(ref _currentBufferIndex) + delayMs + 1) % BufferLength;
 
-        // DalamudApi.PluginLog.Verbose($"[enqueue] ti{metadata.Time} dt{midiEvent.DeltaTime} event {midiEvent} to: {CurrentBufferIndex}+{delayMs}={delayedBufferIndex} ({EnsembleManager.CompensationMax - delayMs})");
+        // DalamudApi.PluginLog.Verbose($"[enqueue] ti{metadata.Time} dt{midiEvent.DeltaTime} event {midiEvent} to: {CurrentBufferIndex}+{delayMs}={delayedBufferIndex} ({EnsembleTiming.CompensationMax - delayMs})");
         MidiEventsBuffer[delayedBufferIndex].Enqueue((midiEvent, metadata));
     }
 
@@ -199,15 +205,15 @@ public class BardPlayDevice : IOutputDevice
                 return PlayMidiEvent(midiEvent, 0, true);
 
             case MidiPlaybackMetaData midiPlaybackMeta:
-                // Capture once to avoid a teardown race: CurrentBardPlayback or its
+                // Capture once to avoid a teardown race: the session's playback or its
                 // TrackInfos can be nulled on the main thread while the playback engine
                 // still fires final events (e.g. InterruptNotesOnStop NoteOffs).
-                var bardPlayback = Plugin.CurrentBardPlayback;
+                var bardPlayback = _session.Current;
                 var trackInfos = bardPlayback?.TrackInfos;
                 if (trackInfos == null) return false;
-                if (trackInfos[midiPlaybackMeta.TrackIndex].IsPlaying(Plugin.Config.SoloedTrack, Plugin.Config.TrackStatus) != true)
+                if (trackInfos[midiPlaybackMeta.TrackIndex].IsEnabled(_config.TrackStatus) != true)
                     return false;
-                if (Plugin.EnsembleManager.EnsembleRunning)
+                if (_timing.IsRunning)
                 {
                     QueuePlaybackMidiEvent(midiEvent, midiPlaybackMeta);
                     return true;
@@ -223,13 +229,13 @@ public class BardPlayDevice : IOutputDevice
         if (IsDisposed) return false;
 
         // Snapshot to avoid teardown races between the playback thread and the main thread.
-        var currentPlayback = Plugin.CurrentBardPlayback;
+        var currentPlayback = _session.Current;
         var trackInfos = currentPlayback?.TrackInfos;
 
         switch (midiEvent)
         {
             case ProgramChangeEvent programChangeEvent:
-                if (trackInfos != null && trackInfos[trackIndex].IsProgramElectricGuitar && Plugin.Config.GuitarToneMode == GuitarToneMode.ProgramElectricGuitarMode)
+                if (trackInfos != null && trackInfos[trackIndex].IsProgramElectricGuitar && _config.GuitarToneMode == GuitarToneMode.ProgramElectricGuitarMode)
                     Channels[programChangeEvent.Channel].Program = programChangeEvent.ProgramNumber;
                 else
                     ProcessProgramChange(programChangeEvent);
@@ -240,13 +246,13 @@ public class BardPlayDevice : IOutputDevice
 
                 if (PerformanceState.PlayingGuitar)
                 {
-                    if (trackInfos != null && currentPlayback.IsLoaded && trackInfos[trackIndex].IsProgramElectricGuitar && Plugin.Config.GuitarToneMode == GuitarToneMode.ProgramElectricGuitarMode)
+                    if (trackInfos != null && currentPlayback.IsLoaded && trackInfos[trackIndex].IsProgramElectricGuitar && _config.GuitarToneMode == GuitarToneMode.ProgramElectricGuitarMode)
                     {
                         ApplyToneByChannel(noteEvent.Channel);
                     }
                     else
                     {
-                        switch (Plugin.Config.GuitarToneMode)
+                        switch (_config.GuitarToneMode)
                         {
                             case GuitarToneMode.Off:
                                 break;
@@ -323,7 +329,7 @@ public class BardPlayDevice : IOutputDevice
 
     private void ApplyToneByTrack(int trackIndex)
     {
-        int tone = Plugin.Config.TrackStatus[trackIndex].Tone;
+        int tone = _config.TrackStatus[trackIndex].Tone;
         Playlib.GuitarSwitchTone(tone);
     }
 
@@ -336,7 +342,7 @@ public class BardPlayDevice : IOutputDevice
 
     private void ProcessProgramChange(ProgramChangeEvent programChangeEvent)
     {
-        switch (Plugin.Config.GuitarToneMode)
+        switch (_config.GuitarToneMode)
         {
             case GuitarToneMode.Off:
                 break;
@@ -365,12 +371,12 @@ public class BardPlayDevice : IOutputDevice
 
     public int GetNoteNumberTranslatedByTrack(int noteNumber, int trackIndex)
     {
-        noteNumber += Plugin.Config.TrackStatus[trackIndex].Transpose;
+        noteNumber += _config.TrackStatus[trackIndex].Transpose;
         return GetNoteNumberTranslated(noteNumber);
     }
 
     private int GetNoteNumberTranslated(int noteNumber)
-        => TrackInfo.TranslateNoteNumber(noteNumber, Plugin.Config.TransposeGlobal, Plugin.Config.AdaptNotesOOR);
+        => TrackInfo.TranslateNoteNumber(noteNumber, _config.TransposeGlobal, _config.AdaptNotesOOR);
 
     private bool IsDisposed;
     private void ReleaseUnmanagedResources()

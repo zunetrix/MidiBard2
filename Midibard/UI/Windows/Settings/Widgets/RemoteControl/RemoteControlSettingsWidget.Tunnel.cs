@@ -1,16 +1,16 @@
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Utility.Raii;
 
 using MidiBard.Resources;
 
 namespace MidiBard;
 
-public sealed partial class RemoteControlSettingsWidget
+internal sealed partial class RemoteControlSettingsWidget
 {
     // Tunnel on/off lives in the Server section, next to the server toggle it depends on.
     private void DrawTunnelToggle(Configuration cfg)
     {
-        var plugin = _plugin;
 
         using (ImRaii.Disabled(!cfg.RemoteControlEnabled))
         {
@@ -18,10 +18,10 @@ public sealed partial class RemoteControlSettingsWidget
             if (ImGui.Checkbox(Language.setting_tunnel_enable_on_client + "##TunnelEnabled", ref tunnelEnabled))
             {
                 cfg.TunnelEnabled = tunnelEnabled;
-                plugin.RefreshTunnelService();
+                RemoteControl.RefreshTunnel();
             }
         }
-        ImGuiUtil.HelpMarker(Language.setting_tunnel_enable_tooltip);
+        ImUi.HelpMarker(Language.setting_tunnel_enable_tooltip);
 
         if (!cfg.RemoteControlEnabled)
         {
@@ -31,47 +31,31 @@ public sealed partial class RemoteControlSettingsWidget
         else if (cfg.TunnelEnabled)
         {
             ImGui.SameLine();
-            DrawStatusIcon(plugin.TunnelStatus, TunnelState);
+            DrawStatusIcon(RemoteControl.TunnelStatusText, TunnelState);
             ImGui.SameLine();
-            ImGui.TextDisabled(plugin.TunnelStatus);
+            ImGui.TextDisabled(RemoteControl.TunnelStatusText);
         }
     }
 
     // Tunnel command: set once, so it sits in its own collapsed section.
     private void DrawTunnelSection(Configuration cfg)
     {
-        if (!ImGui.CollapsingHeader(Language.setting_tunnel_title + " settings##RemoteTunnelHeader"))
-            return;
-
-        ImGui.Text(Language.setting_tunnel_command_label);
-        ImGuiUtil.HelpMarker(Language.setting_tunnel_command_tooltip);
+        using var card = ImUi.CollapsibleCard(Language.setting_tunnel_title + " settings##RemoteTunnelHeader", FontAwesomeIcon.NetworkWired, defaultOpen: false);
+        if (!card.Open) return;
 
         var tunnelCmd = cfg.TunnelCommand ?? string.Empty;
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-        if (ImGui.InputText("##TunnelCommand", ref tunnelCmd, 512))
-            cfg.TunnelCommand = tunnelCmd;
-        if (ImGui.IsItemDeactivatedAfterEdit())
+        var committed = RemoteControlUi.TunnelCommandEditor(ref tunnelCmd, UiText);
+        cfg.TunnelCommand = tunnelCmd;
+        if (committed)
             ApplyTunnelCommand(cfg);
-
-        if (ImGui.Button(Language.setting_tunnel_preset_cloudflare + "##TunnelPresetCF"))
-        {
-            cfg.TunnelCommand = "cloudflared tunnel --url http://localhost:{port}";
-            ApplyTunnelCommand(cfg);
-        }
-        ImGui.SameLine();
-        if (ImGui.Button(Language.setting_tunnel_preset_ngrok + "##TunnelPresetNgrok"))
-        {
-            cfg.TunnelCommand = "ngrok http {port}";
-            ApplyTunnelCommand(cfg);
-        }
 
         ImGui.Spacing();
     }
 
     private void ApplyTunnelCommand(Configuration cfg)
     {
-        _plugin.IpcProvider.SyncAllSettings();
+        IpcProvider.SyncAllSettings();
         if (cfg.TunnelEnabled && cfg.RemoteControlEnabled)
-            _plugin.RefreshTunnelService();
+            RemoteControl.RefreshTunnel();
     }
 }

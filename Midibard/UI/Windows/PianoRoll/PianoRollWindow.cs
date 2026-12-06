@@ -4,19 +4,20 @@ using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 
 using Melanchall.DryWetMidi.Interaction;
 
-using MidiBard.Extensions.Time;
+using MidiBard.Control.MidiControl;
 using MidiBard.Control.MidiControl.Editing;
-using Dalamud.Interface.Utility.Raii;
+using MidiBard.Extensions.Time;
 using MidiBard.Playlist;
 
 namespace MidiBard;
 
-public partial class PianoRollWindow : ThemedWindow
+internal partial class PianoRollWindow : ThemedWindow
 {
-    private Plugin Plugin { get; }
+    private Configuration Config { get; }
 
     public readonly PianoRollState State = new();
 
@@ -49,9 +50,15 @@ public partial class PianoRollWindow : ThemedWindow
     // Reusable list for batching visible note rects per track in DrawNotes
     private readonly List<(Vector2 min, Vector2 max, int displayNote)> _batchNoteRects = new();
 
-    public PianoRollWindow(Plugin plugin) : base($"Piano Roll###PianoRollWindow")
+    private readonly PlaybackSession _session;
+
+    private readonly PlaylistNavigator _navigator;
+
+    public PianoRollWindow(Configuration config, PlaybackSession session, PlaylistNavigator navigator) : base($"Piano Roll###PianoRollWindow")
     {
-        Plugin = plugin;
+        Config = config;
+        _navigator = navigator;
+        _session = session;
         Size = ImGuiHelpers.ScaledVector2(1000, 600);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
@@ -60,12 +67,12 @@ public partial class PianoRollWindow : ThemedWindow
     {
         Flags = ImGuiWindowFlags.MenuBar;
 
-        if (!Plugin.Config.AllowMovement)
+        if (!Config.AllowMovement)
         {
             Flags |= ImGuiWindowFlags.NoMove;
         }
 
-        if (!Plugin.Config.AllowResize)
+        if (!Config.AllowResize)
         {
             Flags |= ImGuiWindowFlags.NoResize;
         }
@@ -90,11 +97,11 @@ public partial class PianoRollWindow : ThemedWindow
             RefreshPlotData();
         }
 
-        if (Plugin.CurrentBardPlayback.IsLoaded)
+        if (_session.IsLoaded)
         {
-            State.TimelinePos = Plugin.CurrentBardPlayback.GetCurrentTime<MetricTimeSpan>().GetTotalSeconds();
+            State.TimelinePos = _session.Current.GetCurrentTime<MetricTimeSpan>().GetTotalSeconds();
 
-            State.SongName = Plugin.PlaylistManager.CurrentPlayingSong?.GetFileName() ?? string.Empty;
+            State.SongName = _navigator.CurrentPlayingSong?.GetFileName() ?? string.Empty;
             WindowName = $"{State.SongName}###PianoRollVisualizerWindow";
         }
 
@@ -191,9 +198,9 @@ public partial class PianoRollWindow : ThemedWindow
         DrawNoteGrid(ctx, State);
 
         // Populate tempo map cache lazily (invalidated by RefreshPlotData on file change)
-        if (_cachedTempoMap == null && Plugin.CurrentBardPlayback.IsLoaded)
+        if (_cachedTempoMap == null && _session.IsLoaded)
         {
-            var midi = Plugin.CurrentBardPlayback.MidiFile;
+            var midi = _session.Current.MidiFile;
             if (midi != null) _cachedTempoMap = midi.GetTempoMap();
         }
         DrawTimeGrid(ctx, _cachedTempoMap, State);

@@ -3,9 +3,8 @@ using System.Linq;
 using System.Threading.Tasks;
 
 using MidiBard.Control.MidiControl;
-using MidiBard.Extensions.Dalamud;
 using MidiBard.Extensions.Dalamud.Party;
-using MidiBard.Util;
+using MidiBard.Ipc;
 
 namespace MidiBard.Playlist.Helpers;
 
@@ -16,18 +15,31 @@ namespace MidiBard.Playlist.Helpers;
 internal class PlaylistUiHelper
 {
     private readonly CurrentSongController _songController;
-    private readonly Plugin _plugin;
+    private readonly Configuration _config;
+    private readonly PlaybackSession _session;
+    private readonly IpcProvider _ipc;
+    private readonly Lazy<SongPlayer> _songPlayer;
 
     // Callback for loading playback internally
     private readonly Func<int, Task<bool>> _onLoadPlaybackCallback;
 
+    private readonly DatabaseAccessor _database;
+
     public PlaylistUiHelper(
         CurrentSongController songController,
-        Plugin plugin,
+        DatabaseAccessor database,
+        Configuration config,
+        PlaybackSession session,
+        IpcProvider ipc,
+        Lazy<SongPlayer> songPlayer,
         Func<int, Task<bool>> onLoadPlaybackCallback)
     {
         _songController = songController;
-        _plugin = plugin;
+        _database = database;
+        _config = config;
+        _session = session;
+        _ipc = ipc;
+        _songPlayer = songPlayer;
         _onLoadPlaybackCallback = onLoadPlaybackCallback;
     }
 
@@ -38,7 +50,7 @@ internal class PlaylistUiHelper
     {
         try
         {
-            var playlist = await ServiceContainer.PlaylistService.GetByIdAsync(playlistId);
+            var playlist = await _database.PlaylistService.GetByIdAsync(playlistId);
             if (playlist?.Songs == null)
                 return new();
 
@@ -62,7 +74,7 @@ internal class PlaylistUiHelper
     {
         try
         {
-            return await ServiceContainer.PlaylistService.GetByIdAsync(playlistId);
+            return await _database.PlaylistService.GetByIdAsync(playlistId);
         }
         catch (Exception ex)
         {
@@ -116,7 +128,7 @@ internal class PlaylistUiHelper
 
     private string FormatSongName(Song song)
     {
-        var cfg = _plugin.Config.PostSong;
+        var cfg = _config.PostSong;
         return cfg.Mode switch
         {
             PostSongMode.DatabaseTemplate => FormatTemplate(song, cfg),
@@ -156,13 +168,13 @@ internal class PlaylistUiHelper
         if (currentPlaylist == null || !currentPlaylist.IsValidSongIndex(songIndex))
             return;
 
-        if (_plugin.MidiPlayerControl._status != MidiPlayerControl.MidiPlayerStatus.Paused)
+        if (_session.Status != PlaybackStatus.Paused)
         {
             var songName = GetPostSongName(songIndex, currentPlaylist);
             if (songName == "")
                 return;
 
-            var chatCommand = _plugin.Config.PostSong.ChatTarget.ToChatCommand();
+            var chatCommand = _config.PostSong.ChatTarget.ToChatCommand();
             var chatText = $"{chatCommand}{songName}";
             Chat.SendMessage(chatText);
         }
@@ -191,7 +203,7 @@ internal class PlaylistUiHelper
         if (sync && playbackIndex >= 0)
         {
             // Sync with other clients via IPC
-            _plugin.IpcProvider.LoadPlayback(playbackIndex.Value);
+            _ipc.LoadPlayback(playbackIndex.Value);
         }
 
         try
@@ -201,7 +213,7 @@ internal class PlaylistUiHelper
             {
                 if (startPlaying)
                 {
-                    _plugin.MidiPlayerControl.DoPlay();
+                    _songPlayer.Value.DoPlay();
                 }
                 return true;
             }

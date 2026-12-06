@@ -6,66 +6,72 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility.Raii;
 
+using MidiBard.Ipc;
 using MidiBard.Resources;
-using MidiBard.Util;
 
 namespace MidiBard;
 
-public sealed class StreamSupportWidget : Widget
+internal sealed class StreamSupportWidget : Widget
 {
-    private readonly Plugin _plugin;
+    private Configuration Config { get; }
+    private IpcProvider IpcProvider { get; }
+    private FileDialogService FileDialogService { get; }
 
-    public StreamSupportWidget(Plugin plugin)
+    public StreamSupportWidget(Configuration config, IpcProvider ipcProvider, FileDialogService fileDialogService)
     {
-        _plugin = plugin;
+        Config = config;
+        IpcProvider = ipcProvider;
+        FileDialogService = fileDialogService;
     }
 
     public override void Draw()
     {
-        var cfg = _plugin.Config;
+        var cfg = Config;
 
-        // Now Playing
-        if (ImGui.Checkbox(Language.setting_pref_stream_wite_song_name_to_file, ref cfg.EnableNowPlayingFileOutput))
-            _plugin.IpcProvider.SyncAllSettings();
-
-        ImGui.Text(Language.common_output_folder_label);
-        var folder = Path.GetDirectoryName(cfg.NowPlayingFilePath) ?? "";
-        using (ImRaii.Disabled())
-            ImGui.InputText("##NowPlayingFolderPath", ref folder, 512, ImGuiInputTextFlags.ReadOnly);
-
-        ImGui.SameLine();
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.Folder, "##BtnPickNowPlayingFolder", Language.common_action_change_folder))
-            _ = PickFolderAsync();
-
-        ImGui.SameLine();
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.FolderOpen, "##BtnOpenNowPlayingFolder", Language.common_action_open_folder))
-            WindowsApi.OpenFolder(Path.GetDirectoryName(cfg.NowPlayingFilePath));
-
-        ImGui.Text(Language.common_file_name_label);
-        var fileName = Path.GetFileName(cfg.NowPlayingFilePath);
-        ImGui.InputText("##NowPlayingFileName", ref fileName, 256);
-        if (ImGui.IsItemDeactivatedAfterEdit())
+        using (ImUi.Card("Now Playing", FontAwesomeIcon.FileAlt))
         {
-            var valid = string.IsNullOrWhiteSpace(fileName)
-                ? "midibard-now-playing.txt"
-                : !fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
-                    ? fileName.TrimEnd('.') + ".txt"
-                    : fileName;
-            cfg.NowPlayingFilePath = Path.Combine(folder, valid);
-            _plugin.IpcProvider.SyncAllSettings();
-        }
+            if (ImGui.Checkbox(Language.setting_pref_stream_wite_song_name_to_file, ref cfg.EnableNowPlayingFileOutput))
+                IpcProvider.SyncAllSettings();
 
-        ImGui.SameLine();
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.File, "##BtnOpenNowPlayingFile", Language.common_action_open_file))
-            WindowsApi.OpenFile(cfg.NowPlayingFilePath);
+            ImGui.Text(Language.common_output_folder_label);
+            var folder = Path.GetDirectoryName(cfg.NowPlayingFilePath) ?? "";
+            using (ImRaii.Disabled())
+                ImGui.InputText("##NowPlayingFolderPath", ref folder, 512, ImGuiInputTextFlags.ReadOnly);
+
+            ImGui.SameLine();
+            if (ImUi.IconButton(FontAwesomeIcon.Folder, "##BtnPickNowPlayingFolder", Language.common_action_change_folder))
+                _ = PickFolderAsync();
+
+            ImGui.SameLine();
+            if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##BtnOpenNowPlayingFolder", Language.common_action_open_folder))
+                WindowsApi.OpenFolder(Path.GetDirectoryName(cfg.NowPlayingFilePath));
+
+            ImGui.Text(Language.common_file_name_label);
+            var fileName = Path.GetFileName(cfg.NowPlayingFilePath);
+            ImGui.InputText("##NowPlayingFileName", ref fileName, 256);
+            if (ImGui.IsItemDeactivatedAfterEdit())
+            {
+                var valid = string.IsNullOrWhiteSpace(fileName)
+                    ? "midibard-now-playing.txt"
+                    : !fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+                        ? fileName.TrimEnd('.') + ".txt"
+                        : fileName;
+                cfg.NowPlayingFilePath = Path.Combine(folder, valid);
+                IpcProvider.SyncAllSettings();
+            }
+
+            ImGui.SameLine();
+            if (ImUi.IconButton(FontAwesomeIcon.File, "##BtnOpenNowPlayingFile", Language.common_action_open_file))
+                WindowsApi.OpenFile(cfg.NowPlayingFilePath);
+        }
     }
 
     private async Task PickFolderAsync()
     {
         var tcs = new TaskCompletionSource<string?>();
-        var currentFolder = Path.GetDirectoryName(_plugin.Config.NowPlayingFilePath) ?? "";
+        var currentFolder = Path.GetDirectoryName(Config.NowPlayingFilePath) ?? "";
 
-        _plugin.Ui.FileDialogService.FileDialogManager.OpenFolderDialog(
+        FileDialogService.FileDialogManager.OpenFolderDialog(
             "Select Now Playing Output Folder",
             (result, path) => tcs.TrySetResult(result && Directory.Exists(path) ? path : null),
             currentFolder);
@@ -73,8 +79,8 @@ public sealed class StreamSupportWidget : Widget
         var selected = await tcs.Task;
         if (selected == null) return;
 
-        var currentFileName = Path.GetFileName(_plugin.Config.NowPlayingFilePath);
-        _plugin.Config.NowPlayingFilePath = Path.Combine(selected, currentFileName);
-        _plugin.IpcProvider.SyncAllSettings();
+        var currentFileName = Path.GetFileName(Config.NowPlayingFilePath);
+        Config.NowPlayingFilePath = Path.Combine(selected, currentFileName);
+        IpcProvider.SyncAllSettings();
     }
 }

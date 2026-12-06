@@ -1,13 +1,15 @@
 ﻿using System.Linq;
 
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
 
+using MidiBard.Ipc;
 using MidiBard.Resources;
-using MidiBard.Util;
 
 namespace MidiBard;
 
-public sealed class GeneralSettingsWidget : Widget
+internal sealed class GeneralSettingsWidget : Widget
 {
     private static readonly (string Label, string Code)[] UiLanguages =
     [
@@ -27,43 +29,55 @@ public sealed class GeneralSettingsWidget : Widget
         return 0;
     }
 
-    private readonly Plugin _plugin;
+    private Configuration Config { get; }
+    private IpcProvider IpcProvider { get; }
 
-    public GeneralSettingsWidget(Plugin plugin)
+    public GeneralSettingsWidget(Configuration config, IpcProvider ipcProvider)
     {
-        _plugin = plugin;
+        Config = config;
+        IpcProvider = ipcProvider;
     }
 
     public override void Draw()
     {
-        var cfg = _plugin.Config;
+        var cfg = Config;
 
-        if (ImGui.Checkbox(Language.setting_general_auto_open_startup, ref cfg.OpenOnStartup))
-            _plugin.IpcProvider.SyncAllSettings();
-
-        if (ImGui.Checkbox(Language.setting_general_auto_open_performing, ref cfg.AutoOpenPlayerWhenPerforming))
-            _plugin.IpcProvider.SyncAllSettings();
-
-        if (ImGui.Checkbox(Language.setting_general_auto_close_performing, ref cfg.AutoClosePlayerWhenPerforming))
-            _plugin.IpcProvider.SyncAllSettings();
-
-        if (ImGui.Checkbox(Language.setting_general_w32_file_dialog, ref cfg.useLegacyFileDialog))
-            _plugin.IpcProvider.SyncAllSettings();
-
-        if (ImGui.Checkbox(Language.setting_general_save_config_after_sync, ref cfg.SaveConfigAfterSync))
-            _plugin.IpcProvider.SyncAllSettings();
-        ImGuiUtil.HelpMarker(Language.setting_general_save_config_after_sync_tooltip);
-
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.Spacing();
-
-        int uiLangIndex = GetLangIndex(cfg.UiLanguage);
-        ImGui.Text(Language.setting_general_language_label);
-        if (ImGui.Combo("##settingUiLang", ref uiLangIndex, UiLangLabels, UiLangLabels.Length))
+        using (ImUi.Card(Language.setting_general_title, FontAwesomeIcon.Cog))
         {
-            cfg.UiLanguage = UiLanguages[uiLangIndex].Code;
-            Plugin.OnLanguageChange(cfg.UiLanguage);
+            if (ImGui.Checkbox(Language.setting_general_w32_file_dialog, ref cfg.useLegacyFileDialog))
+                IpcProvider.SyncAllSettings();
+            ImUi.ToolTip(Language.setting_general_w32_file_dialog_tooltip);
+
+            if (ImGui.Checkbox(Language.setting_general_save_config_after_sync, ref cfg.SaveConfigAfterSync))
+                IpcProvider.SyncAllSettings();
+            ImUi.HelpMarker(Language.setting_general_save_config_after_sync_tooltip);
+        }
+
+        ImGui.Spacing();
+
+        using (ImUi.Card("Plugin Window", FontAwesomeIcon.WindowMaximize))
+        {
+            if (ImGui.Checkbox(Language.setting_general_auto_open_startup, ref cfg.OpenOnStartup))
+                IpcProvider.SyncAllSettings();
+
+            if (ImGui.Checkbox(Language.setting_general_auto_open_performing, ref cfg.AutoOpenPlayerWhenPerforming))
+                IpcProvider.SyncAllSettings();
+
+            if (ImGui.Checkbox(Language.setting_general_auto_close_performing, ref cfg.AutoClosePlayerWhenPerforming))
+                IpcProvider.SyncAllSettings();
+        }
+
+        ImGui.Spacing();
+
+        using (ImUi.Card(Language.setting_general_language_label, FontAwesomeIcon.Language))
+        {
+            int uiLangIndex = GetLangIndex(cfg.UiLanguage);
+            ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
+            if (ImGui.Combo("##settingUiLang", ref uiLangIndex, UiLangLabels, UiLangLabels.Length))
+            {
+                cfg.UiLanguage = UiLanguages[uiLangIndex].Code;
+                Plugin.OnLanguageChange(cfg.UiLanguage);
+            }
         }
 
         ImGui.Spacing();

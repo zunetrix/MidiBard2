@@ -1,369 +1,231 @@
 using System;
-using System.Diagnostics;
 using System.Globalization;
-using System.IO;
-using System.Net.Sockets;
-using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
-
+using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
-using Dalamud.Plugin.Services;
+
+using Microsoft.Extensions.DependencyInjection;
 
 using MidiBard.Control;
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
-using MidiBard.Control.MidiControl.PlaybackInstance;
 using MidiBard.Control.MidiControl.Preview;
+using MidiBard.Control.SongFlow;
+using MidiBard.Hosting;
 using MidiBard.Ipc;
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Managers;
 using MidiBard.OnlineLibrary;
-using MidiBard.Playlist;
-using MidiBard.Playlist.Helpers;
 using MidiBard.RemoteControl;
-using MidiBard.Structs;
+using MidiBard.Resources;
 using MidiBard.Util;
 using MidiBard.Util.Lyrics;
-using MidiBard.Resources;
 
 namespace MidiBard;
 
-public class Plugin : IDalamudPlugin
+public sealed class Plugin : IAsyncDalamudPlugin
 {
     public static string Name => "MidiBard 2";
     internal static readonly Version Version = typeof(Plugin).Assembly.GetName().Version;
 
-    internal Configuration Config { get; }
-    internal PluginUi Ui { get; }
-    internal PluginCommandManager PluginCommandManager { get; }
-    internal BardPlayDevice BardPlayDevice { get; }
-    internal EnsembleManager EnsembleManager { get; }
-    internal InputDeviceManager InputDeviceManager { get; }
-    internal PerformanceEvents PerformanceEvents { get; }
-    internal BardPlayback CurrentBardPlayback { get; set; }
-    internal InstrumentSwitcher InstrumentSwitcher { get; }
-    internal ChatWatcher ChatWatcher { get; }
-    internal FilePlayback FilePlayback { get; }
-    internal MidiPlayerControl MidiPlayerControl { get; }
-    internal PlaybackUserActions PlaybackUserActions { get; }
-    internal LyricsPlayer LyricsPlayer { get; }
-    internal MidiFileConfigManager MidiFileConfigManager { get; }
-    internal RemotePlaybackLifecycle RemotePlaybackLifecycle { get; }
-    internal RemoteControlStatusMonitor RemoteControlStatusMonitor { get; }
-    internal RemoteControlServer? RemoteControlServer { get; private set; }
-    internal SongRequestService SongRequests { get; }
-    internal string? RemoteControlError { get; private set; }
-    internal TunnelService? TunnelService { get; private set; }
-    internal string? TunnelError { get; private set; }
-    internal PerformanceSampleProbe PerformanceSampleProbe { get; }
     internal static PartyWatcher PartyWatcher;
-    internal IpcProvider IpcProvider { get; }
-    internal ServerBarProvider ServerBarProvider { get; }
-    internal OnlineLibraryService OnlineLibrary { get; }
 
-    // Database
-    private static LiteDbContext? Database { get; set; }
-    internal PlaylistManager PlaylistManager { get; private set; }
+    private readonly Configuration _config;
 
-    // private int configSaverTick;
+    private readonly IDalamudPluginInterface _pluginInterface;
+    private readonly ServiceProvider _services;
+    private readonly PluginHost _host;
+    private DatabaseAccessor? _database;
+    private PlaybackSession? _playbackSession;
+    private IpcProvider? _ipcProvider;
+    private FileDialogService? _fileDialogService;
+    private WindowManager? _windows;
+    private int _disposed;
 
+    /// <summary>
+    /// Light setup only: loads the config and builds the service container without creating any service.
+    /// The heavy work (backup, database, signatures, services) runs in <see cref="LoadAsync"/>.
+    /// </summary>
     public Plugin(IDalamudPluginInterface pluginInterface)
     {
+        _pluginInterface = pluginInterface;
         pluginInterface.Create<DalamudApi>();
+        ZuneCommonServices.Initialize(pluginInterface);
+        Chat.PrintPrefix = "[MidiBard]";
         InstrumentHelper.Initialize();
-        Config = pluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
-        Config.Initialize(this, DalamudApi.PluginInterface);
-        Config.Migrate();
+        _config = pluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        _config.Initialize(pluginInterface);
+        _config.Migrate();
 
-        // TODO: find better way to backup before init database to not lock main thread dalamud now have new async plugin load
-        if (Config.BackupOnInit)
-        {
-            BackupService.TryCreateStartupBackup(Config);
-        }
-
-        InitDatabase();
-
-        DryWetMidiNativeResolver.Register();
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-
-        Offsets.Setup();
-
-        OnlineLibrary = new OnlineLibraryService(this); // Lazy: no HTTP client until the browser or a chat download uses it
-        Ui = new PluginUi(this);
-        PluginCommandManager = new PluginCommandManager(this);
-
-        // Dalamud.Utility.Util.IsWine()
-        var platform = Dalamud.Utility.Util.GetHostPlatform();
-        IIpcTransport ipcTransport =
-            platform == OSPlatform.Linux || platform == OSPlatform.FreeBSD
-                ? new LinuxIpcTransport()
-                : new TinyIpcTransport();
-
-        IpcProvider = new IpcProvider(this, ipcTransport);
-        // Listeners
-        PartyWatcher = new PartyWatcher();
-        ChatWatcher = new ChatWatcher(this);
-        InputDeviceManager = new InputDeviceManager(this);
-        PerformanceEvents = new PerformanceEvents(this);
-        PlaylistManager = new PlaylistManager(this);
-        CurrentBardPlayback = new BardPlayback(this);
-        RemotePlaybackLifecycle = new RemotePlaybackLifecycle();
-        RemoteControlStatusMonitor = new RemoteControlStatusMonitor(RemotePlaybackLifecycle.Events);
-        SongRequests = new SongRequestService(this);
-        RemotePlaybackLifecycle.Events.Published += SongRequests.OnPlaybackEvent;
-        InstrumentSwitcher = new InstrumentSwitcher(this);
-        EnsembleManager = new EnsembleManager(this);
-        EnsembleManager.EnsembleStart += RemotePlaybackLifecycle.OnEnsembleStarted;
-        EnsembleManager.EnsembleStopped += RemotePlaybackLifecycle.OnEnsembleStopped;
-        BardPlayDevice = new BardPlayDevice(this);
-        MidiPlayerControl = new MidiPlayerControl(this);
-        FilePlayback = new FilePlayback(this);
-        LyricsPlayer = new LyricsPlayer(this);
-        MidiFileConfigManager = new MidiFileConfigManager(this);
-        PlaybackUserActions = new PlaybackUserActions(this);
-        PerformanceSampleProbe = new PerformanceSampleProbe();
-        // load last
-        ServerBarProvider = new ServerBarProvider(this);
-        RefreshRemoteControlServer();
-
-        //GuitarTonePatch.InitAndApply();
-
-        OnLanguageChange(Config.UiLanguage ?? DalamudApi.PluginInterface.UiLanguage);
-        DalamudApi.PluginInterface.LanguageChanged += OnLanguageChange;
-        DalamudApi.PluginInterface.UiBuilder.Draw += Ui.Draw;
-        DalamudApi.PluginInterface.UiBuilder.OpenConfigUi += Ui.SettingsWindow.Toggle;
-        DalamudApi.PluginInterface.UiBuilder.OpenMainUi += Ui.MainWindow.Toggle;
-        DalamudApi.Framework.Update += OnFrameworkUpdate;
-
-        if (Config.OpenOnStartup)
-        {
-            Ui.MainWindow.IsOpen = true;
-        }
+        _services = new ServiceCollection()
+            .AddDalamudServices(pluginInterface)
+            .AddMidiBard(_config)
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
+        _host = new PluginHost(_services);
     }
 
-    private void InitDatabase()
+    public async Task LoadAsync(CancellationToken cancellationToken)
     {
-        var dbPath = Path.Combine(Config.defaultPlaylistFolder ?? DalamudApi.PluginInterface.GetPluginConfigDirectory(), "midibard.db");
-        var useWineLock = Dalamud.Utility.Util.IsWine();
-        ServiceContainer.Clear();
-
         try
         {
-            Database = DatabaseInitializationRetryPolicy.Execute(
-                () => new LiteDbContext(dbPath, useWineLock),
-                retryEnabled: useWineLock,
-                timeout: TimeSpan.FromSeconds(30),
-                onRetry: (exception, attempt, delay) =>
-                    DalamudApi.PluginLog.Warning(
-                        exception,
-                        $"[Database] Initialization attempt {attempt} failed; retrying in {delay.TotalMilliseconds:0} ms"));
-
-            ServiceContainer.Initialize(
-                Config,
-                Database,
-                Database.PlaylistRepository,
-                Database.SongRepository,
-                Database.TagRepository);
-            DalamudApi.PluginLog.Information("Database services initialized successfully");
+            await LoadCoreAsync(cancellationToken);
         }
-        catch (Exception ex)
+        catch
         {
-            Database?.Dispose();
-            Database = null;
-            ServiceContainer.Clear();
-            DalamudApi.PluginLog.Error(ex, "Failed to initialize database - playlist features unavailable");
-        }
-    }
-
-    internal void CloseDatabase()
-    {
-        Database?.Dispose();
-        Database = null;
-        ServiceContainer.Clear();
-        DalamudApi.PluginLog.Information("[Database] Connection closed.");
-    }
-
-    internal void ReopenDatabase()
-    {
-        CloseDatabase();
-        InitDatabase();
-        Ui.RefreshOpenWindows();
-        DalamudApi.PluginLog.Information("[Database] Connection reopened.");
-    }
-
-    private void OnFrameworkUpdate(IFramework framework)
-    {
-        PerformanceEvents.InPerformanceMode = AgentPerformanceMode.IsInPerformanceMode;
-        UpdateRemoteControlStatusMonitor();
-
-        // if (Ui.MainWindow.IsOpen)
-        // {
-        //     if (configSaverTick++ == 3600)
-        //     {
-        //         configSaverTick = 0;
-        //         SaveConfig();
-        //     }
-        // }
-
-        if (!Config.MonitorOnEnsemble) return;
-
-        EnsembleManager.MonitorEnsembleState();
-
-        if (AgentPerformanceMode.IsInPerformanceMode)
-        {
-            Playlib.ConfirmReceiveReadyCheck();
-        }
-    }
-
-    private void UpdateRemoteControlStatusMonitor()
-    {
-        var player = PlaybackControlAvailability.GetPlayerSnapshot();
-        var playlist = PlaylistManager.CurrentPlaylist;
-
-        RemoteControlStatusMonitor.Observe(new RemoteControlStatusFingerprint(
-            player.PlayerLoaded,
-            player.ClassJobId,
-            DalamudApi.PartyList.IsInParty(),
-            DalamudApi.PartyList.IsPartyLeader(),
-            Config.MonitorOnEnsemble,
-            Config.SyncClients,
-            Config.PlayMode,
-            playlist?.Id,
-            playlist?.Name ?? string.Empty,
-            playlist?.IsTemp ?? false));
-    }
-
-    internal string RemoteControlStatus =>
-        !Config.RemoteControlEnabled
-            ? "Disabled"
-            : RemoteControlServer?.IsListening == true
-                ? $"Listening on localhost:{Config.RemoteControlPort}"
-                : RemoteControlError ?? "Unavailable";
-
-    internal string TunnelStatus =>
-        !Config.TunnelEnabled
-            ? Language.setting_tunnel_status_stopped
-            : TunnelService?.Status switch
-            {
-                RemoteControl.TunnelStatus.Starting => Language.setting_tunnel_status_starting,
-                RemoteControl.TunnelStatus.Running => Language.setting_tunnel_status_running,
-                RemoteControl.TunnelStatus.Error => TunnelError ?? Language.setting_tunnel_status_error,
-                _ => TunnelError ?? Language.setting_tunnel_status_error,
-            };
-
-    internal void RefreshRemoteControlServer()
-    {
-        RemoteControlServer?.Dispose();
-        RemoteControlServer = null;
-        RemoteControlError = null;
-
-        if (!Config.RemoteControlEnabled)
-            return;
-
-        if (string.IsNullOrWhiteSpace(Config.RemoteControlToken))
-        {
-            Config.RemoteControlToken = GenerateRemoteControlToken();
-            SaveConfig();
-        }
-
-        RemoteControlServer? server = null;
-        try
-        {
-            server = new RemoteControlServer(
-                new RemoteControlService(this),
-                Config.RemoteControlPort,
-                Config.RemoteControlToken,
-                SongRequests,
-                () => Config.SongRequestEmbedOrigins);
-            server.Start();
-            RemoteControlServer = server;
-            DalamudApi.PluginLog.Information(
-                $"[RemoteControl] Listening on localhost:{Config.RemoteControlPort}");
-        }
-        catch (SocketException socketEx) when (
-            socketEx.SocketErrorCode == SocketError.AddressAlreadyInUse ||
-            socketEx.SocketErrorCode == SocketError.AccessDenied)
-        {
-            RemoteControlError = Language.setting_remote_port_in_use;
-            server?.Dispose();
-            RemoteControlServer = null;
-            DalamudApi.PluginLog.Warning(
-                socketEx,
-                $"[RemoteControl] Port {Config.RemoteControlPort} is already in use.");
-        }
-        catch (Exception exception)
-        {
-            RemoteControlError = exception.Message;
-            server?.Dispose();
-            RemoteControlServer = null;
-            DalamudApi.PluginLog.Warning(
-                exception,
-                "[RemoteControl] Failed to start listener; MidiBard will continue without remote control.");
-        }
-    }
-
-    internal void RefreshTunnelService()
-    {
-        TunnelService?.Dispose();
-        TunnelService = null;
-        TunnelError = null;
-
-        if (!Config.TunnelEnabled || !Config.RemoteControlEnabled)
-            return;
-
-        if (string.IsNullOrWhiteSpace(Config.TunnelCommand))
-            return;
-
-        try
-        {
-            var svc = RemoteControl.TunnelService.TryStart(Config.TunnelCommand, Config.RemoteControlPort);
-            if (svc == null)
-            {
-                TunnelError = Language.setting_remote_port_in_use;
-                DalamudApi.PluginLog.Information("[Tunnel] Skipped - another instance is already running the tunnel.");
-            }
-            else
-            {
-                TunnelService = svc;
-                DalamudApi.PluginLog.Information("[Tunnel] Started.");
-            }
-        }
-        catch (Exception exception)
-        {
-            TunnelError = exception.Message;
-            DalamudApi.PluginLog.Warning(exception, "[Tunnel] Failed to start tunnel process.");
-        }
-    }
-
-    internal void RegenerateRemoteControlToken()
-    {
-        Config.RemoteControlToken = GenerateRemoteControlToken();
-        SaveConfig();
-        RefreshRemoteControlServer();
-    }
-
-    private static string GenerateRemoteControlToken()
-        => Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
-
-    internal void SaveConfig()
-    {
-        var startNew = Stopwatch.StartNew();
-        Task.Run(() =>
-        {
+            // Dalamud does not dispose a plugin whose load failed: release what was already created
+            // (hooks, the IPC transport), or it keeps running in the unloaded assembly context.
             try
             {
-                Config.Save();
-                DalamudApi.PluginLog.Verbose($"config saved in {startNew.Elapsed.TotalMilliseconds}ms");
+                await DisposeAsync();
             }
             catch (Exception e)
             {
-                DalamudApi.PluginLog.Warning($"error when saving config {e.Message}");
+                DalamudApi.PluginLog.Error(e, "error when cleaning up after a failed load");
             }
-        });
+
+            throw;
+        }
     }
+
+    private async Task LoadCoreAsync(CancellationToken cancellationToken)
+    {
+        // Disk and signature work stays off the framework thread
+        await Task.Run(() =>
+        {
+            if (_config.BackupOnInit)
+            {
+                BackupService.TryCreateStartupBackup(_config);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            _database = Resolve<DatabaseAccessor>();
+            _database.Open();
+
+            DryWetMidiNativeResolver.Register();
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
+            Offsets.Setup();
+        }, cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        CreateServices();
+
+        await _host.StartAsync(cancellationToken);
+
+        OnLanguageChange(_config.UiLanguage ?? _pluginInterface.UiLanguage);
+        _pluginInterface.LanguageChanged += OnLanguageChange;
+        _pluginInterface.UiBuilder.Draw += DrawUi;
+        _pluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
+        _pluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
+
+        if (_config.OpenOnStartup)
+        {
+            _windows!.Open<MainWindow>(focus: false);
+        }
+
+        // What's new after an update: now when already logged in, otherwise on login
+        DalamudApi.ClientState.Login += OpenUnseenChangelog;
+        if (DalamudApi.ClientState.IsLoggedIn)
+            OpenUnseenChangelog();
+    }
+
+    private void OpenUnseenChangelog()
+    {
+        if (Changelog.HasUnseen(_config))
+            _windows?.Open<ChangelogWindow>(focus: false);
+    }
+
+    /// <summary>
+    /// Creates the services after the database opened, in a fixed order: some start hooks or subscribe to
+    /// game events in their constructors (see <see cref="MidiBardServiceCollectionExtensions.AddMidiBard"/>).
+    /// </summary>
+    private void CreateServices()
+    {
+        _playbackSession = Resolve<PlaybackSession>();
+        ThemeManager.Initialize(_config, [MidiBardTheme.Theme], MidiBardTheme.Id);
+        _fileDialogService = Resolve<FileDialogService>();
+        _windows = Resolve<WindowManager>();
+
+        _ipcProvider = Resolve<IpcProvider>();
+        // Listeners
+        PartyWatcher = Resolve<PartyWatcher>();
+        Resolve<InputDeviceManager>();
+        Resolve<PerformanceEvents>();
+        Resolve<PlaylistNavigator>();
+        Resolve<PlaylistManager>();
+        Resolve<RemotePlaybackLifecycle>();
+        Resolve<RemoteControlStatusTicker>();
+        Resolve<SongRequestService>();
+        Resolve<InstrumentSwitcher>();
+        Resolve<EnsembleManager>();
+        Resolve<EnsembleController>();
+        Resolve<BardPlayDevice>();
+        Resolve<SongPlayer>();
+        Resolve<SongFlowCoordinator>();
+        Resolve<SongLoader>();
+        Resolve<LyricsPlayer>();
+        Resolve<MidiFileConfigManager>();
+        Resolve<PerformanceSampleProbe>();
+        // Lazy: no HTTP client until the browser or a chat download uses it
+        Resolve<OnlineLibraryService>();
+        // load last
+        Resolve<ServerBarProvider>();
+        // After every service: the handlers and the chat commands apply messages to them
+        _ipcProvider.RegisterHandlers(_services.GetServices<IIpcHandler>());
+        Resolve<ChatWatcher>();
+        Resolve<PluginCommandManager>();
+        Resolve<RemoteControlHost>();
+
+        // Last: windows take services by constructor, and the eager ones are created here
+        RegisterWindows();
+    }
+
+    private T Resolve<T>() where T : notnull => _services.GetRequiredService<T>();
+
+    /// <summary>
+    /// Windows are created on first use, with their services from the container; the window manager owns them.
+    /// MidiBardServiceCollectionTests checks that every constructor parameter is a registered service.
+    /// </summary>
+    private void RegisterWindows()
+    {
+        RegisterWindow<SettingsWindow>();
+        RegisterWindow<PianoRollWindow>();
+        RegisterWindow<TrackListWindow>();
+        RegisterWindow<LyricsEditorWindow>();
+        RegisterWindow<PlaylistWindow>();
+        RegisterWindow<SongsWindow>();
+        RegisterWindow<TagsWindow>();
+        RegisterWindow<PlaylistSongEditWindow>();
+        RegisterWindow<SongEditWindow>();
+        RegisterWindow<ExtractionRulesWindow>();
+        RegisterWindow<TrackAssignmentRulesWindow>();
+        RegisterWindow<BardMusicLibraryWindow>();
+        RegisterWindow<ExportWindow>();
+        RegisterWindow<BackupWindow>();
+        RegisterWindow<BulkReplaceWindow>();
+        RegisterWindow<DebugWindow>();
+        RegisterWindow<InstrumentCompensationWindow>();
+        RegisterWindow<MidiEditorWindow>();
+        RegisterWindow<ChangelogWindow>();
+
+        // eager: the main window embeds the ensemble panel and is opened on startup
+        RegisterWindow<MainWindow>(eager: true);
+    }
+
+    private void RegisterWindow<T>(bool eager = false) where T : Window =>
+        _windows!.Register(() => ActivatorUtilities.CreateInstance<T>(_services), eager);
+
+    private void DrawUi()
+    {
+        _fileDialogService?.Draw();
+        _windows?.Draw();
+    }
+
+    private void ToggleMainUi() => _windows?.Toggle<MainWindow>();
+
+    private void ToggleConfigUi() => _windows?.Toggle<SettingsWindow>();
 
     public static void OnLanguageChange(string langCode)
     {
@@ -374,70 +236,55 @@ public class Plugin : IDalamudPlugin
     {
         try
         {
-            try
-            {
-                CurrentBardPlayback?.Stop();
-                CurrentBardPlayback?.Dispose();
-            }
-            catch (Exception e)
-            {
-                DalamudApi.PluginLog.Error(e, "error when disposing playback");
-            }
-
-#if DEBUG
-            // Testhooks.Instance?.Dispose();
-#endif
+            _playbackSession?.Shutdown();
         }
-        catch (Exception e2)
+        catch (Exception e)
         {
-            DalamudApi.PluginLog.Error(e2, "error when disposing midibard");
+            DalamudApi.PluginLog.Error(e, "error when disposing playback");
         }
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        DalamudApi.PluginInterface.LanguageChanged -= OnLanguageChange;
-        DalamudApi.PluginInterface.UiBuilder.Draw -= Ui.Draw;
-        DalamudApi.PluginInterface.UiBuilder.OpenConfigUi -= Ui.SettingsWindow.Toggle;
-        DalamudApi.PluginInterface.UiBuilder.OpenMainUi -= Ui.MainWindow.Toggle;
-        DalamudApi.Framework.Update -= OnFrameworkUpdate;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
 
-        RemoteControlServer?.Dispose();
-        RemoteControlServer = null;
-        TunnelService?.Dispose();
-        TunnelService = null;
+        // Stop drawing and ticking first, then the inbound sources (remote control, IPC),
+        // so nothing calls into a service while the container disposes it.
+        _pluginInterface.LanguageChanged -= OnLanguageChange;
+        _pluginInterface.UiBuilder.Draw -= DrawUi;
+        _pluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
+        _pluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
+        DalamudApi.ClientState.Login -= OpenUnseenChangelog;
+        await _host.StopAsync();
+        ChatLinks.RemoveAll();
 
-        IpcProvider.Dispose();
-        if (EnsembleManager != null)
+        _ipcProvider?.Dispose();
+
+        // Disposes every service it created, in reverse order of creation
+        try
         {
-            EnsembleManager.EnsembleStart -= RemotePlaybackLifecycle.OnEnsembleStarted;
-            EnsembleManager.EnsembleStopped -= RemotePlaybackLifecycle.OnEnsembleStopped;
+            await _services.DisposeAsync();
         }
-        EnsembleManager?.Dispose();
-        PartyWatcher?.Dispose();
-        InputDeviceManager.Dispose();
-        ChatWatcher.Dispose();
-        LyricsPlayer.Dispose();
-        BardPlayDevice?.Dispose();
-        PerformanceSampleProbe?.Dispose();
-        // GuitarTonePatch.Dispose();
-        PluginCommandManager.Dispose();
+        catch (Exception e)
+        {
+            DalamudApi.PluginLog.Error(e, "error when disposing services");
+        }
+
         DryWetMidiNativeResolver.Unregister();
-        ServerBarProvider.Dispose();
 
-        Ui.Dispose();
-        OnlineLibrary.Dispose();
-
-        SaveConfig();
+        _config.SaveInBackground();
 
         FreeUnmanagedResources();
-        CloseDatabase();
+        if (_database != null)
+        {
+            _database.Close();
+        }
         GC.SuppressFinalize(this);
     }
 
     ~Plugin()
     {
         FreeUnmanagedResources();
-        Database?.Dispose();
+        _database?.Current?.Dispose();
     }
 }

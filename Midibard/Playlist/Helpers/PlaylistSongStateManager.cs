@@ -2,6 +2,8 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 
+using MidiBard.Ipc;
+
 namespace MidiBard.Playlist.Helpers;
 
 /// <summary>
@@ -11,18 +13,22 @@ namespace MidiBard.Playlist.Helpers;
 internal class PlaylistSongStateManager
 {
     private readonly CurrentSongController _songController;
-    private readonly Plugin _plugin;
+    private readonly IpcProvider _ipc;
 
     // Callback for IPC broadcast
     private readonly Action<Action> _broadcastToIpc; // Delegate: pass closure with IPC call
 
+    private readonly DatabaseAccessor _database;
+
     public PlaylistSongStateManager(
         CurrentSongController songController,
-        Plugin plugin,
+        DatabaseAccessor database,
+        IpcProvider ipc,
         Action<Action> broadcastToIpc)
     {
         _songController = songController;
-        _plugin = plugin;
+        _database = database;
+        _ipc = ipc;
         _broadcastToIpc = broadcastToIpc;
     }
 
@@ -59,7 +65,7 @@ internal class PlaylistSongStateManager
             // 2. Persist via service if requested
             if (persistToDb && removedSongId.HasValue)
             {
-                var success = await ServiceContainer.PlaylistSongService.RemoveSongAsync(currentPlaylist.Id, removedSongId.Value);
+                var success = await _database.PlaylistSongService.RemoveSongAsync(currentPlaylist.Id, removedSongId.Value);
                 if (!success)
                 {
                     DalamudApi.PluginLog.Error("[PlaylistManager] Failed to persist song removal");
@@ -70,7 +76,7 @@ internal class PlaylistSongStateManager
             // 3. Notify other clients if requested
             if (broadcastToIpc)
             {
-                _broadcastToIpc(() => _plugin.IpcProvider.RemoveTrackIndex(songIndex));
+                _broadcastToIpc(() => _ipc.RemoveTrackIndex(songIndex));
             }
         }
         catch (Exception ex)
@@ -107,7 +113,7 @@ internal class PlaylistSongStateManager
             // 2. Persist via service if requested
             if (persistToDb)
             {
-                var success = await ServiceContainer.PlaylistSongService.ReorderSongAsync(currentPlaylist.Id, songIndex, targetIndex);
+                var success = await _database.PlaylistSongService.ReorderSongAsync(currentPlaylist.Id, songIndex, targetIndex);
                 if (!success)
                 {
                     DalamudApi.PluginLog.Error("[PlaylistSongStateManager] Failed to persist song reorder");
@@ -118,7 +124,7 @@ internal class PlaylistSongStateManager
             // 3. Notify other clients if requested
             if (broadcastToIpc)
             {
-                _broadcastToIpc(() => _plugin.IpcProvider.MoveSongToIndex(songIndex, targetIndex));
+                _broadcastToIpc(() => _ipc.MoveSongToIndex(songIndex, targetIndex));
             }
         }
         catch (Exception ex)
@@ -147,7 +153,7 @@ internal class PlaylistSongStateManager
             // 2. Persist via service if requested
             if (persistToDb)
             {
-                var success = await ServiceContainer.PlaylistSongService.SetSongPlayedStatusAsync(currentPlaylist.Id, songIndex, isFilePlayed, incrementPlayCount);
+                var success = await _database.PlaylistSongService.SetSongPlayedStatusAsync(currentPlaylist.Id, songIndex, isFilePlayed, incrementPlayCount);
                 if (!success)
                 {
                     DalamudApi.PluginLog.Error("[PlaylistSongStateManager] Failed to persist song played status");
@@ -158,7 +164,7 @@ internal class PlaylistSongStateManager
             // 3. Notify other clients if requested
             if (broadcastToIpc)
             {
-                _broadcastToIpc(() => _plugin.IpcProvider.ChangeSongPlayedStatus(songIndex, isFilePlayed));
+                _broadcastToIpc(() => _ipc.ChangeSongPlayedStatus(songIndex, isFilePlayed));
             }
         }
         catch (Exception ex)
@@ -183,7 +189,7 @@ internal class PlaylistSongStateManager
             // 2. Persist via service if requested
             if (persistToDb)
             {
-                var success = await ServiceContainer.PlaylistSongService.ResetAllSongsPlayedStatusAsync(currentPlaylist.Id);
+                var success = await _database.PlaylistSongService.ResetAllSongsPlayedStatusAsync(currentPlaylist.Id);
                 if (!success)
                 {
                     DalamudApi.PluginLog.Error("[PlaylistSongStateManager] Failed to persist reset played status");
@@ -194,7 +200,7 @@ internal class PlaylistSongStateManager
             // 3. Notify other clients if requested
             if (broadcastToIpc)
             {
-                _broadcastToIpc(() => _plugin.IpcProvider.ResetAllSongsPlayedStatus());
+                _broadcastToIpc(() => _ipc.ResetAllSongsPlayedStatus());
             }
         }
         catch (Exception ex)
@@ -217,10 +223,10 @@ internal class PlaylistSongStateManager
             currentPlaylist.SortBy(orderBy, descending);
 
             // 2. Persist via service
-            await ServiceContainer.PlaylistService.UpdateAsync(currentPlaylist);
+            await _database.PlaylistService.UpdateAsync(currentPlaylist);
 
             // 3. Broadcast to other clients
-            _broadcastToIpc(() => _plugin.IpcProvider.LoadPlaylist(currentPlaylist.Id));
+            _broadcastToIpc(() => _ipc.LoadPlaylist(currentPlaylist.Id));
 
             DalamudApi.PluginLog.Debug("[PlaylistSongStateManager] Playlist sorted successfully");
         }
@@ -241,7 +247,7 @@ internal class PlaylistSongStateManager
             {
                 currentPlaylist.Songs.Clear();
                 _songController.Clear();
-                _broadcastToIpc(() => _plugin.IpcProvider.LoadPlaylist(currentPlaylist.Id));
+                _broadcastToIpc(() => _ipc.LoadPlaylist(currentPlaylist.Id));
             }
         }
         catch (Exception ex)

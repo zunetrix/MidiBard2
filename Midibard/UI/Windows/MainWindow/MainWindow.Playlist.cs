@@ -8,27 +8,25 @@ using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
-using MidiBard.Extensions.Time;
 using MidiBard.Extensions.Dalamud.Party;
-using MidiBard.Util;
-using MidiBard.Util.Lyrics;
+using MidiBard.Extensions.Time;
 using MidiBard.Playlist;
 using MidiBard.Resources;
 using MidiBard.Structs;
 
 namespace MidiBard;
 
-public partial class MainWindow
+internal partial class MainWindow
 {
     private int songTargetIndexInputValue = 1;
 
     private void DrawCurrentPlaylist()
     {
-        if (Plugin.Config.UseStandalonePlaylistWindow)
+        if (Config.UseStandalonePlaylistWindow)
         {
             DrawStandalonePlaylistWindow();
         }
-        else if (!Plugin.Config.miniPlayer)
+        else if (!Config.miniPlayer)
         {
             DrawContent();
             ImGui.Spacing();
@@ -37,7 +35,7 @@ public partial class MainWindow
 
     private void DrawStandalonePlaylistWindow()
     {
-        var playlist = Plugin.PlaylistManager.CurrentPlaylist;
+        var playlist = _navigator.CurrentPlaylist;
         var title = Language.window_playlist +
             (playlist?.IsTemp == true ? " [Quick Load]" : "") +
             $" ({playlist?.Songs?.Count ?? 0})" +
@@ -50,7 +48,7 @@ public partial class MainWindow
         using var _ = ImRaii.PushColor(ImGuiCol.TitleBgActive, Style.Components.WindowBg)
             .Push(ImGuiCol.TitleBg, Style.Components.WindowBg);
 
-        if (ImGui.Begin(title, ref Plugin.Config.UseStandalonePlaylistWindow, ImGuiWindowFlags.NoDocking))
+        if (ImGui.Begin(title, ref Config.UseStandalonePlaylistWindow, ImGuiWindowFlags.NoDocking))
             DrawContent();
 
         ImGui.End();
@@ -60,7 +58,7 @@ public partial class MainWindow
     {
         DrawPlaylistMenu();
 
-        if (Plugin.PlaylistManager.CurrentPlaylist?.Songs?.Any() ?? false)
+        if (_navigator.CurrentPlaylist?.Songs?.Any() ?? false)
         {
             DrawPlaylistTable();
         }
@@ -75,19 +73,19 @@ public partial class MainWindow
 
     private void DrawPlaylistTable()
     {
-        var isFiltered = Plugin.Config.enableSearching &&
+        var isFiltered = Config.enableSearching &&
             (!string.IsNullOrEmpty(PlaylistSearchString) ||
-            Plugin.Config.SearchFilterPlayedOption != FilterPlayedSongOptions.ShowAll);
+            Config.SearchFilterPlayedOption != FilterPlayedSongOptions.ShowAll);
 
-        var currentPlaylistId = Plugin.PlaylistManager.CurrentPlaylist?.Id ?? -1;
+        var currentPlaylistId = _navigator.CurrentPlaylist?.Id ?? -1;
         if (isFiltered && currentPlaylistId != _lastRefreshedPlaylistId)
             RefreshPlaylistSearchResult();
 
-        var itemCount = isFiltered ? searchedPlaylistIndexs.Count : Plugin.PlaylistManager.CurrentPlaylist?.Songs?.Count ?? 0;
+        var itemCount = isFiltered ? searchedPlaylistIndexs.Count : _navigator.CurrentPlaylist?.Songs?.Count ?? 0;
 
-        var childSize = Plugin.Config.UseStandalonePlaylistWindow
+        var childSize = Config.UseStandalonePlaylistWindow
             ? Vector2.Zero
-            : new Vector2(-1, ImGui.GetTextLineHeightWithSpacing() * Math.Min(Plugin.Config.PlaylistMaxVisibleRows, itemCount));
+            : new Vector2(-1, ImGui.GetTextLineHeightWithSpacing() * Math.Min(Config.PlaylistMaxVisibleRows, itemCount));
 
         using var child = ImRaii.Child("playlistchild", childSize);
         if (!child) return;
@@ -101,8 +99,8 @@ public partial class MainWindow
             ImGui.TableSetupColumn("##durationColumn", ImGuiTableColumnFlags.WidthFixed);
             ImGui.TableSetupColumn("##fileNameColumn", ImGuiTableColumnFlags.WidthStretch);
 
-            bool lockMultipleDevicesOptions = Plugin.Config.playOnMultipleDevices
-                                        && Plugin.Config.useChatPlaylistSync
+            bool lockMultipleDevicesOptions = Config.playOnMultipleDevices
+                                        && Config.useChatPlaylistSync
                                         && DalamudApi.PartyList.IsInParty()
                                         && !DalamudApi.PartyList.IsPartyLeader();
 
@@ -117,7 +115,7 @@ public partial class MainWindow
 
                     int realIndex = isFiltered ? searchedPlaylistIndexs[i] : i;
 
-                    if (realIndex >= (Plugin.PlaylistManager.CurrentPlaylist?.Songs?.Count ?? 0)) continue;
+                    if (realIndex >= (_navigator.CurrentPlaylist?.Songs?.Count ?? 0)) continue;
 
                     DrawPlayListEntry(realIndex, lockMultipleDevicesOptions);
                 }
@@ -127,8 +125,8 @@ public partial class MainWindow
             {
                 _playlistScrollToCurrentSong = false;
                 int targetIndex = isFiltered
-                    ? searchedPlaylistIndexs.FindIndex(i1 => i1 == Plugin.PlaylistManager.CurrentSongIndex)
-                    : Plugin.PlaylistManager.CurrentSongIndex;
+                    ? searchedPlaylistIndexs.FindIndex(i1 => i1 == _navigator.CurrentSongIndex)
+                    : _navigator.CurrentSongIndex;
 
                 if (targetIndex >= 0 && targetIndex < itemCount)
                 {
@@ -144,10 +142,10 @@ public partial class MainWindow
 
     private void DrawPlayListEntry(int i, bool lockMultipleDevicesOptions)
     {
-        var isInvalidSongIndex = i < 0 || i >= (Plugin.PlaylistManager.CurrentPlaylist?.Songs?.Count ?? 0);
+        var isInvalidSongIndex = i < 0 || i >= (_navigator.CurrentPlaylist?.Songs?.Count ?? 0);
         if (isInvalidSongIndex) return;
 
-        var entry = Plugin.PlaylistManager.CurrentPlaylist?.Songs?[i];
+        var entry = _navigator.CurrentPlaylist?.Songs?[i];
 
         // Use stable identity for ImGui ID: PlaylistSong.Id for DB entries, file path for temp playlist
         if (entry?.Id > 0)
@@ -175,14 +173,14 @@ public partial class MainWindow
 
     private void DrawPlaylistItemSelectable(int songIndex, bool lockMultipleDevicesOptions)
     {
-        if (ImGui.Selectable($"{songIndex + 1:000}##playlistItem", Plugin.PlaylistManager.CurrentSongIndex == songIndex,
+        if (ImGui.Selectable($"{songIndex + 1:000}##playlistItem", _navigator.CurrentSongIndex == songIndex,
                 ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowDoubleClick | ImGuiSelectableFlags.AllowItemOverlap))
         {
             if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
             {
                 if (!AgentPerformanceMetronome.IsEnsembleModeRunning)
                 {
-                    _ = Plugin.PlaybackUserActions.LoadPlaylistSong(songIndex);
+                    _ = _songFlow.LoadPlaylistSong(songIndex);
                 }
             }
         }
@@ -197,7 +195,7 @@ public partial class MainWindow
             {
                 ImGui.SetDragDropPayload("DND_PLAYLIST_ITEM", new ReadOnlySpan<byte>(&songIndex, sizeof(int)), ImGuiCond.None);
                 ImGui.PushStyleColor(ImGuiCol.Button, Style.Components.ButtonInfoActive);
-                ImGui.Button($"({songIndex + 1}) {Plugin.PlaylistManager.CurrentPlaylist?.Songs?[songIndex].GetFileName()}");
+                ImGui.Button($"({songIndex + 1}) {_navigator.CurrentPlaylist?.Songs?[songIndex].GetDisplayName(Config.PlaylistDisplayTemplate)}");
                 ImGui.PopStyleColor();
             }
             ImGui.EndDragDropSource();
@@ -220,7 +218,7 @@ public partial class MainWindow
                     if (offset != 0 && originalIndex + offset >= 0)
                     {
                         int targetIndex = originalIndex + offset;
-                        Plugin.PlaylistManager.MoveSongToIndexSync(originalIndex, targetIndex);
+                        PlaylistManager.MoveSongToIndexSync(originalIndex, targetIndex);
                     }
                 }
             }
@@ -239,7 +237,7 @@ public partial class MainWindow
         {
             if (!popUp) return;
 
-            var song = Plugin.PlaylistManager.CurrentPlaylist?.Songs?[songIndex];
+            var song = _navigator.CurrentPlaylist?.Songs?[songIndex];
             var isFilePlayed = song.IsPlayed;
 
             using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonInfoNormal)
@@ -247,14 +245,14 @@ public partial class MainWindow
             .Push(ImGuiCol.ButtonActive, Style.Components.ButtonInfoNormal))
             {
                 float fullWidth = ImGui.GetContentRegionAvail().X;
-                ImGui.Button($"({songIndex + 1}) {Plugin.PlaylistManager.CurrentPlaylist?.Songs?[songIndex].GetFileName()}", new Vector2(fullWidth, 0));
+                ImGui.Button($"({songIndex + 1}) {_navigator.CurrentPlaylist?.Songs?[songIndex].GetDisplayName(Config.PlaylistDisplayTemplate)}", new Vector2(fullWidth, 0));
             }
 
             ImGui.Separator();
 
             if (ImGui.MenuItem(Language.playlist_menu_toggle_played))
             {
-                Plugin.PlaylistManager.ChangeSongPlayedStatusSync(songIndex, !isFilePlayed);
+                PlaylistManager.ChangeSongPlayedStatusSync(songIndex, !isFilePlayed);
             }
 
             ImGui.Spacing();
@@ -263,14 +261,14 @@ public partial class MainWindow
 
             if (ImGui.MenuItem(Language.playlist_menu_send_song_to_chat))
             {
-                Plugin.PlaylistManager.SendSongToChat(songIndex);
+                PlaylistManager.SendSongToChat(songIndex);
             }
 
             if (ImGui.MenuItem(Language.playlist_menu_copy_song_name))
             {
-                var songName = Plugin.PlaylistManager.GetPostSongName(songIndex);
+                var songName = PlaylistManager.GetPostSongName(songIndex);
                 ImGui.SetClipboardText($"{songName}");
-                ImGuiUtil.AddNotification(NotificationType.Info, Language.main_notify_song_name_copied);
+                DalamudApi.ShowNotification(Language.main_notify_song_name_copied, NotificationType.Info, 5000);
             }
 
             ImGui.Spacing();
@@ -280,13 +278,13 @@ public partial class MainWindow
             ImGui.BeginDisabled(lockMultipleDevicesOptions);
             if (ImGui.MenuItem(Language.playlist_menu_move_to_top))
             {
-                Plugin.PlaylistManager.MoveSongToIndexSync(songIndex, 0);
+                PlaylistManager.MoveSongToIndexSync(songIndex, 0);
             }
 
             if (ImGui.MenuItem(Language.playlist_menu_move_to_bottom))
             {
-                var lastIndex = (Plugin.PlaylistManager.CurrentPlaylist?.Songs?.Count ?? 1) - 1;
-                Plugin.PlaylistManager.MoveSongToIndexSync(songIndex, lastIndex);
+                var lastIndex = (_navigator.CurrentPlaylist?.Songs?.Count ?? 1) - 1;
+                PlaylistManager.MoveSongToIndexSync(songIndex, lastIndex);
             }
 
             ImGui.Spacing();
@@ -302,7 +300,7 @@ public partial class MainWindow
             ImGui.SameLine();
             if (ImGui.Button("Move"))
             {
-                Plugin.PlaylistManager.MoveSongToIndexSync(songIndex, songTargetIndexInputValue - 1);
+                PlaylistManager.MoveSongToIndexSync(songIndex, songTargetIndexInputValue - 1);
             }
             ImGui.EndDisabled();
 
@@ -312,20 +310,20 @@ public partial class MainWindow
 
             if (ImGui.MenuItem("Edit MIDI"))
             {
-                var entry = Plugin.PlaylistManager.CurrentPlaylist?.Songs?[songIndex];
-                Plugin.Ui.MidiEditorWindow.OpenFromFile(entry.GetFilePath());
+                var entry = _navigator.CurrentPlaylist?.Songs?[songIndex];
+                Windows.Get<MidiEditorWindow>().OpenFromFile(entry.GetFilePath());
             }
 
             if (ImGui.MenuItem("Edit Lyric"))
             {
-                var entry = Plugin.PlaylistManager.CurrentPlaylist?.Songs?[songIndex];
-                Plugin.Ui.LyricsEditorWindow.LoadLrcToEditor(new Lyrics(entry.GetFilePath()));
-                Plugin.Ui.LyricsEditorWindow.IsOpen = true;
+                var entry = _navigator.CurrentPlaylist?.Songs?[songIndex];
+                Windows.Get<LyricsEditorWindow>().OpenForSong(entry.GetFilePath());
+                Windows.Open<LyricsEditorWindow>(focus: false);
             }
 
             if (ImGui.MenuItem(Language.common_action_open_in_explorer))
             {
-                var entry = Plugin.PlaylistManager.CurrentPlaylist?.Songs?[songIndex];
+                var entry = _navigator.CurrentPlaylist?.Songs?[songIndex];
                 WindowsApi.OpenFileLocation(entry.GetFilePath());
             }
 
@@ -336,7 +334,7 @@ public partial class MainWindow
             ImGui.BeginDisabled(lockMultipleDevicesOptions);
             if (ImGui.MenuItem(Language.playlist_menu_remove_song))
             {
-                Plugin.PlaylistManager.RemoveSync(songIndex);
+                PlaylistManager.RemoveSync(songIndex);
             }
             ImGui.EndDisabled();
         }
@@ -349,9 +347,9 @@ public partial class MainWindow
         .Push(ImGuiCol.ButtonActive, Style.Colors.Transparent))
         {
             ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, Vector2.Zero);
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.TrashAlt, $"##DeletePlaylistSongBtn##{songIndex}"))
+            if (ImUi.IconButton(FontAwesomeIcon.TrashAlt, $"##DeletePlaylistSongBtn##{songIndex}"))
             {
-                Plugin.PlaylistManager.RemoveSync(songIndex);
+                PlaylistManager.RemoveSync(songIndex);
             }
             ImGui.PopStyleVar();
         }
@@ -364,12 +362,15 @@ public partial class MainWindow
 
     private void DrawPlaylistTrackName(PlaylistSong entry)
     {
-        var displayName = entry.GetFileName();
-        using (ImRaii.PushColor(ImGuiCol.Text, Plugin.Config.playedSongColor, entry.IsPlayed))
+        var displayName = entry.GetDisplayName(Config.PlaylistDisplayTemplate);
+        using (ImRaii.PushColor(ImGuiCol.Text, Config.playedSongColor, entry.IsPlayed))
         {
             ImGui.Text(displayName);
         }
-        var songTooltipText = $"{displayName}\n\n{entry.GetFileDirectory()}";
-        ImGuiUtil.ToolTip(songTooltipText + "\n\n(Drag to reorder - right click for more options)");
+        var fileName = entry.GetFileName();
+        var songTooltipText = displayName == fileName
+            ? $"{displayName}\n\n{entry.GetFileDirectory()}"
+            : $"{displayName}\n\n{fileName}\n{entry.GetFileDirectory()}";
+        ImUi.ToolTip(songTooltipText + "\n\n(Drag to reorder - right click for more options)");
     }
 }

@@ -12,21 +12,28 @@ using MidiBard.Resources;
 
 namespace MidiBard;
 
-public class BulkReplaceWindow : ThemedWindow
+internal class BulkReplaceWindow : ThemedWindow
 {
-    private Plugin Plugin { get; }
+    private Configuration Config { get; }
+    private WindowManager Windows { get; }
+    private FileDialogService FileDialogService { get; }
 
     private List<Song> _songs = new();
     private string _oldPrefix = string.Empty;
     private string _newPrefix = string.Empty;
     private int _previewCount = -1;
     private readonly SongImportHelper _importHelper;
-    private readonly ImGuiMessageDisplay _messageDisplay = new();
+    private readonly MessageBanner _messageDisplay = new();
 
-    public BulkReplaceWindow(Plugin plugin) : base($"{Plugin.Name} Bulk Replace Path###BulkReplaceWindow")
+    private readonly DatabaseAccessor _database;
+
+    public BulkReplaceWindow(Configuration config, WindowManager windows, FileDialogService fileDialogService, DatabaseAccessor database, SongImportHelper importHelper) : base($"{Plugin.Name} Bulk Replace Path###BulkReplaceWindow")
     {
-        Plugin = plugin;
-        _importHelper = new SongImportHelper(plugin);
+        _database = database;
+        Config = config;
+        Windows = windows;
+        FileDialogService = fileDialogService;
+        _importHelper = importHelper;
         Flags = ImGuiWindowFlags.AlwaysAutoResize;
     }
 
@@ -57,11 +64,7 @@ public class BulkReplaceWindow : ThemedWindow
     {
         if (_importHelper.IsImporting)
         {
-            using (ImRaii.PushColor(ImGuiCol.PlotHistogram, Style.Colors.GrassGreen))
-            {
-                ImGui.ProgressBar(_importHelper.GetProgressValue(), ImGuiHelpers.ScaledVector2(-1, 20),
-                    string.Format(Language.playlist_bulk_replacing_progress, _importHelper.CurrentCount, _importHelper.TotalCount));
-            }
+            ZuneCommon.Ui.ImUi.ProgressBarLabeled(_importHelper.GetProgressValue(), string.Format(Language.playlist_bulk_replacing_progress, _importHelper.CurrentCount, _importHelper.TotalCount), Style.Colors.GrassGreen);
         }
         else
         {
@@ -74,7 +77,7 @@ public class BulkReplaceWindow : ThemedWindow
             _previewCount = -1;
 
         ImGui.SameLine();
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.FolderOpen, "##BtnPickOldPrefix", Language.common_action_change_folder))
+        if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##BtnPickOldPrefix", Language.common_action_change_folder))
             PickFolder(isOldPrefix: true);
 
         DrawPathValidation(_oldPrefix, checkExists: false);
@@ -85,7 +88,7 @@ public class BulkReplaceWindow : ThemedWindow
             _previewCount = -1;
 
         ImGui.SameLine();
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.FolderOpen, "##BtnPickNewPrefix", Language.common_action_change_folder))
+        if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##BtnPickNewPrefix", Language.common_action_change_folder))
             PickFolder(isOldPrefix: false);
 
         DrawPathValidation(_newPrefix, checkExists: true);
@@ -122,7 +125,7 @@ public class BulkReplaceWindow : ThemedWindow
                 if (ImGui.GetIO().KeyCtrl)
                     StartBulkReplace(_oldPrefix, _newPrefix);
             }
-            ImGuiUtil.ToolTip(Language.common_tooltip_confirm);
+            ImUi.ToolTip(Language.common_tooltip_confirm);
         }
 
         ImGui.SameLine();
@@ -133,9 +136,9 @@ public class BulkReplaceWindow : ThemedWindow
     private void PickFolder(bool isOldPrefix)
     {
         var current = isOldPrefix ? _oldPrefix : _newPrefix;
-        var startPath = Directory.Exists(current) ? current : Plugin.Config.lastOpenedFolderPath;
+        var startPath = Directory.Exists(current) ? current : Config.lastOpenedFolderPath;
 
-        Plugin.Ui.FileDialogService.FileDialogManager.OpenFolderDialog(
+        FileDialogService.FileDialogManager.OpenFolderDialog(
             "Select Folder",
             (result, path) =>
             {
@@ -158,7 +161,7 @@ public class BulkReplaceWindow : ThemedWindow
         var count = matchingSongs.Count;
         _importHelper.OnSyncCompleted = () =>
         {
-            Plugin.Ui.RefreshOpenWindows();
+            Windows.RefreshSongWindows();
             _previewCount = -1;
             _messageDisplay.ShowSuccess(string.Format(Language.playlist_bulk_songs_updated_success, count));
         };
@@ -170,7 +173,7 @@ public class BulkReplaceWindow : ThemedWindow
             if (song.IsValid)
                 song.FileLastModifiedAt = File.GetLastWriteTime(song.FilePath!);
             song.UpdatedAt = System.DateTime.UtcNow;
-            await ServiceContainer.SongService.UpdateAsync(song);
+            await _database.SongService.UpdateAsync(song);
         });
     }
 

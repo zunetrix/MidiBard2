@@ -8,7 +8,7 @@ using MidiBard.Resources;
 
 namespace MidiBard;
 
-public partial class SongsWindow
+internal partial class SongsWindow
 {
     public override void Draw()
     {
@@ -27,7 +27,7 @@ public partial class SongsWindow
 
         if (_isLoading)
         {
-            // ImGuiUtil.DrawColoredBanner("Loading...", Style.Colors.Violet);
+            // ImUi.DrawColoredBanner("Loading...", Style.Colors.Violet);
             return;
         }
 
@@ -55,7 +55,7 @@ public partial class SongsWindow
 
                 if (ImGui.MenuItem(Language.playlist_menu_tags))
                 {
-                    Plugin.Ui.TagsWindow.Toggle();
+                    Windows.Toggle<TagsWindow>();
                 }
 
                 if (ImGui.MenuItem(Language.playlist_menu_columns))
@@ -71,26 +71,26 @@ public partial class SongsWindow
         using var menu = ImRaii.Menu(Language.playlist_menu_file);
         if (!menu) return;
 
-        ImGuiUtil.TextIcon(FontAwesomeIcon.FileImport);
+        ImUi.TextIcon(FontAwesomeIcon.FileImport);
         ImGui.SameLine();
         if (ImGui.Selectable(Language.playlist_menu_import_rules))
         {
-            Plugin.Ui.ExtractionRulesWindow.Toggle();
+            Windows.Toggle<ExtractionRulesWindow>();
         }
-        ImGuiUtil.ToolTip(Language.playlist_menu_import_rules_tooltip);
+        ImUi.ToolTip(Language.playlist_menu_import_rules_tooltip);
 
-        ImGuiUtil.TextIcon(FontAwesomeIcon.FileExport);
+        ImUi.TextIcon(FontAwesomeIcon.FileExport);
         ImGui.SameLine();
         if (ImGui.Selectable(Language.playlist_menu_export))
         {
-            Plugin.Ui.ExportWindow.OpenForSongs(_songs);
+            Windows.Get<ExportWindow>().OpenForSongs(_songs);
         }
 
-        ImGuiUtil.TextIcon(FontAwesomeIcon.Database);
+        ImUi.TextIcon(FontAwesomeIcon.Database);
         ImGui.SameLine();
         if (ImGui.Selectable("Backup"))
         {
-            Plugin.Ui.BackupWindow.Toggle();
+            Windows.Toggle<BackupWindow>();
         }
     }
 
@@ -100,62 +100,62 @@ public partial class SongsWindow
         if (!menu) return;
 
         // Sync by File ID toggle
-        var useSyncById = Plugin.Config.UseSyncByFileId;
+        var useSyncById = Config.UseSyncByFileId;
         if (ImGui.Checkbox("##UseSyncByFileId", ref useSyncById))
         {
-            Plugin.Config.UseSyncByFileId = useSyncById;
-            Plugin.Config.Save();
+            Config.UseSyncByFileId = useSyncById;
+            Config.Save();
         }
         ImGui.SameLine();
         ImGui.Text(Language.songs_bulk_sync_by_file_id);
-        ImGuiUtil.ToolTip(Language.songs_bulk_sync_by_file_id_tooltip);
+        ImUi.ToolTip(Language.songs_bulk_sync_by_file_id_tooltip);
 
         ImGui.Separator();
 
         // Stamp IDs
-        using (ImRaii.Disabled(!Plugin.Config.UseSyncByFileId))
+        using (ImRaii.Disabled(!Config.UseSyncByFileId))
         {
-            ImGuiUtil.TextIcon(FontAwesomeIcon.Stamp);
+            ImUi.TextIcon(FontAwesomeIcon.Stamp);
             ImGui.SameLine();
             if (ImGui.Selectable(Language.songs_bulk_stamp_ids))
                 OpenPopup("StampIdsPopup");
-            ImGuiUtil.ToolTip(Language.songs_bulk_stamp_ids_tooltip);
+            ImUi.ToolTip(Language.songs_bulk_stamp_ids_tooltip);
         }
 
         ImGui.Separator();
 
-        ImGuiUtil.TextIcon(FontAwesomeIcon.ExchangeAlt);
+        ImUi.TextIcon(FontAwesomeIcon.ExchangeAlt);
         ImGui.SameLine();
         if (ImGui.Selectable(Language.songs_bulk_replace_path))
         {
-            Plugin.Ui.BulkReplaceWindow.Open(_songs);
+            Windows.Get<BulkReplaceWindow>().Open(_songs);
         }
-        ImGuiUtil.ToolTip(Language.songs_bulk_replace_path_tooltip);
+        ImUi.ToolTip(Language.songs_bulk_replace_path_tooltip);
 
-        ImGuiUtil.TextIcon(FontAwesomeIcon.Sync);
+        ImUi.TextIcon(FontAwesomeIcon.Sync);
         ImGui.SameLine();
         if (ImGui.Selectable(Language.songs_bulk_sync_all))
         {
             SyncSongsFileData();
         }
-        ImGuiUtil.ToolTip(Language.songs_bulk_sync_all_tooltip);
+        ImUi.ToolTip(Language.songs_bulk_sync_all_tooltip);
 
         using (ImRaii.Disabled(_selectedSongIds.Count == 0))
         {
-            ImGuiUtil.TextIcon(FontAwesomeIcon.Sync);
+            ImUi.TextIcon(FontAwesomeIcon.Sync);
             ImGui.SameLine();
             if (ImGui.Selectable(Language.songs_bulk_sync_selected))
                 SyncSelectedSongsFileData();
-            ImGuiUtil.ToolTip(Language.songs_bulk_sync_selected_tooltip);
+            ImUi.ToolTip(Language.songs_bulk_sync_selected_tooltip);
 
-            ImGuiUtil.TextIcon(FontAwesomeIcon.Trash);
+            ImUi.TextIcon(FontAwesomeIcon.Trash);
             ImGui.SameLine();
             if (ImGui.Selectable(Language.songs_bulk_delete_selected))
                 OpenPopup("DeleteSelectedSongsPopup");
-            ImGuiUtil.ToolTip(Language.songs_bulk_delete_selected_tooltip);
+            ImUi.ToolTip(Language.songs_bulk_delete_selected_tooltip);
         }
 
-        ImGuiUtil.TextIcon(FontAwesomeIcon.Trash);
+        ImUi.TextIcon(FontAwesomeIcon.Trash);
         ImGui.SameLine();
         if (ImGui.Selectable(Language.songs_bulk_delete_all))
         {
@@ -165,12 +165,9 @@ public partial class SongsWindow
 
     private void DrawImportProgress()
     {
-        using (ImRaii.PushColor(ImGuiCol.PlotHistogram, Style.Colors.GrassGreen))
-        {
-            ImGui.ProgressBar(_importHelper.GetProgressValue(), ImGuiHelpers.ScaledVector2(-1, 20), _importHelper.GetProgressText());
-        }
+        ZuneCommon.Ui.ImUi.ProgressBarLabeled(_importHelper.GetProgressValue(), _importHelper.GetProgressText(), Style.Colors.GrassGreen);
 
-        if (ImGuiUtil.DangerButton(Language.common_action_cancel))
+        if (ImUi.ButtonStyled(Language.common_action_cancel, ImUiTone.Danger))
         {
             _importHelper.Cancel();
         }
@@ -184,7 +181,7 @@ public partial class SongsWindow
         ImGui.Separator();
 
         // Fixed search input at top
-        if (ImGuiUtil.SuccessIconButton(FontAwesomeIcon.Sync, "##ReloadSongsBtn", Language.playlist_tooltip_reload_songs))
+        if (ImUi.IconButtonStyled(FontAwesomeIcon.Sync, ImUiTone.Success, "##ReloadSongsBtn", Language.playlist_tooltip_reload_songs))
         {
             _ = LoadSongsAsync();
         }
@@ -220,13 +217,13 @@ public partial class SongsWindow
     {
         using (ImRaii.Group())
         {
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.Plus, "##SongsImportFilesBtn", Language.main_btn_import_file, size: Style.Dimensions.ButtonLarge))
+            if (ImUi.IconButton(FontAwesomeIcon.Plus, "##SongsImportFilesBtn", Language.main_btn_import_file, size: Style.Dimensions.ButtonLarge))
             {
                 RunImportFileTask();
             }
 
             ImGui.SameLine();
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.FolderOpen, "##SongsImportFolderBtn", Language.main_btn_import_folder, size: Style.Dimensions.ButtonLarge))
+            if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##SongsImportFolderBtn", Language.main_btn_import_folder, size: Style.Dimensions.ButtonLarge))
             {
                 RunImportFolderTask();
             }
@@ -234,35 +231,35 @@ public partial class SongsWindow
             ImGui.SameLine();
             using (ImRaii.Disabled(_selectedSongIds.Count == 0))
             {
-                if (ImGuiUtil.IconButton(FontAwesomeIcon.FileCirclePlus, "##SongsAddSelectedToPlaylistBtn", Language.songs_btn_add_to_playlist, size: Style.Dimensions.ButtonLarge))
+                if (ImUi.IconButton(FontAwesomeIcon.FileCirclePlus, "##SongsAddSelectedToPlaylistBtn", Language.songs_btn_add_to_playlist, size: Style.Dimensions.ButtonLarge))
                 {
                     _ = LoadPlaylistTargetsAsync();
                     OpenPopup("AddSelectedSongsToPlaylistPopup");
                 }
             }
-            ImGuiUtil.ToolTip(Language.songs_btn_add_to_playlist_tooltip);
+            ImUi.ToolTip(Language.songs_btn_add_to_playlist_tooltip);
             DrawAddSelectedSongsToPlaylistPopup();
 
             ImGui.SameLine();
             using (ImRaii.Disabled(_selectedSongIds.Count == 0))
             {
-                if (ImGuiUtil.IconButton(FontAwesomeIcon.Tag, "##SongsBulkTagBtn", Language.songs_btn_tag_selected, size: Style.Dimensions.ButtonLarge))
+                if (ImUi.IconButton(FontAwesomeIcon.Tag, "##SongsBulkTagBtn", Language.songs_btn_tag_selected, size: Style.Dimensions.ButtonLarge))
                 {
                     _ = LoadTagTargetsAsync();
                     ImGui.OpenPopup("BulkTagPopup");
                 }
             }
-            ImGuiUtil.ToolTip(Language.songs_btn_tag_selected_tooltip);
+            ImUi.ToolTip(Language.songs_btn_tag_selected_tooltip);
             DrawBulkTagPopup();
 
             // ImGui.SameLine();
-            // if (ImGuiUtil.IconButton(FontAwesomeIcon.FileImport, "##SongsImportSettingsBtn", "Import Rules\nDefine rules to extract info from file name", size: Style.Dimensions.ButtonLarge))
+            // if (ImUi.IconButton(FontAwesomeIcon.FileImport, "##SongsImportSettingsBtn", "Import Rules\nDefine rules to extract info from file name", size: Style.Dimensions.ButtonLarge))
             // {
-            //     Plugin.Ui.ExtractionRulesWindow.Toggle();
+            //     Windows.Toggle<ExtractionRulesWindow>();
             // }
 
             // ImGui.SameLine();
-            // if (ImGuiUtil.IconButton(FontAwesomeIcon.Trash, "##SongsDeleteAllBtn", "Delete all Songs", size: Style.Dimensions.ButtonLarge))
+            // if (ImUi.IconButton(FontAwesomeIcon.Trash, "##SongsDeleteAllBtn", "Delete all Songs", size: Style.Dimensions.ButtonLarge))
             // {
             //     ImGui.OpenPopup("DeleteAllSongsPopup");
             // }
@@ -272,36 +269,36 @@ public partial class SongsWindow
             ImGui.SameLine();
             using (ImRaii.Disabled(!HasActiveFiltersOrSort))
             {
-                if (ImGuiUtil.IconButton(FontAwesomeIcon.FilterCircleXmark, "##SongsClearFiltersBtn", Language.songs_btn_clear_filters, size: Style.Dimensions.ButtonLarge))
+                if (ImUi.IconButton(FontAwesomeIcon.FilterCircleXmark, "##SongsClearFiltersBtn", Language.songs_btn_clear_filters, size: Style.Dimensions.ButtonLarge))
                     ClearFiltersAndSort();
             }
 
             // ImGui.SameLine();
-            // if (ImGuiUtil.IconButton(FontAwesomeIcon.Sync, "##SongsSyncFileDataBtn", "Sync MIDI Files: Checks all file paths and recalculates song durations and last modified dates (invalid songs are highlighted).", size: Style.Dimensions.ButtonLarge))
+            // if (ImUi.IconButton(FontAwesomeIcon.Sync, "##SongsSyncFileDataBtn", "Sync MIDI Files: Checks all file paths and recalculates song durations and last modified dates (invalid songs are highlighted).", size: Style.Dimensions.ButtonLarge))
             // {
             //     SyncSongsFileData();
             // }
 
             // ImGui.SameLine();
-            // if (ImGuiUtil.IconButton(FontAwesomeIcon.ExchangeAlt, "##SongsBulkReplacePathBtn", "Bulk Replace File Path Prefix\nUse this option if you move the songs folder", size: Style.Dimensions.ButtonLarge))
-            //     Plugin.Ui.BulkReplaceWindow.Open(_songs);
+            // if (ImUi.IconButton(FontAwesomeIcon.ExchangeAlt, "##SongsBulkReplacePathBtn", "Bulk Replace File Path Prefix\nUse this option if you move the songs folder", size: Style.Dimensions.ButtonLarge))
+            //     Windows.Get<BulkReplaceWindow>().Open(_songs);
 
             // ImGui.SameLine();
-            // if (ImGuiUtil.IconButton(FontAwesomeIcon.FileExport, "##SongsExportBtn", "Export", size: Style.Dimensions.ButtonLarge))
+            // if (ImUi.IconButton(FontAwesomeIcon.FileExport, "##SongsExportBtn", "Export", size: Style.Dimensions.ButtonLarge))
             // {
-            //     Plugin.Ui.ExportWindow.OpenForSongs(_songs);
+            //     Windows.Get<ExportWindow>().OpenForSongs(_songs);
             // }
 
             // ImGui.SameLine();
-            // if (ImGuiUtil.IconButton(FontAwesomeIcon.Database, "##SongsBackupBtn", "Backup", size: Style.Dimensions.ButtonLarge))
+            // if (ImUi.IconButton(FontAwesomeIcon.Database, "##SongsBackupBtn", "Backup", size: Style.Dimensions.ButtonLarge))
             // {
-            //     Plugin.Ui.BackupWindow.Toggle();
+            //     Windows.Toggle<BackupWindow>();
             // }
 
             // ImGui.SameLine();
-            // if (ImGuiUtil.IconButton(FontAwesomeIcon.Tags, "#TagsWindowBtn", "Tags", size: Style.Dimensions.ButtonLarge))
+            // if (ImUi.IconButton(FontAwesomeIcon.Tags, "#TagsWindowBtn", "Tags", size: Style.Dimensions.ButtonLarge))
             // {
-            //     Plugin.Ui.TagsWindow.Toggle();
+            //     Windows.Toggle<TagsWindow>();
             // }
             DrawViewColumnsPopup();
             DrawStampIdsPopup();
@@ -313,7 +310,7 @@ public partial class SongsWindow
 
     private void DrawViewColumnsPopup()
     {
-        // if (ImGuiUtil.IconButton(FontAwesomeIcon.Columns, "##SongsViewColumnsBtn", "Show/Hide Columns", size: Style.Dimensions.ButtonLarge))
+        // if (ImUi.IconButton(FontAwesomeIcon.Columns, "##SongsViewColumnsBtn", "Show/Hide Columns", size: Style.Dimensions.ButtonLarge))
         // {
         //     ImGui.OpenPopup("SongsColumnsPopup");
         // }
@@ -325,19 +322,19 @@ public partial class SongsWindow
 
         ImGui.Text(Language.playlist_col_popup_title);
         ImGui.Separator();
-        if (ImGui.Checkbox(Language.common_label_name, ref Plugin.Config.SongsWindowColumns.Name)) Plugin.IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_artist, ref Plugin.Config.SongsWindowColumns.Artist)) Plugin.IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_year, ref Plugin.Config.SongsWindowColumns.Year)) Plugin.IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_duration, ref Plugin.Config.SongsWindowColumns.Duration)) Plugin.IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_play_count, ref Plugin.Config.SongsWindowColumns.PlayCount)) Plugin.IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.playlist_col_last_played, ref Plugin.Config.SongsWindowColumns.LastPlayed)) Plugin.IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_rating, ref Plugin.Config.SongsWindowColumns.Rating)) Plugin.IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_file_path, ref Plugin.Config.SongsWindowColumns.FilePath)) Plugin.IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.playlist_col_file_modified, ref Plugin.Config.SongsWindowColumns.FileModified)) Plugin.IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.playlist_col_song_created, ref Plugin.Config.SongsWindowColumns.SongCreatedAt)) Plugin.IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_comments, ref Plugin.Config.SongsWindowColumns.Comments)) Plugin.IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_tags, ref Plugin.Config.SongsWindowColumns.Tags)) Plugin.IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.songs_col_valid, ref Plugin.Config.SongsWindowColumns.IsValid)) Plugin.IpcProvider.SyncAllSettings();
+        if (ImGui.Checkbox(Language.common_label_name, ref Config.SongsWindowColumns.Name)) IpcProvider.SyncAllSettings();
+        if (ImGui.Checkbox(Language.common_label_artist, ref Config.SongsWindowColumns.Artist)) IpcProvider.SyncAllSettings();
+        if (ImGui.Checkbox(Language.common_label_year, ref Config.SongsWindowColumns.Year)) IpcProvider.SyncAllSettings();
+        if (ImGui.Checkbox(Language.common_label_duration, ref Config.SongsWindowColumns.Duration)) IpcProvider.SyncAllSettings();
+        if (ImGui.Checkbox(Language.common_label_play_count, ref Config.SongsWindowColumns.PlayCount)) IpcProvider.SyncAllSettings();
+        if (ImGui.Checkbox(Language.playlist_col_last_played, ref Config.SongsWindowColumns.LastPlayed)) IpcProvider.SyncAllSettings();
+        if (ImGui.Checkbox(Language.common_label_rating, ref Config.SongsWindowColumns.Rating)) IpcProvider.SyncAllSettings();
+        if (ImGui.Checkbox(Language.common_label_file_path, ref Config.SongsWindowColumns.FilePath)) IpcProvider.SyncAllSettings();
+        if (ImGui.Checkbox(Language.playlist_col_file_modified, ref Config.SongsWindowColumns.FileModified)) IpcProvider.SyncAllSettings();
+        if (ImGui.Checkbox(Language.playlist_col_song_created, ref Config.SongsWindowColumns.SongCreatedAt)) IpcProvider.SyncAllSettings();
+        if (ImGui.Checkbox(Language.common_label_comments, ref Config.SongsWindowColumns.Comments)) IpcProvider.SyncAllSettings();
+        if (ImGui.Checkbox(Language.common_label_tags, ref Config.SongsWindowColumns.Tags)) IpcProvider.SyncAllSettings();
+        if (ImGui.Checkbox(Language.songs_col_valid, ref Config.SongsWindowColumns.IsValid)) IpcProvider.SyncAllSettings();
     }
 
     private void DrawColSortButton(string label, SongSortColumn colId)
@@ -346,7 +343,7 @@ public partial class SongsWindow
             ? (_sortAsc ? FontAwesomeIcon.SortAmountUp : FontAwesomeIcon.SortAmountDown)
             : FontAwesomeIcon.Sort;
 
-        if (ImGuiUtil.IconButton(icon, $"##sortCol_{colId}", string.Format(Language.playlist_tooltip_sort_by, label)))
+        if (ImUi.IconButton(icon, $"##sortCol_{colId}", string.Format(Language.playlist_tooltip_sort_by, label)))
         {
             if (_sortCol == colId)
                 _sortAsc = !_sortAsc;
@@ -361,11 +358,11 @@ public partial class SongsWindow
 
     private async void RunImportFileTask()
     {
-        await _importHelper.ShowAndImportFilesAsync(Plugin);
+        await _importHelper.ShowAndImportFilesAsync();
     }
 
     private async void RunImportFolderTask()
     {
-        await _importHelper.ShowAndImportFolderAsync(Plugin);
+        await _importHelper.ShowAndImportFolderAsync();
     }
 }

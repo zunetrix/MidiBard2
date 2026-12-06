@@ -3,20 +3,17 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Utility;
-using Dalamud.Interface.Utility.Raii;
 
 namespace MidiBard;
 
-public partial class MainWindow
+internal partial class MainWindow
 {
-    private async Task RunImportDialogAsync(Func<Plugin, Task<IEnumerable<string>?>> getFilesAsync)
+    private async Task RunImportDialogAsync(Func<Task<IEnumerable<string>?>> getFilesAsync)
     {
         if (_importHelper.IsRunning) return;
         try
         {
-            var files = await getFilesAsync(Plugin);
+            var files = await getFilesAsync();
             if (files != null)
                 StartImportToCurrentPlaylist(files);
         }
@@ -26,13 +23,22 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// Import goes to the in-memory temp playlist when the current playlist is not a saved one
+    /// (the temp playlist, or the in-memory fallback): adding to the DB would only reach the
+    /// song collection, since there is no saved playlist to add the songs to.
+    /// Temp mode mirrors the current playlist, so this also covers Temp mode.
+    /// </summary>
+    private bool ImportToTempPlaylist =>
+        _navigator.CurrentPlaylist is not { IsTemp: false, Id: > 0 };
+
     public async void RunImportFileTask() =>
-        await (Plugin.Config.TempPlaylistMode
+        await (ImportToTempPlaylist
             ? RunQuickLoadDialogAsync(_importHelper.GetMidiFilesFromFileDialogAsync)
             : RunImportDialogAsync(_importHelper.GetMidiFilesFromFileDialogAsync));
 
     public async void RunImportFolderTask() =>
-        await (Plugin.Config.TempPlaylistMode
+        await (ImportToTempPlaylist
             ? RunQuickLoadDialogAsync(_importHelper.GetMidiFilesFromFolderDialogAsync)
             : RunImportDialogAsync(_importHelper.GetMidiFilesFromFolderDialogAsync));
 
@@ -42,25 +48,26 @@ public partial class MainWindow
     public async void RunQuickLoadFolderTask() =>
         await RunQuickLoadDialogAsync(_importHelper.GetMidiFilesFromFolderDialogAsync);
 
-    private async Task RunQuickLoadDialogAsync(Func<Plugin, Task<IEnumerable<string>?>> getFilesAsync)
+    private async Task RunQuickLoadDialogAsync(Func<Task<IEnumerable<string>?>> getFilesAsync)
     {
         if (_importHelper.IsRunning) return;
         try
         {
-            var files = await getFilesAsync(Plugin);
+            var files = await getFilesAsync();
             if (files != null)
             {
                 var fileList = files.ToArray();
                 if (fileList.Length > 0)
                 {
                     _importHelper.SetProgress(0, fileList.Length);
-                    var progress = new Progress<(int current, int total)>(p => {
+                    var progress = new Progress<(int current, int total)>(p =>
+                    {
                         if (_importHelper.IsRunning) _importHelper.SetProgress(p.current, p.total);
                     });
                     try
                     {
-                        await Plugin.PlaylistManager.LoadTempPlaylistAsync(fileList, progress);
-                        Plugin.IpcProvider.LoadTempPlaylist(fileList);
+                        await PlaylistManager.LoadTempPlaylistAsync(fileList, progress);
+                        IpcProvider.LoadTempPlaylist(fileList);
                     }
                     finally
                     {
@@ -77,10 +84,10 @@ public partial class MainWindow
 
     private void StartImportToCurrentPlaylist(IEnumerable<string> files)
     {
-        var currentPlaylist = Plugin.PlaylistManager.CurrentPlaylist;
-        if (currentPlaylist == null || !currentPlaylist.IsValid)
+        var currentPlaylist = _navigator.CurrentPlaylist;
+        if (currentPlaylist == null || !currentPlaylist.IsValid || currentPlaylist.IsTemp || currentPlaylist.Id <= 0)
         {
-            DalamudApi.PluginLog.Warning("[MainWindow] Cannot import - no valid current playlist");
+            DalamudApi.PluginLog.Warning("[MainWindow] Cannot import - no saved current playlist");
             return;
         }
 
@@ -93,20 +100,20 @@ public partial class MainWindow
 
         _importHelper.OnImportCompleted = async () =>
         {
-            await Plugin.PlaylistManager.ReloadAsync();
+            await PlaylistManager.ReloadAsync();
             // Broadcast to other clients so they also pick up the new songs
-            Plugin.IpcProvider.LoadPlaylist(playlistId);
+            IpcProvider.LoadPlaylist(playlistId);
         };
 
         _importHelper.StartImport(files, async (filePath, _) =>
         {
-            var song = await ServiceContainer.SongRepository.GetByFilePathAsync(filePath);
+            var song = await _database.SongRepository.GetByFilePathAsync(filePath);
             if (song == null) return;
 
             if (!existingSongIds.Contains(song.Id))
             {
                 var order = baseOrder + _importHelper.CurrentCount;
-                await ServiceContainer.PlaylistRepository.AddSongToPlaylistAsync(playlistId, song.Id, order);
+                await _database.PlaylistRepository.AddSongToPlaylistAsync(playlistId, song.Id, order);
                 existingSongIds.Add(song.Id);
             }
         });
@@ -115,14 +122,11 @@ public partial class MainWindow
     private void DrawImportProgress()
     {
         var value = _importHelper.TotalCount > 0 ? _importHelper.GetProgressValue() : -1f;
-        var text  = _importHelper.TotalCount > 0 ? _importHelper.GetProgressText()  : "Loading...";
+        var text = _importHelper.TotalCount > 0 ? _importHelper.GetProgressText() : "Loading...";
 
-        using (ImRaii.PushColor(ImGuiCol.PlotHistogram, Style.Colors.GrassGreen))
-        {
-            ImGui.ProgressBar(value, ImGuiHelpers.ScaledVector2(-1, 20), text);
-        }
+        ZuneCommon.Ui.ImUi.ProgressBarLabeled(value, text, Style.Colors.GrassGreen);
 
-        if (ImGuiUtil.DangerButton("Cancel##MainWindowImport"))
+        if (ImUi.ButtonStyled("Cancel##MainWindowImport", ImUiTone.Danger))
             _importHelper.Cancel();
     }
 }

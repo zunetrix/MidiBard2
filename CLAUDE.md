@@ -25,6 +25,14 @@ dotnet test MidiBard.Tests/MidiBard.Tests.csproj
 dotnet build MidiBard2.sln -c Debug
 ```
 
+### Release
+Releases are version tags: `v1.15.0.176` (Beta, `ZuneBard`) or `v1.15.0.176-alpha` (Alpha, `ZuneBardAlpha`),
+mapped in `release.json`. `./release.ps1 [-Channel Alpha] [-Changelog "..."]` tags and pushes; `.github/workflows/release.yml`
+builds, creates the GitHub release and updates `pluginmaster.json` in zunetrix/DalamudPlugins.
+`./release.ps1 -Local` does the same from this machine when GitHub Actions is unavailable.
+The version comes from the tag (`-p:Version`); the `<Version>` values in the csproj are only for local builds.
+Details: README of DalamudPlugins.
+
 ## Architecture Overview
 
 ### Core Components

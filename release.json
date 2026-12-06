@@ -1,0 +1,21 @@
+{
+  "project": "Midibard/MidiBard2.csproj",
+  "channels": [
+    {
+      "name": "Beta",
+      "tagSuffix": "",
+      "configuration": "Beta",
+      "internalName": "ZuneBard",
+      "title": "MidiBard 2 (BETA)",
+      "prerelease": false
+    },
+    {
+      "name": "Alpha",
+      "tagSuffix": "-alpha",
+      "configuration": "Alpha",
+      "internalName": "ZuneBardAlpha",
+      "title": "MidiBard 2 (ALPHA)",
+      "prerelease": true
+    }
+  ]
+}

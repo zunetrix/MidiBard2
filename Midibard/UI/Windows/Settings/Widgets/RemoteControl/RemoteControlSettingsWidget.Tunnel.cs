@@ -37,7 +37,7 @@ internal sealed partial class RemoteControlSettingsWidget
         if (!card.Open) return;
 
         var tunnelCmd = cfg.TunnelCommand ?? string.Empty;
-        var committed = RemoteControlUi.TunnelCommandEditor(ref tunnelCmd, UiText);
+        var committed = RemoteControlUi.TunnelCommandEditor(ref tunnelCmd, UiText, FileDialogs.FileDialogManager);
         cfg.TunnelCommand = tunnelCmd;
         if (committed)
             ApplyTunnelCommand(cfg);

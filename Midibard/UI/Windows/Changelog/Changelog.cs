@@ -11,6 +11,19 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.180", "2026-12-07",
+            Added:
+            [
+                "Song Requests window: see the request queue, play or load a request, drag to reorder and remove; its settings tab holds the limits and the location.",
+                "Tunnel: pick the tunnel executable with the folder button, and stop a tunnel started outside the plugin (e.g. from a terminal).",
+            ],
+            Changed:
+            [
+                "Tunnel presets fill in the executable's full path when the game cannot find it, and warn when it is not installed.",
+                "Game settings per character: the card starts closed and shows which characters have exceptions.",
+                "Ensemble settings: the pre-ready check delay sits under its checkbox in the Instruments card.",
+            ],
+            Removed: []),
         new("1.15.0.178", "2026-12-07",
             Added:
             [

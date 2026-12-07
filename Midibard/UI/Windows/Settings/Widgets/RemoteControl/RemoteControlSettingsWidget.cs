@@ -27,12 +27,14 @@ internal sealed partial class RemoteControlSettingsWidget : Widget
     private Configuration Config { get; }
     private IpcProvider IpcProvider { get; }
     private RemoteControlHost RemoteControl { get; }
+    private FileDialogService FileDialogs { get; }
 
-    public RemoteControlSettingsWidget(Configuration config, IpcProvider ipcProvider, RemoteControlHost remoteControl)
+    public RemoteControlSettingsWidget(Configuration config, IpcProvider ipcProvider, RemoteControlHost remoteControl, FileDialogService fileDialogs)
     {
         Config = config;
         IpcProvider = ipcProvider;
         RemoteControl = remoteControl;
+        FileDialogs = fileDialogs;
     }
 
     // Subscribed only while the page is visible: Draw (re)subscribes, OnHide drops it.

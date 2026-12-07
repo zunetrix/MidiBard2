@@ -214,23 +214,6 @@ internal sealed partial class EnsembleSettingsWidget : Widget
             }
             ImUi.ToolTip(Language.ensemble_settings_stop_delay_tooltip);
 
-            using (ImRaii.Disabled(!cfg.UpdateInstrumentBeforeReadyCheck))
-            {
-                ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X * 0.4f);
-                if (ImGui.DragInt($"{Language.ensemble_settings_pre_ready_delay}##PreReadyCheckDelay", ref cfg.PreReadyCheckDelayMs, 1, 0, 3000))
-                {
-                    cfg.PreReadyCheckDelayMs = Math.Clamp(cfg.PreReadyCheckDelayMs, 0, 3000);
-                    IpcProvider.SyncAllSettings();
-                }
-                if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-                {
-                    cfg.PreReadyCheckDelayMs = 500;
-                    IpcProvider.SyncAllSettings();
-                }
-                ImUi.ToolTip(Language.ensemble_settings_pre_ready_delay_tooltip);
-            }
-
-
             ImGui.AlignTextToFramePadding();
             ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
             ImGui.Text(Language.setting_ensemble_compensation_mode);
@@ -269,6 +252,23 @@ internal sealed partial class EnsembleSettingsWidget : Widget
                 IpcProvider.SyncAllSettings();
             }
             ImUi.ToolTip(Language.ensemble_settings_update_instruments_tooltip);
+
+            using (ImRaii.PushIndent())
+            using (ImRaii.Disabled(!cfg.UpdateInstrumentBeforeReadyCheck))
+            {
+                ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X * 0.4f);
+                if (ImGui.DragInt($"{Language.ensemble_settings_pre_ready_delay}##PreReadyCheckDelay", ref cfg.PreReadyCheckDelayMs, 1, 0, 3000))
+                {
+                    cfg.PreReadyCheckDelayMs = Math.Clamp(cfg.PreReadyCheckDelayMs, 0, 3000);
+                    IpcProvider.SyncAllSettings();
+                }
+                if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+                {
+                    cfg.PreReadyCheckDelayMs = 500;
+                    IpcProvider.SyncAllSettings();
+                }
+                ImUi.ToolTip(Language.ensemble_settings_pre_ready_delay_tooltip);
+            }
 
             if (ImGui.Checkbox($"{Language.ensemble_settings_unequip_on_end}##UnequipInstrumentsOnEnsembleEnd", ref cfg.UnequipInstrumentsOnEnsembleEnd))
                 IpcProvider.SyncAllSettings();

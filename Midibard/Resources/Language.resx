@@ -1843,8 +1843,7 @@ When a song ends, the party leader stops the ensemble and starts the next song f
         <value>Pre-ready check delay (ms)</value>
     </data>
     <data name="ensemble_settings_pre_ready_delay_tooltip" xml:space="preserve">
-        <value>Delay between sending instrument update and triggering the ready check.
-Only used when "Update instrument when begin ensemble" is enabled (Instruments card).</value>
+        <value>Delay between sending instrument update and triggering the ready check.</value>
     </data>
     <data name="ensemble_settings_instrument_compensations" xml:space="preserve">
         <value>Instrument Compensations</value>

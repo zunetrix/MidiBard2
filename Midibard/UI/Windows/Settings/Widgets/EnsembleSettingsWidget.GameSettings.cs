@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Utility.Raii;
 
 using MidiBard.Resources;
@@ -25,7 +26,17 @@ internal sealed partial class EnsembleSettingsWidget
     {
         var cfg = Config;
         ImGui.Spacing();
-        ImUi.SectionLabel(Language.ensemble_settings_game_per_character);
+
+        // closed by default (the list grows with the ensemble); the badge counts characters with exceptions
+        var withExceptions = cfg.CharacterGameSettings.Count(c => c.HasOverrides);
+        using var card = ImUi.CollapsibleCard($"{Language.ensemble_settings_game_per_character}###CharacterGameSettingsCard",
+            FontAwesomeIcon.UserCog,
+            badge: withExceptions > 0 ? withExceptions.ToString() : null,
+            badgeTone: ImUiTone.Primary,
+            defaultOpen: false,
+            style: ImUiCardStyle.Outlined);
+        if (!card.Open) return;
+
         ImUi.TextMuted(Language.ensemble_settings_game_per_character_hint);
         ImGui.Spacing();
 

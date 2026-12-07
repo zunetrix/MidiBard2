@@ -79,10 +79,12 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
     private bool _syncForSelectedOnly = false;
 
     private readonly DatabaseAccessor _database;
+    private readonly CoalescingReload _libraryReload;
 
     public SongsWindow(Configuration config, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, DatabaseAccessor database, SongImportHelper importHelper) : base($"{Plugin.Name} {Language.window_songs} Collection###SongsWindow")
     {
         _database = database;
+        _libraryReload = new CoalescingReload(() => LoadSongsAsync(showLoading: false), nameof(SongsWindow));
         _database.Changed += OnLibraryChanged;
         Config = config;
         IpcProvider = ipcProvider;
@@ -131,9 +133,10 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
         _search = string.Empty;
     }
 
-    public async Task LoadSongsAsync()
+    /// <param name="showLoading">False for background reloads (library changes): the table stays on screen until the new data is in.</param>
+    public async Task LoadSongsAsync(bool showLoading = true)
     {
-        _isLoading = true;
+        if (showLoading) _isLoading = true;
         try
         {
             _songs = await _database.SongRepository.GetAllSongsWithTagsAsync();
@@ -148,7 +151,7 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
         }
         finally
         {
-            _isLoading = false;
+            if (showLoading) _isLoading = false;
         }
     }
 
@@ -158,6 +161,6 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
     private void OnLibraryChanged(LibraryChange change)
     {
         if (IsOpen && (change & (LibraryChange.Songs | LibraryChange.Tags)) != 0)
-            _ = LoadSongsAsync();
+            _libraryReload.Request();
     }
 }

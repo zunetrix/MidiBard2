@@ -30,6 +30,7 @@ internal class TagsWindow : ThemedWindow, IDisposable
     private Configuration Config { get; }
     private IpcProvider IpcProvider { get; }
     private readonly DatabaseAccessor _database;
+    private readonly CoalescingReload _libraryReload;
 
     private List<Tag> _tags = new();
     private Dictionary<int, int> _songCounts = new();
@@ -64,6 +65,7 @@ internal class TagsWindow : ThemedWindow, IDisposable
     public TagsWindow(WindowManager windows, DatabaseAccessor database, Configuration config, IpcProvider ipcProvider) : base($"{Plugin.Name} {Language.window_tags}###TagsWindow")
     {
         _database = database;
+        _libraryReload = new CoalescingReload(() => LoadTagsAsync(showLoading: false), nameof(TagsWindow));
         _database.Changed += OnLibraryChanged;
         Windows = windows;
         Config = config;
@@ -93,12 +95,13 @@ internal class TagsWindow : ThemedWindow, IDisposable
     private void OnLibraryChanged(LibraryChange change)
     {
         if (IsOpen && !_isBusy && (change & (LibraryChange.Tags | LibraryChange.Songs)) != 0)
-            _ = LoadTagsAsync();
+            _libraryReload.Request();
     }
 
-    private async Task LoadTagsAsync()
+    /// <param name="showLoading">False for background reloads (library changes): the list stays on screen until the new data is in.</param>
+    private async Task LoadTagsAsync(bool showLoading = true)
     {
-        _isLoading = true;
+        if (showLoading) _isLoading = true;
         try
         {
             _tags = await _database.TagService.GetAllAsync();
@@ -108,7 +111,7 @@ internal class TagsWindow : ThemedWindow, IDisposable
         }
         finally
         {
-            _isLoading = false;
+            if (showLoading) _isLoading = false;
         }
     }
 

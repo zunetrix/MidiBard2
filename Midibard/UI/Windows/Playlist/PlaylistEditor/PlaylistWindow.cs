@@ -78,6 +78,7 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
     private bool _sortAsc = true;
 
     private readonly DatabaseAccessor _database;
+    private readonly CoalescingReload _libraryReload;
 
     private readonly PlaybackSession _session;
     private readonly EnsembleController _ensemble;
@@ -87,6 +88,7 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
     public PlaylistWindow(Configuration config, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, DatabaseAccessor database, SongImportHelper importHelper, PlaybackSession session, EnsembleController ensemble, PlaylistNavigator navigator) : base($"{Plugin.Name} {Language.window_playlist_tab} Editor###PlaylistWindow")
     {
         _database = database;
+        _libraryReload = new CoalescingReload(() => LoadPlaylistsAsync(showLoading: false), nameof(PlaylistWindow));
         _database.Changed += OnLibraryChanged;
         Config = config;
         IpcProvider = ipcProvider;
@@ -130,9 +132,13 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
         _playlistTotalDuration = TimeSpan.Zero;
     }
 
-    public async Task LoadPlaylistsAsync()
+    /// <param name="showLoading">
+    /// False for background reloads (library changes): the current list stays on screen until the new data
+    /// is in, so bulk operations and sort saves do not make the window blink.
+    /// </param>
+    public async Task LoadPlaylistsAsync(bool showLoading = true)
     {
-        _isLoading = true;
+        if (showLoading) _isLoading = true;
         try
         {
             _playlists = await PlaylistManager.GetAllPlaylistsAsync();
@@ -145,17 +151,17 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
                 _selectedPlaylist = _playlists.Count > 0 ? _playlists[0] : null;
 
             if (_selectedPlaylist != null)
-                await LoadPlaylistSongsAsync(_selectedPlaylist.Id);
+                await LoadPlaylistSongsAsync(_selectedPlaylist.Id, showLoading);
         }
         finally
         {
-            _isLoading = false;
+            if (showLoading) _isLoading = false;
         }
     }
 
-    private async Task LoadPlaylistSongsAsync(int playlistId)
+    private async Task LoadPlaylistSongsAsync(int playlistId, bool showLoading = true)
     {
-        _isLoading = true;
+        if (showLoading) _isLoading = true;
         try
         {
             // a reload of the same playlist (library change) keeps the selected song
@@ -177,7 +183,7 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
         }
         finally
         {
-            _isLoading = false;
+            if (showLoading) _isLoading = false;
         }
     }
 
@@ -186,6 +192,6 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
     /// <summary>Anything in the library changed (or the database was reopened): reload what the window shows.</summary>
     private void OnLibraryChanged(LibraryChange change)
     {
-        if (IsOpen) _ = LoadPlaylistsAsync();
+        if (IsOpen) _libraryReload.Request();
     }
 }

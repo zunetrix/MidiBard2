@@ -2,6 +2,7 @@ using System.Linq;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
 using MidiBard.RemoteControl;
@@ -9,7 +10,7 @@ using MidiBard.Util;
 
 namespace MidiBard;
 
-internal sealed partial class RemoteControlSettingsWidget
+internal sealed partial class SongRequestsWindow
 {
     private static readonly string LocationTokensHelp =
         "Build the location text from where your character is.\n" +
@@ -24,8 +25,7 @@ internal sealed partial class RemoteControlSettingsWidget
         var options = cfg.SongRequests ??= new SongRequestOptions();
         var loggedIn = DalamudApi.ObjectTable.LocalPlayer != null;
 
-        ImGui.Text("Performance location");
-        ImUi.HelpMarker("Tells viewers where to come and watch.");
+        ImUi.TextMuted("Tells viewers where to come and watch.");
 
         var buttonWidth = ImGui.GetFrameHeight();
         var spacing = ImGui.GetStyle().ItemSpacing.X;
@@ -60,11 +60,9 @@ internal sealed partial class RemoteControlSettingsWidget
         }
         ImUi.HelpMarker("Hide it between performances without losing the text.");
 
-        if (ImGui.TreeNode("Location format##SongRequestLocationFormat"))
-        {
-            DrawLocationTemplate(cfg, loggedIn);
-            ImGui.TreePop();
-        }
+        ImGuiHelpers.ScaledDummy(0, 4);
+        ImGui.TextUnformatted("Location format");
+        DrawLocationTemplate(cfg, loggedIn);
     }
 
     private void DrawLocationTemplate(Configuration cfg, bool loggedIn)
@@ -107,7 +105,7 @@ internal sealed partial class RemoteControlSettingsWidget
     private void CommitLocationOptions(Configuration cfg)
     {
         cfg.SongRequests = (cfg.SongRequests ?? new SongRequestOptions()).Normalized();
-        Config.SaveInBackground();
-        SongRequests.Queue.NotifyChanged();
+        _config.SaveInBackground();
+        _requests.Queue.NotifyChanged();
     }
 }

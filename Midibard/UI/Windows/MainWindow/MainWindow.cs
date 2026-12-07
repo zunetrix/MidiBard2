@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -43,8 +43,10 @@ internal partial class MainWindow : ThemedWindow
 
     private readonly TrackListPanel _trackList;
 
+    private readonly RemoteControl.SongRequestService _songRequests;
 
-    public MainWindow(Configuration config, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, InputDeviceManager inputDeviceManager, InstrumentSwitcher instrumentSwitcher, LyricsPlayer lyricsPlayer, DatabaseAccessor database, SongImportHelper importHelper, TransitionWaits waits, PlaybackSession session, EnsembleTiming timing, PlaylistNavigator navigator, SongFlowCoordinator songFlow, TrackListPanel trackList) : base($"{Plugin.Name} {Version}###MainWindow")
+
+    public MainWindow(Configuration config, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, InputDeviceManager inputDeviceManager, InstrumentSwitcher instrumentSwitcher, LyricsPlayer lyricsPlayer, DatabaseAccessor database, SongImportHelper importHelper, TransitionWaits waits, PlaybackSession session, EnsembleTiming timing, PlaylistNavigator navigator, SongFlowCoordinator songFlow, TrackListPanel trackList, RemoteControl.SongRequestService songRequests) : base($"{Plugin.Name} {Version}###MainWindow")
     {
         _database = database;
         _waits = waits;
@@ -57,6 +59,7 @@ internal partial class MainWindow : ThemedWindow
         LyricsPlayer = lyricsPlayer;
         _songFlow = songFlow;
         _trackList = trackList;
+        _songRequests = songRequests;
         _navigator = navigator;
         _session = session;
         _timing = timing;

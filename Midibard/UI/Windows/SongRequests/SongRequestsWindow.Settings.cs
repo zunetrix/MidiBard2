@@ -1,0 +1,92 @@
+using System;
+
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
+
+using MidiBard.RemoteControl;
+
+namespace MidiBard;
+
+internal sealed partial class SongRequestsWindow
+{
+    // Settings tab: request limits, then the performance location and iframe embedding of the public page.
+    private void DrawSettingsTab()
+    {
+        using (ImUi.Card("Request limits", FontAwesomeIcon.SlidersH))
+            DrawRequestLimits();
+
+        ImGuiHelpers.ScaledDummy(0, 2);
+
+        using (var location = ImUi.CollapsibleCard("Performance location###SongRequestsLocationCard", FontAwesomeIcon.MapMarkerAlt,
+                   defaultOpen: false))
+        {
+            if (location.Open)
+                DrawPerformanceLocation(_config);
+        }
+
+        ImGuiHelpers.ScaledDummy(0, 2);
+
+        using (var embed = ImUi.CollapsibleCard("Embed on other sites###SongRequestsEmbedCard", FontAwesomeIcon.Code,
+                   defaultOpen: false))
+        {
+            if (embed.Open)
+                DrawEmbedOrigins();
+        }
+    }
+
+    // Limits for the public page; same fields and ranges as the controller's "Song requests" tab
+    // (SongRequestOptions.Normalized clamps them again). Requests added in game ignore them.
+    private void DrawRequestLimits()
+    {
+        var options = Options;
+        ImUi.TextMuted("Songs you add in game ignore these limits.");
+        ImGuiHelpers.ScaledDummy(0, 2);
+
+        var width = 120 * ImGuiHelpers.GlobalScale;
+
+        IntRule("Requests per person", "Pending requests one browser can hold.",
+            options.MaxPendingPerRequester, 1, 50, width, (o, v) => o.MaxPendingPerRequester = v);
+
+        IntRule("Requests per network", "Pending requests one IP address can hold. 0 = no limit.",
+            options.MaxPendingPerAddress, 0, 200, width, (o, v) => o.MaxPendingPerAddress = v);
+
+        IntRule("Queue size", "Total pending requests.",
+            options.MaxQueueSize, 1, 500, width, (o, v) => o.MaxQueueSize = v);
+
+        IntRule("Wait between requests (s)", "How long one person waits before the next request. 0 = no wait.",
+            options.RequestCooldownSeconds, 0, 3600, width, (o, v) => o.RequestCooldownSeconds = v);
+
+        IntRule("Replay cooldown (min)", "A song that just played can't be requested again for this long. 0 = off.",
+            options.SongCooldownMinutes, 0, 24 * 60, width, (o, v) => o.SongCooldownMinutes = v);
+
+        var maxMinutes = options.MaxSongDurationSeconds / 60f;
+        ImGui.SetNextItemWidth(width);
+        if (ImGui.InputFloat("Longest song (min)##SongRequestsMaxSong", ref maxMinutes, 0.5f, 1f, "%.1f"))
+        {
+            var seconds = (int)Math.Round(Math.Clamp(maxMinutes, 0f, 360f) * 60f);
+            _requests.UpdateOptions(o => o.MaxSongDurationSeconds = seconds);
+        }
+
+        ImUi.HelpMarker("Songs longer than this can't be requested. 0 = no limit.");
+
+        ImGuiHelpers.ScaledDummy(0, 4);
+
+        var allowCancel = options.AllowCancelOwnRequests;
+        if (ImGui.Checkbox("Let people cancel their own requests##SongRequestsAllowCancel", ref allowCancel))
+            _requests.UpdateOptions(o => o.AllowCancelOwnRequests = allowCancel);
+    }
+
+    private void IntRule(string label, string help, int value, int min, int max, float width,
+        Action<SongRequestOptions, int> apply)
+    {
+        ImGui.SetNextItemWidth(width);
+        if (ImGui.InputInt($"{label}##SongRequestsRule{label}", ref value, 1, 10))
+        {
+            var clamped = Math.Clamp(value, min, max);
+            _requests.UpdateOptions(o => apply(o, clamped));
+        }
+
+        ImUi.HelpMarker(help);
+    }
+}

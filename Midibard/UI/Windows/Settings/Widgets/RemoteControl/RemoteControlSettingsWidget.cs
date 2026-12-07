@@ -13,7 +13,8 @@ namespace MidiBard;
 
 /// <summary>
 /// Remote control server settings: server + tunnel toggles, one endpoints table for every page the
-/// server exposes (controller, docs, song requests), tunnel command, song request options and sessions.
+/// server exposes (controller, docs, song requests), tunnel command and sessions.
+/// Song requests are managed in SongRequestsWindow.
 /// </summary>
 internal sealed partial class RemoteControlSettingsWidget : Widget
 {
@@ -26,14 +27,12 @@ internal sealed partial class RemoteControlSettingsWidget : Widget
     private Configuration Config { get; }
     private IpcProvider IpcProvider { get; }
     private RemoteControlHost RemoteControl { get; }
-    private SongRequestService SongRequests { get; }
 
-    public RemoteControlSettingsWidget(Configuration config, IpcProvider ipcProvider, RemoteControlHost remoteControl, SongRequestService songRequests)
+    public RemoteControlSettingsWidget(Configuration config, IpcProvider ipcProvider, RemoteControlHost remoteControl)
     {
         Config = config;
         IpcProvider = ipcProvider;
         RemoteControl = remoteControl;
-        SongRequests = songRequests;
     }
 
     // Subscribed only while the page is visible: Draw (re)subscribes, OnHide drops it.
@@ -53,8 +52,6 @@ internal sealed partial class RemoteControlSettingsWidget : Widget
         DrawServerSection(cfg);
         ImGui.Spacing();
         DrawTunnelSection(cfg);
-        ImGui.Spacing();
-        DrawSongRequestsSection(cfg);
         ImGui.Spacing();
         DrawConnectedClientsSection(cfg);
     }

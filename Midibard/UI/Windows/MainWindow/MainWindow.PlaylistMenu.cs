@@ -109,6 +109,21 @@ internal partial class MainWindow
             //-------------------
 
             ImGui.SameLine();
+            // Song request queue; tinted while requests are waiting.
+            var pendingRequests = _songRequests.Queue.Count;
+            if (ImUi.IconButton(FontAwesomeIcon.Inbox,
+                "##ShowSongRequestsBtn",
+                pendingRequests > 0 ? $"Song Requests ({pendingRequests} in queue)" : "Song Requests",
+                pendingRequests > 0 ? Config.themeColor : null,
+                size: Style.Dimensions.ButtonLarge)
+            )
+            {
+                Windows.Toggle<SongRequestsWindow>();
+            }
+
+            //-------------------
+
+            ImGui.SameLine();
             if (ImUi.IconButton(FontAwesomeIcon.EllipsisH,
                 "##PlaylistMoreContextMenuBtn",
                 Language.main_btn_playlist_menu,

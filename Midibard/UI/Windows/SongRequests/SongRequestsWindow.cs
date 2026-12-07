@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading.Tasks;
+
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+using Dalamud.Interface.Windowing;
+
+using MidiBard.RemoteControl;
+
+namespace MidiBard;
+
+/// <summary>
+/// In-game management of the song request queue: status and playback toggles, the queue
+/// (play, load, reorder, remove, clear) with start-time estimates, and its settings
+/// (request limits, performance location).
+/// Same operations as the controller's "Song requests" tab; songs are added from the
+/// main window's playlist context menu.
+/// </summary>
+internal sealed partial class SongRequestsWindow : ThemedWindow
+{
+    // The state is rebuilt when the queue or playback changes, and at least this often (estimates, cooldowns).
+    private const long RefreshIntervalMs = 5000;
+
+    private readonly Configuration _config;
+    private readonly SongRequestService _requests;
+    private readonly RemoteControlService _remote;
+    private readonly WindowManager _windows;
+
+    private readonly MessageBanner _message = new();
+
+    private SongRequestAdminStateResponse? _state;
+    private long _stateVersion = -1;
+    private readonly Stopwatch _sinceRefresh = new();
+    private string? _loadBlocker;
+    private IReadOnlyList<(string Name, TimeSpan Remaining)> _cooldowns = Array.Empty<(string, TimeSpan)>();
+
+    // A load/play is running: the row buttons wait for it.
+    private bool _busy;
+
+    public SongRequestsWindow(Configuration config, SongRequestService requests, RemoteControlService remote, WindowManager windows)
+        : base($"{Plugin.Name} Song Requests###SongRequestsWindow")
+    {
+        _config = config;
+        _requests = requests;
+        _remote = remote;
+        _windows = windows;
+        Size = ImGuiHelpers.ScaledVector2(620, 460);
+        SizeCondition = ImGuiCond.FirstUseEver;
+    }
+
+    public override void PreDraw()
+    {
+        SizeConstraints = new WindowSizeConstraints
+        {
+            MinimumSize = ImGuiHelpers.ScaledVector2(420, 300),
+        };
+        base.PreDraw();
+    }
+
+    public override void OnOpen()
+    {
+        base.OnOpen();
+        _stateVersion = -1;
+    }
+
+    private SongRequestOptions Options => _config.SongRequests ??= new SongRequestOptions();
+
+    public override void Draw()
+    {
+        RefreshState();
+        var state = _state;
+        if (state == null)
+            return;
+
+        DrawStatus(state);
+        _message.Draw();
+        ImGuiHelpers.ScaledDummy(0, 2);
+
+        using (var tabBar = ImRaii.TabBar("##SongRequestsTabs"))
+        {
+            if (tabBar)
+            {
+                var queueLabel = state.Queue.Count > 0 ? $"Queue ({state.Queue.Count})" : "Queue";
+                using (var queueTab = ImRaii.TabItem(queueLabel + "###SongRequestsQueueTab"))
+                {
+                    if (queueTab)
+                    {
+                        ImGuiHelpers.ScaledDummy(0, 2);
+                        DrawQueueTab(state);
+                    }
+                }
+
+                using (var settingsTab = ImRaii.TabItem("Settings###SongRequestsSettingsTab"))
+                {
+                    if (settingsTab)
+                    {
+                        ImGuiHelpers.ScaledDummy(0, 2);
+                        DrawSettingsTab();
+                    }
+                }
+            }
+        }
+    }
+
+    private void RefreshState()
+    {
+        if (_state != null &&
+            _stateVersion == _requests.Queue.Version &&
+            _sinceRefresh.ElapsedMilliseconds < RefreshIntervalMs)
+        {
+            return;
+        }
+
+        try
+        {
+            _state = _requests.GetManagementState();
+            // Building the state can drop requests whose song left the playlist; read the version after it.
+            _stateVersion = _requests.Queue.Version;
+            // Refreshed with the state, not every frame: playback events bump the queue version too,
+            // so Play/Load become available as soon as the song stops.
+            _loadBlocker = _remote.SongRequestLoadBlocker();
+            _cooldowns = Options.SongCooldownMinutes > 0
+                ? _requests.ActiveSongCooldowns()
+                : Array.Empty<(string, TimeSpan)>();
+        }
+        catch (Exception e)
+        {
+            DalamudApi.PluginLog.Error(e, "[SongRequests] Could not read the request queue.");
+        }
+
+        _sinceRefresh.Restart();
+    }
+
+    // Status line, open/pause, playback toggles and totals
+    private void DrawStatus(SongRequestAdminStateResponse state)
+    {
+        var options = Options;
+        var serverOn = _config.RemoteControlEnabled;
+
+        // Badge: OPEN green, PAUSED yellow, OFF red. The text adds the detail.
+        var (badge, badgeTone) = !options.Enabled
+            ? ("OFF", ImUiTone.Danger)
+            : !options.AcceptingRequests
+                ? ("PAUSED", ImUiTone.Warning)
+                : ("OPEN", ImUiTone.Success);
+
+        var (text, warn) = !options.Enabled
+            ? ("Requests are off", false)
+            : !options.AcceptingRequests
+                ? ("People can browse but not add songs", false)
+                : !serverOn
+                    ? ("The Remote Control server is off: only songs added in game", true)
+                    : ($"Taking requests from {state.PlaylistName ?? "the active playlist"}", false);
+
+        ImGui.AlignTextToFramePadding();
+        ImUi.StatusBadge(badge, badgeTone);
+        ImGui.SameLine();
+        if (warn)
+            ImGui.TextColored(ImUi.ToneColor(ImUiTone.Warning), text);
+        else
+            ImUi.TextMuted(text);
+
+        // Shortcut to the Remote Control settings (server, tunnel, URLs); highlighted while the server is off.
+        var settingsWidth = ImUi.GetIconButtonWidth(FontAwesomeIcon.Wifi);
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - settingsWidth);
+        if (ImUi.IconButton(FontAwesomeIcon.Wifi, "##SongRequestsRemoteSettings",
+                serverOn
+                    ? "Remote Control settings (server, tunnel, request page URLs)"
+                    : "The Remote Control server is off: the request page can't be reached.\nOpen the Remote Control settings to turn it on.",
+                serverOn ? null : ImUi.ToneColor(ImUiTone.Warning)))
+        {
+            _windows.Get<SettingsWindow>().OpenPage(SettingsWindow.RemoteControlPage);
+        }
+
+        if (ImUi.ButtonStyled(options.Enabled ? "Turn off" : "Open requests",
+                options.Enabled ? ImUiTone.Default : ImUiTone.Primary))
+        {
+            var enable = !options.Enabled;
+            _requests.UpdateOptions(o => o.Enabled = enable);
+        }
+
+        if (options.Enabled)
+        {
+            ImGui.SameLine();
+            if (ImUi.ButtonStyled(options.AcceptingRequests ? "Pause" : "Resume"))
+            {
+                var accepting = !options.AcceptingRequests;
+                _requests.UpdateOptions(o => o.AcceptingRequests = accepting);
+            }
+
+            ImUi.ToolTip("Paused: the page stays online but nobody can add songs. The queue keeps playing.");
+        }
+
+        ImGui.SameLine();
+        ImGui.TextDisabled("|");
+        ImGui.SameLine();
+
+        using (ImRaii.Disabled(!options.Enabled))
+        {
+            var requestsOnly = options.RequestsOnly;
+            if (ImGui.Checkbox("Play only requests##SongRequestsWindowOnly", ref requestsOnly))
+                _requests.UpdateOptions(o => o.RequestsOnly = requestsOnly);
+            ImUi.ToolTip("When the queue is empty, stop instead of continuing the playlist.");
+
+            ImGui.SameLine();
+            var autoPlay = options.AutoPlayRequests;
+            if (ImGui.Checkbox("Auto-play##SongRequestsWindowAutoPlay", ref autoPlay))
+                _requests.UpdateOptions(o => o.AutoPlayRequests = autoPlay);
+            ImUi.ToolTip(
+                "When a request arrives and nothing is playing, load and start it on its own.\n" +
+                "Starts an ensemble ready check when you lead a synchronized party, otherwise plays solo.");
+        }
+    }
+
+    // Load (and optionally start) one request through the same path as the controller.
+    private void LoadRequest(SongRequestAdminQueueItemResponse item, bool play)
+    {
+        _busy = true;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var result = await _remote.LoadSongRequestAsync(new SongRequestLoadRequest(item.RequestId, play));
+                var started = result.Started switch
+                {
+                    "ensemble" => " Ensemble ready check started.",
+                    "solo" => " Playing solo.",
+                    _ => string.Empty,
+                };
+                _message.ShowSuccess($"Loaded \"{item.Name}\".{started}");
+            }
+            catch (RemoteControlException e)
+            {
+                _message.ShowError(e.Message);
+            }
+            catch (Exception e)
+            {
+                DalamudApi.PluginLog.Error(e, "[SongRequests] Could not load the request.");
+                _message.ShowError("Could not load the request. See the log for details.");
+            }
+            finally
+            {
+                _busy = false;
+                _stateVersion = -1;
+            }
+        });
+    }
+
+    private static string FormatDuration(long ms) => ImUi.FormatPlaybackTime(TimeSpan.FromMilliseconds(Math.Max(0, ms)));
+}

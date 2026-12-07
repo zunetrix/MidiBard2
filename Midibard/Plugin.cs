@@ -208,6 +208,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         RegisterWindow<InstrumentCompensationWindow>();
         RegisterWindow<MidiEditorWindow>();
         RegisterWindow<ChangelogWindow>();
+        RegisterWindow<SongRequestsWindow>();
 
         // eager: the main window embeds the ensemble panel and is opened on startup
         RegisterWindow<MainWindow>(eager: true);

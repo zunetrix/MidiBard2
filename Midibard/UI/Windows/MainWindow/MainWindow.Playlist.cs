@@ -271,6 +271,8 @@ internal partial class MainWindow
                 DalamudApi.ShowNotification(Language.main_notify_song_name_copied, NotificationType.Info, 5000);
             }
 
+            DrawAddToRequestQueueItem(songIndex);
+
             ImGui.Spacing();
             ImGui.Separator();
             ImGui.Spacing();
@@ -338,6 +340,29 @@ internal partial class MainWindow
             }
             ImGui.EndDisabled();
         }
+    }
+
+    // Queues the song as a request from the performer: it plays before the playlist, like the public requests.
+    private void DrawAddToRequestQueueItem(int songIndex)
+    {
+        var requestsOn = Config.SongRequests?.Enabled == true;
+        if (ImGui.MenuItem("Add to request queue", false, requestsOn))
+        {
+            var refusal = _songRequests.AddPlaylistSongByPerformer(songIndex);
+            if (refusal == null)
+            {
+                var position = _songRequests.Queue.Count;
+                DalamudApi.ShowNotification($"Added to the request queue (#{position}).", NotificationType.Success);
+            }
+            else
+            {
+                DalamudApi.ShowNotification(refusal, NotificationType.Warning, 5000);
+            }
+        }
+
+        ImUi.ToolTip(requestsOn
+            ? "Plays before the rest of the playlist, in the request queue order (/midibard requests)."
+            : "Turn on song requests first (Settings > Remote Control > Song Requests).");
     }
 
     private void DrawPlaylistDeleteButton(int songIndex)

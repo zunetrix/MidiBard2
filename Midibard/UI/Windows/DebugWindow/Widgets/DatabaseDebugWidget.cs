@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -166,7 +166,6 @@ internal sealed class DatabaseDebugWidget : Widget
         });
 
         _statusMessage = $"Created {playlistCount} playlist(s) with {songsPerPlaylist} song(s) each.";
-        RefreshWindows();
     }
 
     private async Task ResetDatabaseAsync()
@@ -186,7 +185,6 @@ internal sealed class DatabaseDebugWidget : Widget
         });
 
         _statusMessage = "Database reset.";
-        RefreshWindows();
     }
 
     private async Task ResetTableAsync(string collectionName)
@@ -194,17 +192,11 @@ internal sealed class DatabaseDebugWidget : Widget
         _statusMessage = $"Clearing '{collectionName}'...";
         await Task.Run(() => _database.Current?.ResetCollection(collectionName));
         _statusMessage = $"Table '{collectionName}' cleared.";
-        RefreshWindows();
     }
 
     private void ResetSequence(string collectionName)
     {
         _database.Current?.ResetSequence(collectionName);
         _statusMessage = $"Auto-increment for '{collectionName}' reset.";
-    }
-
-    private void RefreshWindows()
-    {
-        Windows.RefreshSongWindows();
     }
 }

@@ -101,6 +101,8 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<PerformanceEvents>());
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<RemoteControlStatusTicker>());
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<EnsembleManager>());
+        // delivers DatabaseAccessor.Changed (library changes) on the framework thread
+        services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<DatabaseAccessor>());
 
         return services;
     }

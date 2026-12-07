@@ -33,6 +33,15 @@ public sealed class LiteDbRepositorySession :
     private readonly bool _openPerOperation;
     private bool _disposed;
 
+    /// <summary>
+    /// Raised after a repository write succeeded, with the part of the library it touched (any thread).
+    /// Tag writes on songs (AddTag, RemoveTag) count as song changes: they change the song documents.
+    /// </summary>
+    public event Action<LibraryChange>? Written;
+
+    /// <summary>Raises <see cref="Written"/> for a write made outside the repositories (raw collection access).</summary>
+    internal void NotifyWritten(LibraryChange change) => Written?.Invoke(change);
+
     private LiteDbRepositorySession(
         Func<LiteDatabase> databaseFactory,
         LiteDatabase? sharedDatabase,
@@ -215,35 +224,38 @@ public sealed class LiteDbRepositorySession :
         return _openPerOperation ? mode : DatabaseOperationMode.Write;
     }
 
-    private Task<T> WithSongRepository<T>(DatabaseOperationMode mode, Func<ISongRepository, Task<T>> action)
+    private Task<T> WithSongRepository<T>(DatabaseOperationMode mode, Func<ISongRepository, Task<T>> action) =>
+        RunAndNotify(mode, LibraryChange.Songs, database => action(new LiteDbSongRepository(database)));
+
+    private Task WithSongRepository(DatabaseOperationMode mode, Func<ISongRepository, Task> action) =>
+        RunAndNotify(mode, LibraryChange.Songs, database => action(new LiteDbSongRepository(database)));
+
+    private Task<T> WithPlaylistRepository<T>(DatabaseOperationMode mode, Func<IPlaylistRepository, Task<T>> action) =>
+        RunAndNotify(mode, LibraryChange.Playlists, database => action(new LiteDbPlaylistRepository(database)));
+
+    private Task WithPlaylistRepository(DatabaseOperationMode mode, Func<IPlaylistRepository, Task> action) =>
+        RunAndNotify(mode, LibraryChange.Playlists, database => action(new LiteDbPlaylistRepository(database)));
+
+    private Task<T> WithTagRepository<T>(DatabaseOperationMode mode, Func<ITagRepository, Task<T>> action) =>
+        RunAndNotify(mode, LibraryChange.Tags, database => action(new LiteDbTagRepository(database)));
+
+    private Task WithTagRepository(DatabaseOperationMode mode, Func<ITagRepository, Task> action) =>
+        RunAndNotify(mode, LibraryChange.Tags, database => action(new LiteDbTagRepository(database)));
+
+    private async Task<T> RunAndNotify<T>(DatabaseOperationMode mode, LibraryChange change, Func<LiteDatabase, Task<T>> action)
     {
-        return ExecuteAsync(mode, database => action(new LiteDbSongRepository(database)));
+        var result = await ExecuteAsync(mode, action).ConfigureAwait(false);
+        if (mode == DatabaseOperationMode.Write)
+            Written?.Invoke(change);
+        return result;
     }
 
-    private Task WithSongRepository(DatabaseOperationMode mode, Func<ISongRepository, Task> action)
-    {
-        return ExecuteAsync(mode, database => action(new LiteDbSongRepository(database)));
-    }
-
-    private Task<T> WithPlaylistRepository<T>(DatabaseOperationMode mode, Func<IPlaylistRepository, Task<T>> action)
-    {
-        return ExecuteAsync(mode, database => action(new LiteDbPlaylistRepository(database)));
-    }
-
-    private Task WithPlaylistRepository(DatabaseOperationMode mode, Func<IPlaylistRepository, Task> action)
-    {
-        return ExecuteAsync(mode, database => action(new LiteDbPlaylistRepository(database)));
-    }
-
-    private Task<T> WithTagRepository<T>(DatabaseOperationMode mode, Func<ITagRepository, Task<T>> action)
-    {
-        return ExecuteAsync(mode, database => action(new LiteDbTagRepository(database)));
-    }
-
-    private Task WithTagRepository(DatabaseOperationMode mode, Func<ITagRepository, Task> action)
-    {
-        return ExecuteAsync(mode, database => action(new LiteDbTagRepository(database)));
-    }
+    private Task RunAndNotify(DatabaseOperationMode mode, LibraryChange change, Func<LiteDatabase, Task> action) =>
+        RunAndNotify(mode, change, async database =>
+        {
+            await action(database).ConfigureAwait(false);
+            return true;
+        });
 
     Task<Song?> ISongRepository.GetSongByIdAsync(int id) =>
         WithSongRepository(DatabaseOperationMode.Read, repository => repository.GetSongByIdAsync(id));

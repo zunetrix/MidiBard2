@@ -787,6 +787,30 @@ internal class PlaylistManager
     }
 
     /// <summary>
+    /// Sets the played flag of a song in any saved playlist (e.g. from the song edit window).
+    /// When it is the current playlist, the in-memory entry changes too and other clients are notified
+    /// (otherwise the player keeps the old flag); other playlists are only persisted.
+    /// </summary>
+    public async Task SetPlaylistSongPlayedAsync(int playlistId, int songId, bool isPlayed)
+    {
+        var current = CurrentPlaylist;
+        if (current is { IsTemp: false } && current.Id == playlistId)
+        {
+            var index = current.Songs.FindIndex(ps => ps.Song?.Id == songId);
+            if (index >= 0)
+            {
+                await ChangeSongPlayedStatusAsync(index, isPlayed);
+                return;
+            }
+        }
+
+        var playlist = await _database.PlaylistService.GetByIdAsync(playlistId);
+        var songIndex = playlist?.Songs.FindIndex(ps => ps.Song?.Id == songId) ?? -1;
+        if (songIndex >= 0)
+            await _database.PlaylistSongService.SetSongPlayedStatusAsync(playlistId, songIndex, isPlayed);
+    }
+
+    /// <summary>
     /// IPC handler: update played status locally only - no DB persist, no broadcast.
     /// Called when a secondary client receives a ChangeSongPlayedStatus IPC message.
     /// </summary>

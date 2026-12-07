@@ -135,8 +135,6 @@ internal partial class SongsWindow
             await _database.SongService.DeleteAsync(id);
         _selectedSongIds.Clear();
         await LoadSongsAsync();
-        if (Windows.IsOpen<PlaylistWindow>())
-            if (Windows.TryGet<PlaylistWindow>(out var playlistWindow)) await playlistWindow.LoadPlaylistsAsync(); // reloads on open otherwise
     }
 
     private async Task DeleteSongAsync(int songId)
@@ -144,8 +142,6 @@ internal partial class SongsWindow
         await _database.SongService.DeleteAsync(songId);
 
         await LoadSongsAsync();
-        if (Windows.IsOpen<PlaylistWindow>())
-            if (Windows.TryGet<PlaylistWindow>(out var playlistWindow)) await playlistWindow.LoadPlaylistsAsync(); // reloads on open otherwise
     }
 
     private async Task DeleteAllSongsAsync()
@@ -162,8 +158,6 @@ internal partial class SongsWindow
         }
 
         await LoadSongsAsync();
-        if (Windows.IsOpen<PlaylistWindow>())
-            if (Windows.TryGet<PlaylistWindow>(out var playlistWindow)) await playlistWindow.LoadPlaylistsAsync(); // reloads on open otherwise
     }
 
     public void SelectAllSongs()

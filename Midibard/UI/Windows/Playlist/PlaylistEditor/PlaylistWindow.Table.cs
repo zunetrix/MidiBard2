@@ -334,7 +334,7 @@ internal partial class PlaylistWindow
             {
                 _selectedSongIndex = songIndex;
                 _selectedSong = song;
-                Windows.Get<PlaylistSongEditWindow>().EditPlaylistSong(_selectedPlaylist.Id, song.Id);
+                Windows.Get<SongEditWindow>().EditSong(song.Id, _selectedPlaylist.Id);
             }
 
             ImGui.SameLine();
@@ -549,7 +549,7 @@ internal partial class PlaylistWindow
         ImGui.Spacing();
 
         if (ImGui.MenuItem(Language.playlist_menu_edit_data))
-            Windows.Get<PlaylistSongEditWindow>().EditPlaylistSong(_selectedPlaylist!.Id, song.Id);
+            Windows.Get<SongEditWindow>().EditSong(song.Id, _selectedPlaylist!.Id);
 
         ImGui.Spacing();
         ImGui.Separator();

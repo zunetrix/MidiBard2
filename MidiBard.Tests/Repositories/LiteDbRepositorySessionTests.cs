@@ -151,6 +151,40 @@ public class LiteDbRepositorySessionTests : IDisposable
     }
 
     [Fact]
+    public async Task RepositoryWrites_RaiseWritten_WithTheTouchedPart_AndReadsDoNot()
+    {
+        var changes = new List<LibraryChange>();
+        _session.Written += changes.Add;
+        ISongRepository songRepository = _session;
+        IPlaylistRepository playlistRepository = _session;
+        ITagRepository tagRepository = _session;
+
+        await songRepository.GetAllSongsAsync();
+        await playlistRepository.GetAllAsync();
+        await tagRepository.GetAllAsync();
+        changes.ShouldBeEmpty();
+
+        var song = await songRepository.CreateOrGetSongAsync("written.mid", "Written", "", 0, TimeSpan.Zero);
+        await playlistRepository.CreateAsync(new MidiBard.Playlist.Playlist { Name = "Written" });
+        await tagRepository.CreateAsync("written");
+        await songRepository.AddTagAsync(song.Id, "written");
+
+        changes.ShouldBe([LibraryChange.Songs, LibraryChange.Playlists, LibraryChange.Tags, LibraryChange.Songs]);
+    }
+
+    [Fact]
+    public async Task RepositoryWrite_Failing_DoesNotRaiseWritten()
+    {
+        var raised = false;
+        _session.Written += _ => raised = true;
+        ISongRepository songRepository = _session;
+
+        await Should.ThrowAsync<Exception>(() => songRepository.UpdateAsync(null!));
+
+        raised.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task RepositoryConcurrentIncrements_PreserveFinalPlayCount()
     {
         ISongRepository repository = _session;

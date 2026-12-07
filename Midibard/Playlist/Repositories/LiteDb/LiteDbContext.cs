@@ -39,6 +39,13 @@ public class LiteDbContext : IDisposable
     public IPlaylistRepository PlaylistRepository => _repositories;
     public ITagRepository TagRepository => _repositories;
 
+    /// <summary>Raised after a repository write succeeded (any thread). See <see cref="LiteDbRepositorySession.Written"/>.</summary>
+    public event Action<LibraryChange>? Written
+    {
+        add => _repositories.Written += value;
+        remove => _repositories.Written -= value;
+    }
+
     private void ConfigureBsonMapper()
     {
         lock (BsonMapperLock)
@@ -267,6 +274,7 @@ public class LiteDbContext : IDisposable
     public void ResetCollection(string collectionName)
     {
         _repositories.Execute(database => database.GetCollection(collectionName).DeleteAll());
+        _repositories.NotifyWritten(LibraryChange.All);
     }
 
     /// <summary>

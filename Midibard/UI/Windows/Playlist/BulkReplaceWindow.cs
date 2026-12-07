@@ -161,7 +161,6 @@ internal class BulkReplaceWindow : ThemedWindow
         var count = matchingSongs.Count;
         _importHelper.OnSyncCompleted = () =>
         {
-            Windows.RefreshSongWindows();
             _previewCount = -1;
             _messageDisplay.ShowSuccess(string.Format(Language.playlist_bulk_songs_updated_success, count));
         };

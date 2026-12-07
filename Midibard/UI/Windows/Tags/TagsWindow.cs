@@ -16,7 +16,7 @@ using MidiBard.Resources;
 
 namespace MidiBard;
 
-internal class TagsWindow : ThemedWindow
+internal class TagsWindow : ThemedWindow, IDisposable
 {
     private enum SortColumn : uint { Name = 1, Songs = 2, Created = 3 }
 
@@ -30,7 +30,6 @@ internal class TagsWindow : ThemedWindow
     private Configuration Config { get; }
     private IpcProvider IpcProvider { get; }
     private readonly DatabaseAccessor _database;
-    private readonly PlaylistManager _playlistManager;
 
     private List<Tag> _tags = new();
     private Dictionary<int, int> _songCounts = new();
@@ -62,13 +61,13 @@ internal class TagsWindow : ThemedWindow
 
     private readonly MessageBanner _messageDisplay = new();
 
-    public TagsWindow(WindowManager windows, DatabaseAccessor database, Configuration config, IpcProvider ipcProvider, PlaylistManager playlistManager) : base($"{Plugin.Name} {Language.window_tags}###TagsWindow")
+    public TagsWindow(WindowManager windows, DatabaseAccessor database, Configuration config, IpcProvider ipcProvider) : base($"{Plugin.Name} {Language.window_tags}###TagsWindow")
     {
         _database = database;
+        _database.Changed += OnLibraryChanged;
         Windows = windows;
         Config = config;
         IpcProvider = ipcProvider;
-        _playlistManager = playlistManager;
         Size = ImGuiHelpers.ScaledVector2(600, 400);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
@@ -86,6 +85,15 @@ internal class TagsWindow : ThemedWindow
             MinimumSize = ImGuiHelpers.ScaledVector2(380, 300),
         };
         base.PreDraw();
+    }
+
+    public void Dispose() => _database.Changed -= OnLibraryChanged;
+
+    /// <summary>Tags or song tag assignments changed anywhere: reload the tags and their song counts.</summary>
+    private void OnLibraryChanged(LibraryChange change)
+    {
+        if (IsOpen && !_isBusy && (change & (LibraryChange.Tags | LibraryChange.Songs)) != 0)
+            _ = LoadTagsAsync();
     }
 
     private async Task LoadTagsAsync()
@@ -557,8 +565,8 @@ internal class TagsWindow : ThemedWindow
             _isBusy = false;
         }
 
+        // the other windows and the current playlist follow through DatabaseAccessor.Changed
         await LoadTagsAsync();
-        NotifyOpenWindows();
     }
 
     private async Task CreateTagAsync(string name)
@@ -625,18 +633,5 @@ internal class TagsWindow : ThemedWindow
 
         if (changed)
             IpcProvider.SyncAllSettings();
-    }
-
-    private void NotifyOpenWindows()
-    {
-        if (Windows.IsOpen<ExtractionRulesWindow>())
-            _ = Windows.Get<ExtractionRulesWindow>().LoadTagsAsync();
-        Windows.RefreshSongWindows();
-        // The player and the song request catalog read the in-memory current playlist
-        _ = _playlistManager.RefreshCurrentPlaylistSongsAsync();
-        if (Windows.IsOpen<SongEditWindow>())
-            _ = Windows.Get<SongEditWindow>().RefreshTagsAsync();
-        if (Windows.IsOpen<PlaylistSongEditWindow>())
-            _ = Windows.Get<PlaylistSongEditWindow>().RefreshTagsAsync();
     }
 }

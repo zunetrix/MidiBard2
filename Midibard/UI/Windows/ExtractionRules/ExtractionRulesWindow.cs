@@ -18,7 +18,7 @@ using MidiBard.Resources;
 
 namespace MidiBard;
 
-internal partial class ExtractionRulesWindow : ThemedWindow
+internal partial class ExtractionRulesWindow : ThemedWindow, IDisposable
 {
     private Configuration Config { get; }
     private IpcProvider IpcProvider { get; }
@@ -67,6 +67,7 @@ internal partial class ExtractionRulesWindow : ThemedWindow
         IpcProvider = ipcProvider;
         Windows = windows;
         _database = database;
+        _database.Changed += OnLibraryChanged;
         Size = ImGuiHelpers.ScaledVector2(600, 480);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints
@@ -82,6 +83,15 @@ internal partial class ExtractionRulesWindow : ThemedWindow
         _testError = string.Empty;
         _ = LoadTagsAsync();
         base.OnOpen();
+    }
+
+    public void Dispose() => _database.Changed -= OnLibraryChanged;
+
+    /// <summary>Tags were created, renamed or deleted anywhere: reload the tag choices of the rules.</summary>
+    private void OnLibraryChanged(LibraryChange change)
+    {
+        if (IsOpen && (change & LibraryChange.Tags) != 0)
+            _ = LoadTagsAsync();
     }
 
     public async Task LoadTagsAsync()

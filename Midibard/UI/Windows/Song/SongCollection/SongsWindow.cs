@@ -83,7 +83,7 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
     public SongsWindow(Configuration config, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, DatabaseAccessor database, SongImportHelper importHelper) : base($"{Plugin.Name} {Language.window_songs} Collection###SongsWindow")
     {
         _database = database;
-        _database.Reopened += OnDatabaseReopened;
+        _database.Changed += OnLibraryChanged;
         Config = config;
         IpcProvider = ipcProvider;
         Windows = windows;
@@ -152,11 +152,12 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
         }
     }
 
-    public void Dispose() => _database.Reopened -= OnDatabaseReopened;
+    public void Dispose() => _database.Changed -= OnLibraryChanged;
 
-    /// <summary>The database was reopened (e.g. restored from a backup): reload what the window shows.</summary>
-    private void OnDatabaseReopened()
+    /// <summary>Songs or tags changed anywhere (or the database was reopened): reload what the window shows.</summary>
+    private void OnLibraryChanged(LibraryChange change)
     {
-        if (IsOpen) _ = LoadSongsAsync();
+        if (IsOpen && (change & (LibraryChange.Songs | LibraryChange.Tags)) != 0)
+            _ = LoadSongsAsync();
     }
 }

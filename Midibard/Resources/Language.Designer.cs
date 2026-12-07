@@ -1933,6 +1933,102 @@ internal class Language
     {
         get { return ResourceManager.GetString("playlist_song_edit_tags_none", resourceCulture); }
     }
+    internal static string song_edit_in_playlist
+    {
+        get { return ResourceManager.GetString("song_edit_in_playlist", resourceCulture); }
+    }
+    internal static string song_edit_add_tag
+    {
+        get { return ResourceManager.GetString("song_edit_add_tag", resourceCulture); }
+    }
+    internal static string song_edit_load_failed
+    {
+        get { return ResourceManager.GetString("song_edit_load_failed", resourceCulture); }
+    }
+    internal static string song_edit_save_failed
+    {
+        get { return ResourceManager.GetString("song_edit_save_failed", resourceCulture); }
+    }
+    internal static string song_edit_unsaved_title
+    {
+        get { return ResourceManager.GetString("song_edit_unsaved_title", resourceCulture); }
+    }
+    internal static string song_edit_unsaved_message
+    {
+        get { return ResourceManager.GetString("song_edit_unsaved_message", resourceCulture); }
+    }
+    internal static string song_edit_discard
+    {
+        get { return ResourceManager.GetString("song_edit_discard", resourceCulture); }
+    }
+    internal static string song_edit_file_already_registered
+    {
+        get { return ResourceManager.GetString("song_edit_file_already_registered", resourceCulture); }
+    }
+    internal static string song_edit_section_details
+    {
+        get { return ResourceManager.GetString("song_edit_section_details", resourceCulture); }
+    }
+    internal static string song_edit_section_file
+    {
+        get { return ResourceManager.GetString("song_edit_section_file", resourceCulture); }
+    }
+    internal static string song_edit_file_ok
+    {
+        get { return ResourceManager.GetString("song_edit_file_ok", resourceCulture); }
+    }
+    internal static string song_edit_file_missing
+    {
+        get { return ResourceManager.GetString("song_edit_file_missing", resourceCulture); }
+    }
+    internal static string song_edit_no_rating
+    {
+        get { return ResourceManager.GetString("song_edit_no_rating", resourceCulture); }
+    }
+    internal static string song_edit_reset_play_count
+    {
+        get { return ResourceManager.GetString("song_edit_reset_play_count", resourceCulture); }
+    }
+    internal static string song_edit_never
+    {
+        get { return ResourceManager.GetString("song_edit_never", resourceCulture); }
+    }
+    internal static string song_edit_open_in_editor
+    {
+        get { return ResourceManager.GetString("song_edit_open_in_editor", resourceCulture); }
+    }
+    internal static string song_edit_update_name_help
+    {
+        get { return ResourceManager.GetString("song_edit_update_name_help", resourceCulture); }
+    }
+    internal static string song_edit_resync
+    {
+        get { return ResourceManager.GetString("song_edit_resync", resourceCulture); }
+    }
+    internal static string song_edit_resync_tooltip
+    {
+        get { return ResourceManager.GetString("song_edit_resync_tooltip", resourceCulture); }
+    }
+    internal static string song_edit_resync_review_hint
+    {
+        get { return ResourceManager.GetString("song_edit_resync_review_hint", resourceCulture); }
+    }
+    internal static string song_edit_resync_done
+    {
+        get { return ResourceManager.GetString("song_edit_resync_done", resourceCulture); }
+    }
+    internal static string song_edit_resync_nochange
+    {
+        get { return ResourceManager.GetString("song_edit_resync_nochange", resourceCulture); }
+    }
+    internal static string song_edit_global_hint
+    {
+        get { return ResourceManager.GetString("song_edit_global_hint", resourceCulture); }
+    }
+    internal static string song_edit_unsaved_hint
+    {
+        get { return ResourceManager.GetString("song_edit_unsaved_hint", resourceCulture); }
+    }
     internal static string playlist_menu_song_collection
     {
         get { return ResourceManager.GetString("playlist_menu_song_collection", resourceCulture); }

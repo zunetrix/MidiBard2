@@ -87,7 +87,7 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
     public PlaylistWindow(Configuration config, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, DatabaseAccessor database, SongImportHelper importHelper, PlaybackSession session, EnsembleController ensemble, PlaylistNavigator navigator) : base($"{Plugin.Name} {Language.window_playlist_tab} Editor###PlaylistWindow")
     {
         _database = database;
-        _database.Reopened += OnDatabaseReopened;
+        _database.Changed += OnLibraryChanged;
         Config = config;
         IpcProvider = ipcProvider;
         Windows = windows;
@@ -158,10 +158,13 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
         _isLoading = true;
         try
         {
+            // a reload of the same playlist (library change) keeps the selected song
+            var keepSongId = _selectedPlaylist?.Id == playlistId ? _selectedSong?.Id : null;
+
             var playlist = await PlaylistManager.GetPlaylistByIdAsync(playlistId);
             _selectedPlaylist = playlist ?? new Playlist.Playlist { Id = playlistId };
-            _selectedSongIndex = -1;
-            _selectedSong = null;
+            _selectedSongIndex = keepSongId is { } songId ? PlaylistSongs.FindIndex(ps => ps.Song?.Id == songId) : -1;
+            _selectedSong = _selectedSongIndex >= 0 ? PlaylistSongs[_selectedSongIndex].Song : null;
             _playlistTotalDuration = PlaylistSongs.Aggregate(TimeSpan.Zero, (acc, ps) => acc + (ps.Song?.Duration ?? TimeSpan.Zero));
             _availableTagNames = PlaylistSongs
                 .SelectMany(ps => ps.Song?.Tags ?? Enumerable.Empty<Tag>())
@@ -178,10 +181,10 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
         }
     }
 
-    public void Dispose() => _database.Reopened -= OnDatabaseReopened;
+    public void Dispose() => _database.Changed -= OnLibraryChanged;
 
-    /// <summary>The database was reopened (e.g. restored from a backup): reload what the window shows.</summary>
-    private void OnDatabaseReopened()
+    /// <summary>Anything in the library changed (or the database was reopened): reload what the window shows.</summary>
+    private void OnLibraryChanged(LibraryChange change)
     {
         if (IsOpen) _ = LoadPlaylistsAsync();
     }

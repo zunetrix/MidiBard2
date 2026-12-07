@@ -34,7 +34,7 @@ internal sealed class SlashCommandsSettingsWidget : Widget
         ImGui.InputTextWithHint("##SlashCommandFilter", "Search commands...", ref _filter, 128);
         ImGui.Spacing();
 
-        if (Matches(PluginCommandManager.Root, "Toggle the main window", [PluginCommandManager.RootAlias]))
+        if (Matches(PluginCommandManager.Root, "Toggle the main window", PluginCommandManager.RootAliases))
         {
             using (ImUi.Card(PluginCommandManager.Root, FontAwesomeIcon.Terminal))
             {
@@ -43,7 +43,7 @@ internal sealed class SlashCommandsSettingsWidget : Widget
                 {
                     SetupColumns();
                     DrawRow(PluginCommandManager.Root, PluginCommandManager.Root, "Toggle the main window",
-                        [PluginCommandManager.RootAlias], takesArguments: false, requiredArguments: 0);
+                        PluginCommandManager.RootAliases, takesArguments: false, requiredArguments: 0);
                 }
             }
         }

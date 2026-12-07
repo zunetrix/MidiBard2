@@ -5,11 +5,12 @@ using MidiBard.Util;
 
 namespace MidiBard;
 
-/// <summary>"/midibard" (alias "/mbard"): no arguments toggles the main window, otherwise runs a subcommand.</summary>
+/// <summary>"/midibard" (aliases "/mbard", "/mb"): no arguments toggles the main window, otherwise runs a subcommand.</summary>
 internal sealed class PluginCommandManager : IDisposable
 {
     public const string Root = "/midibard";
-    public const string RootAlias = "/mbard";
+    /// <summary>Same as <see cref="Root"/>; a taken alias (another plugin) is skipped with a warning.</summary>
+    public static readonly string[] RootAliases = ["/mbard", "/mb"];
 
     private readonly IUiNavigator _ui;
     private readonly SlashCommands _slashCommands = new(DalamudApi.CommandManager, DalamudApi.PluginLog);
@@ -27,7 +28,8 @@ internal sealed class PluginCommandManager : IDisposable
         (Subcommands, Groups) = BuildSubcommands(groups);
 
         _slashCommands.Add(Root, OnMainCommand, "Toggle MidiBard window. Subcommands: /midibard help");
-        _slashCommands.Add(RootAlias, OnMainCommand, "Toggle MidiBard window");
+        foreach (var alias in RootAliases)
+            _slashCommands.Add(alias, OnMainCommand, "Toggle MidiBard window");
     }
 
     public void Dispose()

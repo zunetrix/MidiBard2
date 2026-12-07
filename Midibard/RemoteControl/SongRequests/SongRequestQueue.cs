@@ -225,6 +225,44 @@ internal sealed class SongRequestQueue
         }
     }
 
+    /// <summary>
+    /// Adds a request made by the performer in game. The public limits (queue size,
+    /// cooldowns, per-person counts, pause) do not apply; only a song that is already
+    /// queued or playing is refused.
+    /// </summary>
+    public SongRequestAddResult AddByPerformer(
+        SongRequestSong song,
+        string performerName,
+        int? currentSongId,
+        DateTime nowUtc)
+    {
+        lock (_sync)
+        {
+            if (_entries.Any(entry => entry.Song.SongId == song.SongId))
+                return Reject(SongRequestRejection.AlreadyQueued);
+            if (currentSongId == song.SongId)
+                return Reject(SongRequestRejection.CurrentlyPlaying);
+
+            var entry = new SongRequestEntry(
+                _nextRequestId++,
+                song,
+                PerformerRequesterId,
+                performerName,
+                PerformerAddress,
+                nowUtc);
+
+            _entries.Add(entry);
+            BumpVersion();
+            return new SongRequestAddResult(entry, SongRequestRejection.None);
+        }
+    }
+
+    /// <summary>Requester ID of requests added in game; never a valid browser ID (too short).</summary>
+    internal const string PerformerRequesterId = "performer";
+
+    /// <summary>Shown as the address of requests added in game.</summary>
+    internal const string PerformerAddress = "in game";
+
     /// <summary>Removes a request only when it belongs to <paramref name="requesterId"/>.</summary>
     public bool RemoveOwn(long requestId, string requesterId)
     {

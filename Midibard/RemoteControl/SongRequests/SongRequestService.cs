@@ -409,6 +409,72 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         return Task.CompletedTask;
     }
 
+    // In-game management (framework thread)
+
+    /// <summary>
+    /// Adds the song at <paramref name="playlistIndex"/> of the active playlist to the queue,
+    /// as the performer (playlist context menu). Returns null when added, otherwise why not.
+    /// </summary>
+    public string? AddPlaylistSongByPerformer(int playlistIndex)
+    {
+        if (!Options.Enabled)
+            return "Song requests are turned off (Settings > Remote Control).";
+
+        var playlist = _navigator.CurrentPlaylist;
+        if (playlist == null || playlistIndex < 0 || playlistIndex >= playlist.Songs.Count)
+            return "That song is not in the active playlist.";
+
+        var song = playlist.Songs[playlistIndex].Song;
+        if (song is not { Id: > 0, IsValid: true })
+            return "Only saved songs can be requested (not songs of a temporary playlist).";
+
+        var result = Queue.AddByPerformer(
+            new SongRequestSong(song.Id, DisplayName(song), song.Artist ?? string.Empty, DurationMs(song.Duration)),
+            PerformerName,
+            CurrentSongId(),
+            DateTime.UtcNow);
+
+        if (!result.Accepted)
+            return Rejected(result).Message;
+
+        TryAutoStart();
+        return null;
+    }
+
+    /// <summary>Name shown for requests added in game.</summary>
+    public const string PerformerName = "Performer";
+
+    /// <summary>Queue, now playing and settings, as the controller's "Song requests" tab sees them.</summary>
+    public SongRequestAdminStateResponse GetManagementState() => BuildAdminState();
+
+    /// <summary>Changes the options, saves them and lets waiting pages and auto-play react.</summary>
+    public void UpdateOptions(Action<SongRequestOptions> change)
+    {
+        var options = Options.Normalized();
+        change(options);
+        _config.SongRequests = options.Normalized();
+        _config.SaveInBackground();
+        Queue.NotifyChanged();
+        TryAutoStart();
+    }
+
+    /// <summary>Songs of the active playlist that cannot be requested yet because they played recently.</summary>
+    public IReadOnlyList<(string Name, TimeSpan Remaining)> ActiveSongCooldowns()
+    {
+        var cooldowns = Queue.SongCooldowns(Options, DateTime.UtcNow);
+        if (cooldowns.Count == 0)
+            return Array.Empty<(string, TimeSpan)>();
+
+        var names = CatalogSongs(_navigator.CurrentPlaylist)
+            .GroupBy(song => song.Id)
+            .ToDictionary(group => group.Key, group => DisplayName(group.First()));
+
+        return cooldowns
+            .Select(item => (names.GetValueOrDefault(item.SongId) ?? $"Song #{item.SongId}", item.Remaining))
+            .OrderBy(item => item.Remaining)
+            .ToArray();
+    }
+
     // State builders (framework thread)
     private SongRequestPublicStateResponse BuildPublicState(string? requesterId)
     {

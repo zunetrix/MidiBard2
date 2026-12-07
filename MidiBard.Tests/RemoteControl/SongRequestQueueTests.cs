@@ -269,4 +269,22 @@ public class SongRequestQueueTests
         normalized.RequestsOnly.ShouldBeTrue();
         normalized.AutoPlayRequests.ShouldBeTrue();
     }
+
+    [Fact]
+    public void PerformerRequestsIgnoreLimitsButNotDuplicates()
+    {
+        var queue = new SongRequestQueue();
+        var options = Options(o => o.MaxQueueSize = 1);
+        Add(queue, 1, options: options).Accepted.ShouldBeTrue();
+        Add(queue, 2, Bob, options: options).Rejection.ShouldBe(SongRequestRejection.QueueFull);
+
+        var added = queue.AddByPerformer(Song(2), "Performer", currentSongId: null, Now);
+        added.Accepted.ShouldBeTrue();
+        added.Entry!.ClientAddress.ShouldBe(SongRequestQueue.PerformerAddress);
+        SongRequestQueue.IsValidRequesterId(added.Entry.RequesterId).ShouldBeFalse();
+
+        queue.AddByPerformer(Song(1), "Performer", null, Now).Rejection.ShouldBe(SongRequestRejection.AlreadyQueued);
+        queue.AddByPerformer(Song(3), "Performer", currentSongId: 3, Now).Rejection.ShouldBe(SongRequestRejection.CurrentlyPlaying);
+        queue.Snapshot().Select(entry => entry.Song.SongId).ShouldBe(new[] { 1, 2 });
+    }
 }

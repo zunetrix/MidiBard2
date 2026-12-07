@@ -661,6 +661,20 @@ internal sealed partial class RemoteControlService : IRemoteControlApi, IRemoteC
         };
     }
 
+    /// <summary>
+    /// Framework thread. Null when a queued request can be loaded now (as <see cref="LoadSongRequestAsync"/>
+    /// checks), otherwise why not; for the in-game request queue window.
+    /// </summary>
+    internal string? SongRequestLoadBlocker()
+    {
+        var availability = BuildControlAvailability(_lifecycle.GetSnapshot());
+        if (!availability.Player.CanPerform)
+            return "Switch to Bard first.";
+        return availability.CanLoad
+            ? null
+            : "Stop the current song first (Next also plays requests first).";
+    }
+
     private static void RequireCanLoad(PlaybackControlAvailabilitySnapshot availability)
     {
         if (!availability.Player.CanPerform)

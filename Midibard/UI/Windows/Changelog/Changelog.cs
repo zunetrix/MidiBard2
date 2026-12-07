@@ -11,6 +11,21 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.178", "2026-12-07",
+            Added:
+            [
+                "Edit Song: one window for the song collection and the playlists, with a new layout: star rating, tag chips, file status and details, open the file's folder or the MIDI editor.",
+                "Edit Song: Resync from file re-reads the duration and re-extracts the name, artist, tags and more from the file name; review the result before saving.",
+                "Edit Song: unsaved changes are kept until you save (Ctrl+S) or discard them.",
+                "Game settings per character: turn the FPS, inactive FPS, object limit and AFK options on or off for a single character (Ensemble settings > Game Settings Optimization).",
+                "/mb as a short /midibard; /midibard show and /midibard hide open or close the main window instead of toggling it.",
+            ],
+            Changed:
+            [
+                "The song, playlist and tag windows refresh by themselves when something changes elsewhere.",
+                "Game settings changed for a performance are restored even if the option was turned off meanwhile or the plugin reloaded.",
+            ],
+            Removed: []),
         new("1.15.0.175", "2026-12-06",
             Added:
             [

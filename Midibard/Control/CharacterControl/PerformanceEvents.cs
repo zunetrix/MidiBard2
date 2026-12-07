@@ -1,3 +1,5 @@
+using System;
+
 using Dalamud.Plugin.Services;
 
 using MidiBard.Structs;
@@ -5,7 +7,7 @@ using MidiBard.Structs;
 namespace MidiBard.Control.CharacterControl;
 
 [AutoConstruct]
-internal partial class PerformanceEvents : IFrameworkTickable
+internal partial class PerformanceEvents : IFrameworkTickable, IDisposable
 {
     private readonly Configuration _config;
     private readonly InstrumentSwitcher _instrumentSwitcher;
@@ -22,24 +24,28 @@ internal partial class PerformanceEvents : IFrameworkTickable
             if (!_instrumentSwitcher.SwitchingInstrument)
                 _ui.OpenMainWindow(focus: false);
 
-        if (_config.AutoSetOffAFKSwitchingTime)
+        // global settings with this character's exceptions
+        var settings = PerformanceGameSettings.For(_config, DalamudApi.PlayerState.ContentId);
+
+        // intentionally not restored: the AFK timer stays off so it does not start counting again
+        if (settings.AutoSetOffAFKSwitchingTime)
         {
             GameSettingsManager.SetAutoAfkSwitchingTime(0);
         }
 
-        if (_config.AutoSetFps)
+        if (settings.AutoSetFps)
         {
             savedFps = GameSettingsManager.GetFps();
             GameSettingsManager.SetFps(SettingsFps.Fps60);
         }
 
-        if (_config.AutoSetLimitFpsWhenInactive)
+        if (settings.AutoSetLimitFpsWhenInactive)
         {
             savedFpsInactive = GameSettingsManager.GetFpsInactive();
             GameSettingsManager.SetFpsInactive(0);
         }
 
-        if (_config.AutoSetDisplayObjectLimit)
+        if (settings.AutoSetDisplayObjectLimit)
         {
             savedDisplayObjectLimit = GameSettingsManager.GetDisplayObjectLimit();
             GameSettingsManager.SetDisplayObjectLimit(SettingsDisplayObjectLimit.Minimum);
@@ -52,22 +58,44 @@ internal partial class PerformanceEvents : IFrameworkTickable
             if (!_instrumentSwitcher.SwitchingInstrument)
                 _ui.CloseMainWindow();
 
-        if (_config.AutoSetFps && savedFps.HasValue)
+        RestoreGameSettings();
+    }
+
+    /// <summary>
+    /// Puts back every setting changed on entering, whatever the options say now
+    /// (an option turned off during the performance must not leave the game changed).
+    /// </summary>
+    private void RestoreGameSettings()
+    {
+        if (savedFps.HasValue)
         {
             GameSettingsManager.SetFps((SettingsFps)savedFps.Value);
             savedFps = null;
         }
 
-        if (_config.AutoSetLimitFpsWhenInactive && savedFpsInactive.HasValue)
+        if (savedFpsInactive.HasValue)
         {
             GameSettingsManager.SetFpsInactive(savedFpsInactive.Value);
             savedFpsInactive = null;
         }
 
-        if (_config.AutoSetDisplayObjectLimit && savedDisplayObjectLimit.HasValue)
+        if (savedDisplayObjectLimit.HasValue)
         {
             GameSettingsManager.SetDisplayObjectLimit(savedDisplayObjectLimit.Value);
             savedDisplayObjectLimit = null;
+        }
+    }
+
+    /// <summary>Plugin unloaded (update, reload) during a performance: give the game its settings back.</summary>
+    public void Dispose()
+    {
+        try
+        {
+            RestoreGameSettings();
+        }
+        catch (Exception ex)
+        {
+            DalamudApi.PluginLog.Warning(ex, "[PerformanceEvents] Could not restore the game settings on unload");
         }
     }
 

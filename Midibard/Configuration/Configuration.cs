@@ -106,6 +106,8 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     public bool AutoSetFps = true;
     public bool AutoSetLimitFpsWhenInactive = true;
     public bool AutoSetDisplayObjectLimit = true;
+    /// <summary>Per-character exceptions to the four settings above (synced like them; each client applies its own character's).</summary>
+    public List<CharacterGameSettings> CharacterGameSettings = new();
 
     // stream support
     public bool EnableNowPlayingFileOutput = false;

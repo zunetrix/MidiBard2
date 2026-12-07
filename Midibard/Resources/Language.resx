@@ -1878,6 +1878,42 @@ When a song ends, the party leader stops the ensemble and starts the next song f
     <data name="ensemble_settings_auto_object_limit_tooltip" xml:space="preserve">
         <value>Set display object limit to minimun during performance mode, restoring the original setting afterward</value>
     </data>
+    <data name="ensemble_settings_game_per_character" xml:space="preserve">
+        <value>Per character</value>
+    </data>
+    <data name="ensemble_settings_game_per_character_hint" xml:space="preserve">
+        <value>Default follows the options above. Click a cell to switch it to On or Off for that character only.</value>
+    </data>
+    <data name="ensemble_settings_game_no_characters" xml:space="preserve">
+        <value>No characters yet: add ensemble characters or log in.</value>
+    </data>
+    <data name="ensemble_settings_game_this_character" xml:space="preserve">
+        <value>(this character)</value>
+    </data>
+    <data name="ensemble_settings_game_default" xml:space="preserve">
+        <value>Default</value>
+    </data>
+    <data name="ensemble_settings_game_on" xml:space="preserve">
+        <value>On</value>
+    </data>
+    <data name="ensemble_settings_game_off" xml:space="preserve">
+        <value>Off</value>
+    </data>
+    <data name="ensemble_settings_game_cell_tooltip" xml:space="preserve">
+        <value>Applies: {0}. Click to change (Default → On → Off).</value>
+    </data>
+    <data name="ensemble_settings_game_col_afk" xml:space="preserve">
+        <value>AFK</value>
+    </data>
+    <data name="ensemble_settings_game_col_fps" xml:space="preserve">
+        <value>FPS 60</value>
+    </data>
+    <data name="ensemble_settings_game_col_fps_inactive" xml:space="preserve">
+        <value>Inactive FPS</value>
+    </data>
+    <data name="ensemble_settings_game_col_objects" xml:space="preserve">
+        <value>Objects</value>
+    </data>
     <data name="ensemble_settings_assign_order" xml:space="preserve">
         <value>Order: song JSON file, then rules, then default performer, then each client's track selection.</value>
     </data>

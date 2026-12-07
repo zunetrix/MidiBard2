@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -304,6 +304,8 @@ internal sealed partial class EnsembleSettingsWidget : Widget
                 IpcProvider.SyncAllSettings();
             }
             ImUi.ToolTip(Language.ensemble_settings_auto_object_limit_tooltip);
+
+            DrawCharacterGameSettings();
         }
     }
 

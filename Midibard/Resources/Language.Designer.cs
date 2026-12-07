@@ -3255,6 +3255,54 @@ internal class Language
             return ResourceManager.GetString("ensemble_settings_auto_object_limit_tooltip", resourceCulture);
         }
     }
+    internal static string ensemble_settings_game_per_character
+    {
+        get { return ResourceManager.GetString("ensemble_settings_game_per_character", resourceCulture); }
+    }
+    internal static string ensemble_settings_game_per_character_hint
+    {
+        get { return ResourceManager.GetString("ensemble_settings_game_per_character_hint", resourceCulture); }
+    }
+    internal static string ensemble_settings_game_no_characters
+    {
+        get { return ResourceManager.GetString("ensemble_settings_game_no_characters", resourceCulture); }
+    }
+    internal static string ensemble_settings_game_this_character
+    {
+        get { return ResourceManager.GetString("ensemble_settings_game_this_character", resourceCulture); }
+    }
+    internal static string ensemble_settings_game_default
+    {
+        get { return ResourceManager.GetString("ensemble_settings_game_default", resourceCulture); }
+    }
+    internal static string ensemble_settings_game_on
+    {
+        get { return ResourceManager.GetString("ensemble_settings_game_on", resourceCulture); }
+    }
+    internal static string ensemble_settings_game_off
+    {
+        get { return ResourceManager.GetString("ensemble_settings_game_off", resourceCulture); }
+    }
+    internal static string ensemble_settings_game_cell_tooltip
+    {
+        get { return ResourceManager.GetString("ensemble_settings_game_cell_tooltip", resourceCulture); }
+    }
+    internal static string ensemble_settings_game_col_afk
+    {
+        get { return ResourceManager.GetString("ensemble_settings_game_col_afk", resourceCulture); }
+    }
+    internal static string ensemble_settings_game_col_fps
+    {
+        get { return ResourceManager.GetString("ensemble_settings_game_col_fps", resourceCulture); }
+    }
+    internal static string ensemble_settings_game_col_fps_inactive
+    {
+        get { return ResourceManager.GetString("ensemble_settings_game_col_fps_inactive", resourceCulture); }
+    }
+    internal static string ensemble_settings_game_col_objects
+    {
+        get { return ResourceManager.GetString("ensemble_settings_game_col_objects", resourceCulture); }
+    }
     internal static string ensemble_settings_assign_order
     {
         get

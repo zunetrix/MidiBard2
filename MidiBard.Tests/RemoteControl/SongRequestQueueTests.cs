@@ -133,6 +133,54 @@ public class SongRequestQueueTests
     }
 
     [Fact]
+    public void ResettingASongCooldownLetsItBeRequestedRightAway()
+    {
+        var queue = new SongRequestQueue();
+        var options = Options(o => o.SongCooldownMinutes = 30);
+        queue.MarkPlayed(7, Now);
+        queue.MarkPlayed(8, Now);
+
+        queue.ResetSongCooldown(7).ShouldBeTrue();
+        queue.ResetSongCooldown(7).ShouldBeFalse();
+        Add(queue, 7, options: options, now: Now.AddMinutes(1)).Accepted.ShouldBeTrue();
+        queue.SongCooldowns(options, Now.AddMinutes(1)).Single().SongId.ShouldBe(8);
+
+        queue.ResetAllSongCooldowns().ShouldBe(1);
+        queue.SongCooldowns(options, Now.AddMinutes(1)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void RemoveWhereDropsOnlyMatchingRequests()
+    {
+        var queue = new SongRequestQueue();
+        Add(queue, 1).Accepted.ShouldBeTrue();
+        Add(queue, 2, Bob, address: "10.0.0.2").Accepted.ShouldBeTrue();
+
+        queue.RemoveWhere(entry => entry.RequesterId == Alice).ShouldBe(1);
+        queue.Snapshot().Single().RequesterId.ShouldBe(Bob);
+    }
+
+    [Theory]
+    [InlineData("10.0.0.1", null, true)]
+    [InlineData("10.0.0.9", Alice, true)]
+    [InlineData("10.0.0.9", Bob, false)]
+    [InlineData(null, null, false)]
+    public void BanMatchesByAddressOrBrowser(string? address, string? requesterId, bool expected)
+    {
+        var ban = new SongRequestBan { Address = "10.0.0.1", RequesterId = Alice };
+        ban.Matches(address, requesterId).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("203.0.113.9", true)]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("::1", false)]
+    [InlineData("in game", false)]
+    [InlineData("", false)]
+    public void LoopbackAndInGameAddressesCannotBeBanned(string address, bool expected)
+        => SongRequestBans.CanBanAddress(address).ShouldBe(expected);
+
+    [Fact]
     public void PeopleCanOnlyCancelTheirOwnRequestsAndCancellingResetsTheirCooldown()
     {
         var queue = new SongRequestQueue();

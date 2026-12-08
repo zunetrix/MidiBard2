@@ -293,6 +293,8 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
     {
         RequireEnabled();
         var requesterId = RequireRequesterId(caller);
+        if (IsBanned(caller.ClientAddress, requesterId))
+            throw new RemoteControlException(403, "requester_banned", "You can't request songs here.");
         if (request.SongId <= 0)
             throw new RemoteControlException(400, "invalid_request", "songId must be greater than zero.");
 
@@ -459,21 +461,114 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
     }
 
     /// <summary>Songs of the active playlist that cannot be requested yet because they played recently.</summary>
-    public IReadOnlyList<(string Name, TimeSpan Remaining)> ActiveSongCooldowns()
+    public IReadOnlyList<SongCooldownInfo> ActiveSongCooldowns()
     {
         var cooldowns = Queue.SongCooldowns(Options, DateTime.UtcNow);
         if (cooldowns.Count == 0)
-            return Array.Empty<(string, TimeSpan)>();
+            return Array.Empty<SongCooldownInfo>();
 
         var names = CatalogSongs(_navigator.CurrentPlaylist)
             .GroupBy(song => song.Id)
             .ToDictionary(group => group.Key, group => DisplayName(group.First()));
 
         return cooldowns
-            .Select(item => (names.GetValueOrDefault(item.SongId) ?? $"Song #{item.SongId}", item.Remaining))
+            .Select(item => new SongCooldownInfo(
+                item.SongId,
+                names.GetValueOrDefault(item.SongId) ?? $"Song #{item.SongId}",
+                item.Remaining))
             .OrderBy(item => item.Remaining)
             .ToArray();
     }
+
+    // Bans: the list is replaced, never changed in place, because the HTTP threads read it.
+    private readonly object _bansSync = new();
+
+    /// <summary>People who may not send requests.</summary>
+    public IReadOnlyList<SongRequestBan> Bans => _config.SongRequestBans ??= new List<SongRequestBan>();
+
+    public bool IsBanned(string? address, string? requesterId) =>
+        SongRequestBans.Find(Bans, address, requesterId) != null;
+
+    /// <summary>
+    /// Bans an address and/or a browser, and drops their pending requests.
+    /// Returns how many pending requests were removed.
+    /// </summary>
+    public int Ban(string? address, string? requesterId, string label)
+    {
+        if (!SongRequestBans.CanBanAddress(address))
+            address = null;
+        if (!SongRequestQueue.IsValidRequesterId(requesterId))
+            requesterId = null;
+        if (address == null && requesterId == null)
+            return 0;
+
+        lock (_bansSync)
+        {
+            var bans = Bans.ToList();
+            var existing = bans.FirstOrDefault(ban =>
+                (address != null && string.Equals(ban.Address, address, StringComparison.OrdinalIgnoreCase)) ||
+                (requesterId != null && ban.RequesterId == requesterId));
+            if (existing != null)
+            {
+                // Same person seen again: complete the entry with what it was missing.
+                existing.Address ??= address;
+                existing.RequesterId ??= requesterId;
+            }
+            else
+            {
+                bans.Add(new SongRequestBan
+                {
+                    Address = address,
+                    RequesterId = requesterId,
+                    Label = string.IsNullOrWhiteSpace(label) ? address ?? "Unknown" : label,
+                    BannedAtUtc = DateTime.UtcNow,
+                });
+            }
+
+            _config.SongRequestBans = bans;
+        }
+
+        _config.SaveInBackground();
+        return Queue.RemoveWhere(entry =>
+            entry.ClientAddress != SongRequestQueue.PerformerAddress &&
+            ((address != null && string.Equals(entry.ClientAddress, address, StringComparison.OrdinalIgnoreCase)) ||
+             (requesterId != null && entry.RequesterId == requesterId)));
+    }
+
+    /// <summary>Bans whoever made a pending request (address and browser). Null when the request is gone or came from the game.</summary>
+    public int? BanRequester(long requestId)
+    {
+        var entry = Queue.Snapshot().FirstOrDefault(item => item.RequestId == requestId);
+        if (entry == null || entry.ClientAddress == SongRequestQueue.PerformerAddress)
+            return null;
+        return Ban(entry.ClientAddress, entry.RequesterId, entry.RequesterName);
+    }
+
+    public void Unban(SongRequestBan ban)
+    {
+        lock (_bansSync)
+            _config.SongRequestBans = Bans.Where(item => !ReferenceEquals(item, ban)).ToList();
+        _config.SaveInBackground();
+    }
+
+    /// <summary>Lifts every ban that matches the address (the Connected Clients row).</summary>
+    public void UnbanAddress(string address)
+    {
+        lock (_bansSync)
+        {
+            _config.SongRequestBans = Bans
+                .Where(item => !string.Equals(item.Address, address, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        _config.SaveInBackground();
+    }
+
+    /// <summary>Clears the replay cooldown of one song.</summary>
+    public bool ResetSongCooldown(int songId) => Queue.ResetSongCooldown(songId);
+
+    /// <summary>Clears the replay cooldown of every song. Returns how many were cleared.</summary>
+    public int ResetAllSongCooldowns() => Queue.ResetAllSongCooldowns();
 
     // State builders (framework thread)
     private SongRequestPublicStateResponse BuildPublicState(string? requesterId)

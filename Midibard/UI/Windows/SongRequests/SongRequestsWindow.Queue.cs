@@ -27,15 +27,13 @@ internal sealed partial class SongRequestsWindow
         if (state.Queue.Count == 0)
         {
             ImUi.TextMuted(Options.Enabled
-                ? "No pending requests. Share the request page, or right-click a playlist song > Add to request queue."
+                ? "No pending requests. \nShare the request page, or right-click a playlist song > Add to request queue."
                 : "Requests are off. Open them to let people request songs from the active playlist.");
         }
         else
         {
             DrawQueueTable(state);
         }
-
-        DrawSongCooldowns();
     }
 
     private void DrawNowPlaying(SongRequestNowPlayingResponse? nowPlaying)
@@ -102,8 +100,7 @@ internal sealed partial class SongRequestsWindow
         var queue = state.Queue;
         var loadBlocker = _loadBlocker;
 
-        // Leave room for the cooldowns line below the table.
-        var height = ImGui.GetContentRegionAvail().Y - ImGui.GetFrameHeightWithSpacing();
+        var height = ImGui.GetContentRegionAvail().Y;
         using var table = ImRaii.Table("##SongRequestsQueue", 6,
             ImGuiTableFlags.RowBg | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoSavedSettings |
             ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY,
@@ -237,6 +234,18 @@ internal sealed partial class SongRequestsWindow
         // Like the playlist context menu: picking "Remove" in the menu is the confirmation.
         if (ImGui.MenuItem("Remove"))
             _requests.Queue.Remove(item.RequestId);
+
+        var inGame = item.ClientAddress == SongRequestQueue.PerformerAddress;
+        var ctrlHeld = ImGui.GetIO().KeyCtrl;
+        if (ImGui.MenuItem(ctrlHeld ? $"Ban {item.RequestedBy}" : $"Hold Ctrl to ban {item.RequestedBy}", false, !inGame && ctrlHeld))
+        {
+            var removed = _requests.BanRequester(item.RequestId);
+            if (removed != null)
+                _message.ShowSuccess($"Banned {item.RequestedBy}: {removed} pending {(removed == 1 ? "request" : "requests")} removed.");
+        }
+
+        if (!inGame)
+            ImUi.ToolTip("Blocks new requests from this browser and address (the page still opens).\nUnban in Settings > Remote Control > Connected Clients.");
     }
 
     private void DrawRowActions(SongRequestAdminQueueItemResponse item, int index, int count, string? loadBlocker)
@@ -273,26 +282,6 @@ internal sealed partial class SongRequestsWindow
             ImGui.GetIO().KeyCtrl)
         {
             _requests.Queue.Remove(item.RequestId);
-        }
-    }
-
-    private void DrawSongCooldowns()
-    {
-        if (Options.SongCooldownMinutes <= 0)
-            return;
-
-        var cooldowns = _cooldowns;
-        if (cooldowns.Count == 0)
-            return;
-
-        ImUi.TextMuted($"{cooldowns.Count} {(cooldowns.Count == 1 ? "song" : "songs")} in replay cooldown");
-        if (ImGui.IsItemHovered())
-        {
-            using var tooltip = ImRaii.Tooltip();
-            foreach (var (name, remaining) in cooldowns.Take(20))
-                ImGui.TextUnformatted($"{FormatDuration((long)remaining.TotalMilliseconds)}  {name}");
-            if (cooldowns.Count > 20)
-                ImUi.TextMuted($"and {cooldowns.Count - 20} more");
         }
     }
 

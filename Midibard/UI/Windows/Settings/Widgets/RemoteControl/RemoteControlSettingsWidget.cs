@@ -28,13 +28,15 @@ internal sealed partial class RemoteControlSettingsWidget : Widget
     private IpcProvider IpcProvider { get; }
     private RemoteControlHost RemoteControl { get; }
     private FileDialogService FileDialogs { get; }
+    private SongRequestService SongRequests { get; }
 
-    public RemoteControlSettingsWidget(Configuration config, IpcProvider ipcProvider, RemoteControlHost remoteControl, FileDialogService fileDialogs)
+    public RemoteControlSettingsWidget(Configuration config, IpcProvider ipcProvider, RemoteControlHost remoteControl, FileDialogService fileDialogs, SongRequestService songRequests)
     {
         Config = config;
         IpcProvider = ipcProvider;
         RemoteControl = remoteControl;
         FileDialogs = fileDialogs;
+        SongRequests = songRequests;
     }
 
     // Subscribed only while the page is visible: Draw (re)subscribes, OnHide drops it.
@@ -113,18 +115,23 @@ internal sealed partial class RemoteControlSettingsWidget : Widget
         if (!card.Open) return;
 
         if (!cfg.RemoteControlEnabled)
-        {
             ImGui.TextDisabled(EnableServerFirstHint);
-            return;
-        }
+        else
+            DrawConnectedClientsTable(sessions);
 
-        using var table = ImRaii.Table("##ConnectedClientsTable", 3,
+        DrawBannedClients();
+    }
+
+    private void DrawConnectedClientsTable(List<ActiveClient> sessions)
+    {
+        using var table = ImRaii.Table("##ConnectedClientsTable", 4,
             ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp);
         if (!table) return;
 
         ImGui.TableSetupColumn("IP Address", ImGuiTableColumnFlags.WidthFixed, 200);
         ImGui.TableSetupColumn("User Agent");
         ImGui.TableSetupColumn("Last Active", ImGuiTableColumnFlags.WidthFixed, 80);
+        ImGui.TableSetupColumn("##actions", ImGuiTableColumnFlags.WidthFixed);
         ImGui.TableHeadersRow();
 
         if (sessions.Count == 0)
@@ -136,6 +143,7 @@ internal sealed partial class RemoteControlSettingsWidget : Widget
             ImGui.TextDisabled("No active sessions");
             ImGui.TableNextColumn();
             ImGui.TextDisabled("-");
+            ImGui.TableNextColumn();
             return;
         }
 
@@ -150,6 +158,9 @@ internal sealed partial class RemoteControlSettingsWidget : Widget
 
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(RemoteControlUi.FormatIdle(session.LastActive));
+
+            ImGui.TableNextColumn();
+            DrawClientBanButton(session);
         }
     }
 

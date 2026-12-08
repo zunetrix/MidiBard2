@@ -398,6 +398,18 @@ internal sealed class SongRequestQueue
         }
     }
 
+    /// <summary>Drops the pending requests that match (for example, everything from a banned person).</summary>
+    public int RemoveWhere(Func<SongRequestEntry, bool> predicate)
+    {
+        lock (_sync)
+        {
+            var removed = _entries.RemoveAll(entry => predicate(entry));
+            if (removed > 0)
+                BumpVersion();
+            return removed;
+        }
+    }
+
     public void ClearCurrentRequest()
     {
         lock (_sync)
@@ -416,6 +428,34 @@ internal sealed class SongRequestQueue
         {
             _lastPlayedBySong[songId] = nowUtc;
             BumpVersion();
+        }
+    }
+
+    /// <summary>Lets a song be requested again right away. False when it had no cooldown entry.</summary>
+    public bool ResetSongCooldown(int songId)
+    {
+        lock (_sync)
+        {
+            if (!_lastPlayedBySong.Remove(songId))
+                return false;
+
+            BumpVersion();
+            return true;
+        }
+    }
+
+    /// <summary>Lets every song be requested again right away. Returns how many entries were cleared.</summary>
+    public int ResetAllSongCooldowns()
+    {
+        lock (_sync)
+        {
+            var count = _lastPlayedBySong.Count;
+            if (count == 0)
+                return 0;
+
+            _lastPlayedBySong.Clear();
+            BumpVersion();
+            return count;
         }
     }
 

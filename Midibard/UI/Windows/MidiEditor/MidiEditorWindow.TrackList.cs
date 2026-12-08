@@ -921,6 +921,12 @@ internal partial class MidiEditorWindow
             RefreshPreviewVoiceLimits();
         }
 
+        if (ImGui.MenuItem("Hide This and Tracks Below"))
+            SetVisibilityFromTrackDown(index, false);
+
+        if (ImGui.MenuItem("Show This and Tracks Below"))
+            SetVisibilityFromTrackDown(index, true);
+
         bool useTrackNameTranspose = displayState.UseTrackNameTranspose;
         if (ImGui.Checkbox($"Track Name Transpose##TrackNameTranspose_{index}", ref useTrackNameTranspose))
             displayState.UseTrackNameTranspose = useTrackNameTranspose;
@@ -928,6 +934,23 @@ internal partial class MidiEditorWindow
         bool useAutoAdapt = displayState.UseAutoAdapt;
         if (ImGui.Checkbox($"Auto Adapt to C3-C6##AutoAdapt_{index}", ref useAutoAdapt))
             displayState.UseAutoAdapt = useAutoAdapt;
+    }
+
+    // Shows or hides the given track and every track after it in the list; the conductor track is skipped.
+    private void SetVisibilityFromTrackDown(int startIndex, bool visible)
+    {
+        if (_previewTracks == null || _file == null) return;
+
+        var changed = false;
+        for (var i = startIndex; i < _previewTracks.Length && i < _file.Tracks.Count; i++)
+        {
+            if (_file.Tracks[i].IsConductorTrack || _previewTracks[i].Visible == visible) continue;
+            _previewTracks[i].Visible = visible;
+            changed = true;
+        }
+
+        if (changed)
+            RefreshPreviewVoiceLimits();
     }
 
     private void TransposeTrackFromContextMenu(int trackIndex, int semitones)

@@ -11,6 +11,15 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.182", "2026-12-08",
+            Added:
+            [
+                "Song Requests: a Cooldowns tab lists the songs that played recently, with a reset per song or for all.",
+                "Song Requests: ban someone from requesting songs, from the queue's right-click menu or the Connected Clients list; unban from the banned list in the Remote Control settings.",
+                "MIDI editor: hide or show a track and every track below it from the track's right-click menu.",
+            ],
+            Changed: [],
+            Removed: []),
         new("1.15.0.180", "2026-12-07",
             Added:
             [

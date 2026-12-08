@@ -57,6 +57,12 @@ internal sealed record SongRequestCooldownResponse(
     int SongId,
     int AvailableInSeconds);
 
+/// <summary>A song in replay cooldown, for the in-game window.</summary>
+internal sealed record SongCooldownInfo(
+    int SongId,
+    string Name,
+    System.TimeSpan Remaining);
+
 internal sealed record SongRequestLimitsResponse(
     int MaxPendingPerRequester,
     int MaxQueueSize,

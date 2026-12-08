@@ -36,7 +36,8 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
     private long _stateVersion = -1;
     private readonly Stopwatch _sinceRefresh = new();
     private string? _loadBlocker;
-    private IReadOnlyList<(string Name, TimeSpan Remaining)> _cooldowns = Array.Empty<(string, TimeSpan)>();
+    private IReadOnlyList<SongCooldownInfo> _cooldowns = Array.Empty<SongCooldownInfo>();
+    private DateTime _cooldownsReadAt = DateTime.UtcNow;
 
     // A load/play is running: the row buttons wait for it.
     private bool _busy;
@@ -94,6 +95,16 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
                     }
                 }
 
+                var cooldownsLabel = _cooldowns.Count > 0 ? $"Cooldowns ({_cooldowns.Count})" : "Cooldowns";
+                using (var cooldownsTab = ImRaii.TabItem(cooldownsLabel + "###SongRequestsCooldownsTab"))
+                {
+                    if (cooldownsTab)
+                    {
+                        ImGuiHelpers.ScaledDummy(0, 2);
+                        DrawCooldownsTab();
+                    }
+                }
+
                 using (var settingsTab = ImRaii.TabItem("Settings###SongRequestsSettingsTab"))
                 {
                     if (settingsTab)
@@ -125,7 +136,8 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
             _loadBlocker = _remote.SongRequestLoadBlocker();
             _cooldowns = Options.SongCooldownMinutes > 0
                 ? _requests.ActiveSongCooldowns()
-                : Array.Empty<(string, TimeSpan)>();
+                : Array.Empty<SongCooldownInfo>();
+            _cooldownsReadAt = DateTime.UtcNow;
         }
         catch (Exception e)
         {

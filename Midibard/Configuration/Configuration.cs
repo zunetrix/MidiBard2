@@ -142,6 +142,11 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     // because the admin page posts that object whole.
     public string SongRequestEmbedOrigins = string.Empty;
 
+    // People who may not send song requests. Local to this client, and outside
+    // SongRequestOptions so a settings post from the admin page can't clear it.
+    [NoSync]
+    public List<RemoteControl.SongRequestBan> SongRequestBans = new();
+
     public GuitarToneMode GuitarToneMode = GuitarToneMode.Off;
     public CompensationModes CompensationMode = CompensationModes.ByInstrumentNote;
     /// <summary>Per-instrument delay compensation overrides (ms). Key = instrument rowId. Empty = use computed averages for all instruments.</summary>

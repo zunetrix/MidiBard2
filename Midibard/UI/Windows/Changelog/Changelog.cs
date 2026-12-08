@@ -11,6 +11,17 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.186", "2026-12-08",
+            Added:
+            [
+                "Post song to chat: {Requester} in the template adds who requested the song, e.g. ♪ {SongName} ♪[[ requested by {Requester}]].",
+                "Song name templates (post song and playlist names): text in [[ ]] shows only when its tokens have a value, e.g. [[{Artist} - ]]{SongName} drops the \" - \" for songs without artist.",
+            ],
+            Changed:
+            [
+                "Post song to chat works for every song of an ensemble with song requests or ensemble play mode, not only the first; the playlist's Send song to chat also works while paused.",
+            ],
+            Removed: []),
         new("1.15.0.183", "2026-12-08",
             Added:
             [

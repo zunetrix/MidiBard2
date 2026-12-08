@@ -8,34 +8,63 @@ namespace MidiBard.Playlist;
 /// </summary>
 public static class SongExtensions
 {
+    private static readonly Regex TemplateToken =
+        new(@"\{(?:(?<name>SongName|Artist|Year|Duration|Comments|Requester)|Tag\[(?<tag>\d+)\])\}", RegexOptions.Compiled);
+
+    private static readonly Regex OptionalSegment =
+        new(@"\[\[(?<inner>.*?)\]\]", RegexOptions.Compiled | RegexOptions.Singleline);
+
     /// <summary>
     /// Format a chat message from a template string using {Token} placeholders
     /// filled from the song's database fields.
-    /// Supported tokens: {SongName} {Artist} {Year} {Duration} {Comments} {Tag[0]} {Tag[1]} ...
+    /// Supported tokens: {SongName} {Artist} {Year} {Duration} {Comments} {Tag[0]} {Tag[1]} ... {Requester}
+    /// (who requested the song, empty when it was not a song request).
+    /// A part in [[ ]] is shown only when every token inside it has a value, e.g.
+    /// "[[{Artist} - ]]{SongName}" leaves out " - " for a song without artist.
     /// </summary>
-    public static string FormatFromTemplate(this Song song, string template)
+    public static string FormatFromTemplate(this Song song, string template, string? requester = null)
     {
         if (string.IsNullOrEmpty(template))
             return string.Empty;
 
-        var result = template;
-        result = result.Replace("{SongName}", song.Name ?? string.Empty);
-        result = result.Replace("{Artist}", song.Artist ?? string.Empty);
-        result = result.Replace("{Year}", song.ReleaseYear > 0 ? song.ReleaseYear.ToString() : string.Empty);
-        result = result.Replace("{Duration}", song.Duration != System.TimeSpan.Zero
-            ? song.Duration.ToString(@"m\:ss") : string.Empty);
-        result = result.Replace("{Comments}", song.Comments ?? string.Empty);
-
-        if (song.Tags != null)
+        string Resolve(Match token)
         {
-            for (int i = 0; i < song.Tags.Count; i++)
-                result = result.Replace($"{{Tag[{i}]}}", song.Tags[i]?.Name ?? string.Empty);
+            if (token.Groups["tag"].Success)
+            {
+                var i = int.Parse(token.Groups["tag"].Value);
+                return song.Tags != null && i < song.Tags.Count ? song.Tags[i]?.Name ?? string.Empty : string.Empty;
+            }
+
+            return token.Groups["name"].Value switch
+            {
+                "SongName" => song.Name ?? string.Empty,
+                "Artist" => song.Artist ?? string.Empty,
+                "Year" => song.ReleaseYear > 0 ? song.ReleaseYear.ToString() : string.Empty,
+                "Duration" => song.Duration != System.TimeSpan.Zero ? song.Duration.ToString(@"m\:ss") : string.Empty,
+                "Comments" => song.Comments ?? string.Empty,
+                "Requester" => requester ?? string.Empty,
+                _ => string.Empty,
+            };
         }
 
-        // Remove any unresolved {Tag[n]} placeholders
-        result = Regex.Replace(result, @"\{Tag\[\d+\]\}", string.Empty);
+        // Optional parts first. Their filled text has "{" masked so the token pass below does not
+        // expand a value that happens to contain a token (a nickname such as "{Artist}").
+        const char maskedBrace = '\u0001';
+        var result = OptionalSegment.Replace(template, segment =>
+        {
+            var anyEmpty = false;
+            var filled = TemplateToken.Replace(segment.Groups["inner"].Value, token =>
+            {
+                var value = Resolve(token);
+                if (string.IsNullOrWhiteSpace(value))
+                    anyEmpty = true;
+                return value;
+            });
+            return anyEmpty ? string.Empty : filled.Replace('{', maskedBrace);
+        });
 
-        return result;
+        result = TemplateToken.Replace(result, Resolve);
+        return result.Replace(maskedBrace, '{');
     }
 
     /// <summary>

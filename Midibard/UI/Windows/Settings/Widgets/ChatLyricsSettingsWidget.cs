@@ -146,13 +146,19 @@ internal sealed class ChatLyricsSettingsWidget : Widget
             {Comments}   - comments
             {Tag[0]}     - first tag
             {Tag[1]}     - second tag  (and so on)
+            {Requester}  - who requested the song (song requests)
+
+        Optional part: text in [[ ]] is sent only when every token inside it
+        has a value (no artist, not a requested song...).
 
         Examples:
             Template:  ♪ {SongName} - {Artist} ♪
             Display:   ♪ Bohemian Rhapsody - Queen ♪
 
-            Template:  Now playing: {SongName}
-            Display:   Now playing: Bohemian Rhapsody
+            Template:  ♪ [[{Artist} - ]]{SongName} ♪[[ requested by {Requester}]]
+            Request:   ♪ Queen - Bohemian Rhapsody ♪ requested by Aaa
+            Playlist:  ♪ Queen - Bohemian Rhapsody ♪
+            No artist: ♪ Bohemian Rhapsody ♪
         """);
     }
 

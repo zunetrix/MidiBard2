@@ -72,9 +72,15 @@ internal sealed class InterfaceSettingsWidget : Widget
                 {Tag[0]}     - first tag
                 {Tag[1]}     - second tag  (and so on)
 
-            Example:
+            Optional part: text in [[ ]] shows only when every token inside it has a value.
+
+            Examples:
                 Template:  {SongName} - {Artist}
                 Display:   Bohemian Rhapsody - Queen
+
+                Template:  [[{Artist} - ]]{SongName}
+                Display:   Queen - Bohemian Rhapsody
+                No artist: Bohemian Rhapsody
             """);
             ImGui.SetNextItemWidth(-1);
             if (ImGui.InputTextWithHint("##PlaylistDisplayTemplate", "File name (e.g. {SongName} - {Artist})", ref cfg.PlaylistDisplayTemplate, 500))

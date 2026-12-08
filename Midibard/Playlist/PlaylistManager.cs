@@ -12,6 +12,7 @@ using MidiBard.Extensions.DryWetMidi;
 using MidiBard.Ipc;
 using MidiBard.Playlist;
 using MidiBard.Playlist.Helpers;
+using MidiBard.RemoteControl;
 using MidiBard.Structs;
 
 namespace MidiBard;
@@ -53,6 +54,7 @@ internal class PlaylistManager
     private readonly Lazy<SongPlayer> _songPlayer;
     private readonly Lazy<SongFlowCoordinator> _songFlow;
     private readonly Lazy<ChatWatcher> _chatWatcher;
+    private readonly Lazy<SongRequestService> _songRequests;
 
     public PlaylistManager(
         Configuration config,
@@ -63,9 +65,11 @@ internal class PlaylistManager
         Lazy<SongLoader> songLoader,
         Lazy<SongPlayer> songPlayer,
         Lazy<SongFlowCoordinator> songFlow,
-        Lazy<ChatWatcher> chatWatcher)
+        Lazy<ChatWatcher> chatWatcher,
+        Lazy<SongRequestService> songRequests)
     {
         _config = config;
+        _songRequests = songRequests;
         _ipc = ipc;
         _database = database;
         _session = session;
@@ -101,7 +105,8 @@ internal class PlaylistManager
             _session,
             _ipc,
             _songPlayer,
-            async (index) => await LoadPlaybackPrivate());
+            async (index) => await LoadPlaybackPrivate(),
+            song => _songRequests.Value.RequesterNameFor(song));
 
         DalamudApi.PluginLog.Debug("[PlaylistManager] All helpers initialized");
 

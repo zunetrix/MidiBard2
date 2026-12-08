@@ -23,6 +23,9 @@ internal class PlaylistUiHelper
     // Callback for loading playback internally
     private readonly Func<int, Task<bool>> _onLoadPlaybackCallback;
 
+    // Who requested a song (song requests), for the {Requester} token; null when not a request
+    private readonly Func<PlaylistSong, string?> _requesterName;
+
     private readonly DatabaseAccessor _database;
 
     public PlaylistUiHelper(
@@ -32,8 +35,10 @@ internal class PlaylistUiHelper
         PlaybackSession session,
         IpcProvider ipc,
         Lazy<SongPlayer> songPlayer,
-        Func<int, Task<bool>> onLoadPlaybackCallback)
+        Func<int, Task<bool>> onLoadPlaybackCallback,
+        Func<PlaylistSong, string?> requesterName)
     {
+        _requesterName = requesterName;
         _songController = songController;
         _database = database;
         _config = config;
@@ -105,10 +110,10 @@ internal class PlaylistUiHelper
     /// </summary>
     public string GetPostSongName()
     {
-        var song = _songController.CurrentPlayingSong?.Song;
-        if (song == null) return string.Empty;
+        var playlistSong = _songController.CurrentPlayingSong;
+        if (playlistSong?.Song == null) return string.Empty;
 
-        return FormatSongName(song);
+        return FormatSongName(playlistSong);
     }
 
     /// <summary>
@@ -120,26 +125,27 @@ internal class PlaylistUiHelper
         if (currentPlaylist == null || !currentPlaylist.IsValidSongIndex(songIndex))
             return string.Empty;
 
-        var song = currentPlaylist.Songs[songIndex].Song;
-        if (song == null) return string.Empty;
+        var playlistSong = currentPlaylist.Songs[songIndex];
+        if (playlistSong.Song == null) return string.Empty;
 
-        return FormatSongName(song);
+        return FormatSongName(playlistSong);
     }
 
-    private string FormatSongName(Song song)
+    private string FormatSongName(PlaylistSong playlistSong)
     {
+        var song = playlistSong.Song;
         var cfg = _config.PostSong;
         return cfg.Mode switch
         {
-            PostSongMode.DatabaseTemplate => FormatTemplate(song, cfg),
+            PostSongMode.DatabaseTemplate => FormatTemplate(song, cfg, _requesterName(playlistSong)),
             PostSongMode.FilepathRegex => FormatRegex(song, cfg),
             _ => string.Empty,
         };
     }
 
-    private static string FormatTemplate(Song song, PostSongConfig cfg)
+    private static string FormatTemplate(Song song, PostSongConfig cfg, string? requester)
     {
-        var result = song.FormatFromTemplate(cfg.Template);
+        var result = song.FormatFromTemplate(cfg.Template, requester);
         if (!string.IsNullOrEmpty(cfg.FindRegex))
         {
             try { result = System.Text.RegularExpressions.Regex.Replace(result, cfg.FindRegex, cfg.Replacement); }

@@ -228,6 +228,28 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         }
     }
 
+    /// <summary>
+    /// Who requested <paramref name="song"/>, when it is the song the last request loaded; null for a
+    /// regular playlist song and for requests the performer added in game.
+    /// </summary>
+    public string? RequesterNameFor(PlaylistSong? song)
+    {
+        if (song == null)
+            return null;
+
+        SongRequestEntry? request;
+        lock (_navigationSync)
+        {
+            if (!ReferenceEquals(song, _requestSong))
+                return null;
+            request = Queue.CurrentRequest;
+        }
+
+        return request == null || request.RequesterId == SongRequestQueue.PerformerRequesterId
+            ? null
+            : request.RequesterName;
+    }
+
     /// <summary>Records that the current song finished, for the song cooldown.</summary>
     public void OnCurrentSongFinished()
     {

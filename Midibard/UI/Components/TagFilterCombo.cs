@@ -8,8 +8,6 @@ using Dalamud.Interface;
 using MidiBard.Playlist;
 using MidiBard.Resources;
 
-using ZuneCommon.Ui;
-
 namespace MidiBard;
 
 /// <summary>

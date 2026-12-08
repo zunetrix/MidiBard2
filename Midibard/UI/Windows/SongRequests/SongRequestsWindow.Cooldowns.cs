@@ -6,9 +6,6 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
-using MidiBard.RemoteControl;
-using MidiBard.Resources;
-
 namespace MidiBard;
 
 internal sealed partial class SongRequestsWindow

@@ -8,8 +8,6 @@ using MidiBard.Playlist;
 using MidiBard.Playlist.Helpers;
 using MidiBard.Playlist.Services;
 
-using ZuneCommon.Hosting;
-
 namespace MidiBard;
 
 /// <summary>

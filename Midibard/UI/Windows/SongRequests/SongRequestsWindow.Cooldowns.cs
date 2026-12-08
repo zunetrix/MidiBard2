@@ -37,9 +37,7 @@ internal sealed partial class SongRequestsWindow
         ImGui.SameLine(ImGui.GetContentRegionMax().X - resetWidth);
         using (ImRaii.Disabled(cooldowns.Count == 0))
         {
-            if (ImUi.IconButtonStyled(FontAwesomeIcon.Undo, ImUiTone.Danger, "##SongRequestsResetAllCooldowns",
-                    "Reset every cooldown: all songs can be requested again\n" + Language.common_tooltip_confirm) &&
-                ImGui.GetIO().KeyCtrl)
+            if (ImUi.GuardIconButton(FontAwesomeIcon.Undo, "##SongRequestsResetAllCooldowns", tooltip: "Reset every cooldown: all songs can be requested again", tone: ImUiTone.Danger))
             {
                 var count = _requests.ResetAllSongCooldowns();
                 _stateVersion = -1;

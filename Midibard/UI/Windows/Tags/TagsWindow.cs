@@ -328,10 +328,9 @@ internal class TagsWindow : ThemedWindow, IDisposable
             BeginMerge([tag.Id]);
 
         ImGui.SameLine();
-        if (ImUi.IconButton(FontAwesomeIcon.TrashAlt, "##DeleteTagBtn", Language.common_tooltip_confirm))
+        if (ImUi.GuardIconButton(FontAwesomeIcon.TrashAlt, "##DeleteTagBtn"))
         {
-            if (ImGui.GetIO().KeyCtrl)
-                _ = RunAsync(() => DeleteTagsAsync([tag.Id]), $"Deleting the {tag.Name} tag...");
+            _ = RunAsync(() => DeleteTagsAsync([tag.Id]), $"Deleting the {tag.Name} tag...");
         }
     }
 

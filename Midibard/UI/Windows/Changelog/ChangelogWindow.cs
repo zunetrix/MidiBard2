@@ -4,16 +4,20 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
+using MidiBard.Ipc;
+
 namespace MidiBard;
 
 /// <summary>What's new: opens on login after an update (see <see cref="Changelog"/>), and with /midibard changelog or from Settings > About.</summary>
 internal class ChangelogWindow : ThemedWindow
 {
     private readonly Configuration _config;
+    private readonly IpcProvider _ipc;
 
-    public ChangelogWindow(Configuration config) : base($"{Plugin.Name} - What's new###MidiBardChangelogWindow")
+    public ChangelogWindow(Configuration config, IpcProvider ipc) : base($"{Plugin.Name} - What's new###MidiBardChangelogWindow")
     {
         _config = config;
+        _ipc = ipc;
 
         Size = ImGuiHelpers.ScaledVector2(560, 460);
         SizeCondition = ImGuiCond.FirstUseEver;
@@ -50,6 +54,7 @@ internal class ChangelogWindow : ThemedWindow
         {
             _config.LastSeenChangelogVersion = dontShow ? Changelog.Latest.Version : string.Empty;
             _config.Save();
+            _ipc.SyncChangelogSeen(_config.LastSeenChangelogVersion);
         }
         ImUi.ToolTip($"Open it again at any time with {PluginCommandManager.Root} changelog or from Settings > About");
 

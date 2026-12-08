@@ -158,13 +158,10 @@ internal sealed class InterfaceSettingsWidget : Widget
                         WindowsApi.OpenFolder(cfg.PinnedImportFolders[i]);
 
                     ImGui.SameLine();
-                    if (ImUi.IconButtonStyled(FontAwesomeIcon.TrashAlt, ImUiTone.Danger, $"##RemovePinned_{i}", Language.common_tooltip_confirm))
+                    if (ImUi.GuardIconButton(FontAwesomeIcon.TrashAlt, $"##RemovePinned_{i}", tone: ImUiTone.Danger))
                     {
-                        if (ImGui.GetIO().KeyCtrl)
-                        {
-                            cfg.PinnedImportFolders.SafeRemoveAt(i);
-                            FileDialogService.OverwriteCustomPinnedFolders(cfg.PinnedImportFolders);
-                        }
+                        cfg.PinnedImportFolders.SafeRemoveAt(i);
+                        FileDialogService.OverwriteCustomPinnedFolders(cfg.PinnedImportFolders);
                     }
 
                     ImGui.PopID();

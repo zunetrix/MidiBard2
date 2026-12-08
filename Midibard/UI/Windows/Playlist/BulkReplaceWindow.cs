@@ -120,12 +120,10 @@ internal class BulkReplaceWindow : ThemedWindow
 
         using (ImRaii.Disabled(applyDisabled))
         {
-            if (ImGui.Button($"{Language.common_action_apply}##BulkReplaceApply"))
+            if (ImUi.GuardButton($"{Language.common_action_apply}##BulkReplaceApply"))
             {
-                if (ImGui.GetIO().KeyCtrl)
-                    StartBulkReplace(_oldPrefix, _newPrefix);
+                StartBulkReplace(_oldPrefix, _newPrefix);
             }
-            ImUi.ToolTip(Language.common_tooltip_confirm);
         }
 
         ImGui.SameLine();

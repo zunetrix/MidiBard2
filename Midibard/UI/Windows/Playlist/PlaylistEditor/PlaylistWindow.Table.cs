@@ -311,12 +311,9 @@ internal partial class PlaylistWindow
 
             // Actions column - always visible
             ImGui.TableNextColumn();
-            if (ImUi.IconButton(FontAwesomeIcon.TrashAlt, $"##RemoveSongBtn_{song.Id}", Language.common_tooltip_confirm))
+            if (ImUi.GuardIconButton(FontAwesomeIcon.TrashAlt, $"##RemoveSongBtn_{song.Id}"))
             {
-                if (ImGui.GetIO().KeyCtrl)
-                {
-                    _ = DeleteSongAsync(song.Id);
-                }
+                _ = DeleteSongAsync(song.Id);
             }
 
             ImGui.SameLine();
@@ -545,11 +542,9 @@ internal partial class PlaylistWindow
         ImGui.Separator();
         ImGui.Spacing();
 
-        if (ImGui.MenuItem(Language.playlist_menu_remove_song))
+        if (ImUi.GuardMenuItem(Language.playlist_menu_remove_song))
         {
-            if (ImGui.GetIO().KeyCtrl)
-                _ = DeleteSongAsync(song.Id);
+            _ = DeleteSongAsync(song.Id);
         }
-        ImUi.ToolTip(Language.common_tooltip_confirm);
     }
 }

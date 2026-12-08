@@ -53,18 +53,14 @@ internal partial class PlaylistWindow
         ImGui.Text(Language.playlist_clear_desc);
         ImGui.Text(string.Format(Language.playlist_clear_count, PlaylistSongs.Count));
         ImGui.Spacing();
-        if (ImUi.ButtonStyled(Language.playlist_clear_btn, ImUiTone.Danger))
+        if (ImUi.GuardButton(Language.playlist_clear_btn, tone: ImUiTone.Danger))
         {
-            if (ImGui.GetIO().KeyCtrl)
+            if (_selectedPlaylist != null)
             {
-                if (_selectedPlaylist != null)
-                {
-                    _ = ClearPlaylistAsync(_selectedPlaylist.Id);
-                }
-                ImGui.CloseCurrentPopup();
+                _ = ClearPlaylistAsync(_selectedPlaylist.Id);
             }
+            ImGui.CloseCurrentPopup();
         }
-        ImUi.ToolTip(Language.common_tooltip_confirm);
 
         ImGui.SameLine();
         if (ImGui.Button(Language.common_action_cancel))

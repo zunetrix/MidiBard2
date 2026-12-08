@@ -138,11 +138,9 @@ internal partial class MidiEditorWindow
                 ClearEventSelection();
 
             ImGui.SameLine();
-            if (ImUi.IconButtonStyled(FontAwesomeIcon.Trash, ImUiTone.Danger, "##batchDelEvs",
-                MidiEditorOperationHelp.EventDeleteSelected))
+            if (ImUi.GuardIconButton(FontAwesomeIcon.Trash, "##batchDelEvs", tooltip: MidiEditorOperationHelp.EventDeleteSelected, tone: ImUiTone.Danger))
             {
-                if (ImGui.GetIO().KeyCtrl)
-                    DeleteSelectedEvents();
+                DeleteSelectedEvents();
             }
         }
 
@@ -259,21 +257,18 @@ internal partial class MidiEditorWindow
 
         ImGui.SameLine();
 
-        if (ImUi.IconButton(FontAwesomeIcon.Trash, "##delEv", MidiEditorOperationHelp.EventDelete))
+        if (ImUi.GuardIconButton(FontAwesomeIcon.Trash, "##delEv", tooltip: MidiEditorOperationHelp.EventDelete))
         {
-            if (ImGui.GetIO().KeyCtrl)
-            {
-                var result = _editorCommandExecutor.Execute(
-                    new DeleteEventCommand(),
-                    CreateEditorCommandContext(),
-                    new DeleteEventOptions(
-                        _selectedTrackIndex,
-                        EventSelectionKey.FromEvent(index, ev)));
-                if (result.Succeeded)
-                    ApplyEditorCommandRefreshHints();
-                ImGui.PopID();
-                return;
-            }
+            var result = _editorCommandExecutor.Execute(
+                new DeleteEventCommand(),
+                CreateEditorCommandContext(),
+                new DeleteEventOptions(
+                    _selectedTrackIndex,
+                    EventSelectionKey.FromEvent(index, ev)));
+            if (result.Succeeded)
+                ApplyEditorCommandRefreshHints();
+            ImGui.PopID();
+            return;
         }
 
         // Scroll this row into view when triggered by piano roll click

@@ -54,10 +54,9 @@ internal partial class PlaylistWindow
             }
 
             ImGui.SameLine();
-            if (ImUi.IconButton(FontAwesomeIcon.Eraser, "##ResetPlayedStatusBtn", Language.playlist_tooltip_reset_played, size: Style.Dimensions.ButtonLarge))
+            if (ImUi.GuardIconButton(FontAwesomeIcon.Eraser, "##ResetPlayedStatusBtn", tooltip: Language.playlist_tooltip_reset_played, size: Style.Dimensions.ButtonLarge))
             {
-                if (ImGui.GetIO().KeyCtrl)
-                    _ = ResetPlaylistSongsPlayedStatusAsync();
+                _ = ResetPlaylistSongsPlayedStatusAsync();
             }
 
             // ImGui.SameLine();

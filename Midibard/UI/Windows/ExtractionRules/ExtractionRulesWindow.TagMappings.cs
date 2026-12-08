@@ -124,7 +124,7 @@ internal partial class ExtractionRulesWindow
                 ImGui.SameLine();
             }
 
-            if (ImUi.IconButton(FontAwesomeIcon.TrashAlt, "##delete", Language.common_tooltip_confirm) && ImGui.GetIO().KeyCtrl)
+            if (ImUi.GuardIconButton(FontAwesomeIcon.TrashAlt, "##delete"))
             {
                 mappings.RemoveAt(i);
                 IpcProvider.SyncAllSettings();

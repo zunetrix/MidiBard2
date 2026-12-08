@@ -28,15 +28,11 @@ internal partial class SongsWindow
         ImGui.Text(Language.songs_popup_delete_all_body2);
         ImGui.Spacing();
 
-        if (ImUi.ButtonStyled($"{Language.songs_popup_delete_all_btn}##DeleteAllSongsConfirmBtn", ImUiTone.Danger))
+        if (ImUi.GuardButton($"{Language.songs_popup_delete_all_btn}##DeleteAllSongsConfirmBtn", tone: ImUiTone.Danger))
         {
-            if (ImGui.GetIO().KeyCtrl)
-            {
-                _ = DeleteAllSongsAsync();
-                ImGui.CloseCurrentPopup();
-            }
+            _ = DeleteAllSongsAsync();
+            ImGui.CloseCurrentPopup();
         }
-        ImUi.ToolTip(Language.common_tooltip_confirm);
 
         ImGui.SameLine();
         if (ImGui.Button(Language.common_action_cancel))

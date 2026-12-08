@@ -12,7 +12,7 @@ internal static partial class MidiEditorOperationHelp
         "Clear event selection.";
 
     public const string EventDeleteSelected =
-        "Hold Ctrl to delete selected events.";
+        "Delete the selected events.";
 
     public const string EventScrollTo =
         "Scroll the piano roll to this event.";
@@ -24,5 +24,5 @@ internal static partial class MidiEditorOperationHelp
         "No editor for this event type.";
 
     public const string EventDelete =
-        "Hold Ctrl to delete this event.";
+        "Delete this event.";
 }

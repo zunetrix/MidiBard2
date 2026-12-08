@@ -35,10 +35,7 @@ internal sealed partial class RemoteControlSettingsWidget
             return;
         }
 
-        if (ImUi.IconButtonStyled(FontAwesomeIcon.Ban, ImUiTone.Danger, "##ban",
-                "Ban: this address can no longer request songs (the pages still open)\n" +
-                "and its pending requests are removed.\n" + Language.common_tooltip_confirm) &&
-            ImGui.GetIO().KeyCtrl)
+        if (ImUi.GuardIconButton(FontAwesomeIcon.Ban, "##ban", tooltip: "Ban: this address can no longer request songs (the pages still open)\n" + "and its pending requests are removed.", tone: ImUiTone.Danger))
         {
             SongRequests.Ban(session.Address, null, session.Address);
         }

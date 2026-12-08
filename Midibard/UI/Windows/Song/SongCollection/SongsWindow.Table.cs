@@ -266,12 +266,9 @@ internal partial class SongsWindow
 
             // Actions column - always visible
             ImGui.TableNextColumn();
-            if (ImUi.IconButton(FontAwesomeIcon.TrashAlt, $"##DeleteSongBtn_{songIndex}", Language.common_tooltip_confirm))
+            if (ImUi.GuardIconButton(FontAwesomeIcon.TrashAlt, $"##DeleteSongBtn_{songIndex}"))
             {
-                if (ImGui.GetIO().KeyCtrl)
-                {
-                    _ = DeleteSongAsync(song.Id);
-                }
+                _ = DeleteSongAsync(song.Id);
             }
 
             ImGui.SameLine();

@@ -169,12 +169,11 @@ internal class BackupWindow : ThemedWindow
         {
             ImGui.TextColored(Style.Colors.Orange, string.Format(Language.backup_cleanup_pending, pending));
             ImGui.SameLine();
-            if (ImGui.SmallButton(Language.backup_cleanup_apply + "##BackupCleanupNow") && ImGui.GetIO().KeyCtrl)
+            if (ImUi.GuardButton(Language.backup_cleanup_apply + "##BackupCleanupNow"))
             {
                 BackupService.ApplyRetention(cfg.DefaultBackupFolder, cfg.MaxBackupCount, cfg.BackupDailyRetentionDays);
                 ReloadBackups();
             }
-            ImUi.ToolTip(Language.common_tooltip_confirm);
         }
     }
 
@@ -252,8 +251,7 @@ internal class BackupWindow : ThemedWindow
                 RequestRestore(backup.FullName, external: false);
 
             ImGui.SameLine();
-            if (ImUi.IconButton(FontAwesomeIcon.TrashAlt, "##delete", Language.common_tooltip_confirm)
-                && ImGui.GetIO().KeyCtrl)
+            if (ImUi.GuardIconButton(FontAwesomeIcon.TrashAlt, "##delete"))
                 DeleteBackup(backup.FullName);
         }
     }

@@ -383,10 +383,9 @@ internal sealed partial class EnsembleSettingsWidget : Widget
         }
 
         ImGui.SameLine();
-        if (ImUi.IconButtonStyled(FontAwesomeIcon.RedoAlt, ImUiTone.Danger, "##BtnResetDefaultPerformerFolder", Language.ensemble_settings_reset_default_performer + "\n" + Language.common_tooltip_confirm))
+        if (ImUi.GuardIconButton(FontAwesomeIcon.RedoAlt, "##BtnResetDefaultPerformerFolder", tooltip: Language.ensemble_settings_reset_default_performer, tone: ImUiTone.Danger))
         {
-            if (ImGui.GetIO().KeyCtrl)
-                MidiFileConfigManager.ResetDefaultPerformer();
+            MidiFileConfigManager.ResetDefaultPerformer();
         }
 
         ImGui.Spacing();
@@ -457,7 +456,7 @@ internal sealed partial class EnsembleSettingsWidget : Widget
                         toSwap = (cid, performers[i + 1]);
                 }
                 ImGui.SameLine();
-                if (ImUi.IconButtonStyled(FontAwesomeIcon.TrashAlt, ImUiTone.Danger, "##remove", Language.common_tooltip_confirm) && ImGui.GetIO().KeyCtrl)
+                if (ImUi.GuardIconButton(FontAwesomeIcon.TrashAlt, "##remove", tone: ImUiTone.Danger))
                     toRemove = cid;
             }
 
@@ -768,13 +767,10 @@ internal sealed partial class EnsembleSettingsWidget : Widget
                         IpcProvider.SyncAllSettings();
                     }
                     ImGui.SameLine();
-                    if (ImUi.IconButtonStyled(FontAwesomeIcon.TrashAlt, ImUiTone.Danger, $"##RemoveMember_{i}", Language.common_tooltip_confirm))
+                    if (ImUi.GuardIconButton(FontAwesomeIcon.TrashAlt, $"##RemoveMember_{i}", tone: ImUiTone.Danger))
                     {
-                        if (ImGui.GetIO().KeyCtrl)
-                        {
-                            cfg.EnsembleMemberConfigs.SafeRemoveAt(i);
-                            IpcProvider.SyncAllSettings();
-                        }
+                        cfg.EnsembleMemberConfigs.SafeRemoveAt(i);
+                        IpcProvider.SyncAllSettings();
                     }
 
                     ImGui.PopID();

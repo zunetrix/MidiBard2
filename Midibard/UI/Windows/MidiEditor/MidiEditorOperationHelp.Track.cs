@@ -12,7 +12,7 @@ internal static partial class MidiEditorOperationHelp
         "Clear track selection.";
 
     public const string TrackDeleteSelected =
-        "Hold Ctrl to delete selected tracks.";
+        "Delete the selected tracks.";
 
     public const string TrackDragToReorder =
         "Drag to reorder.";
@@ -42,7 +42,7 @@ internal static partial class MidiEditorOperationHelp
         "Unknown instrument.";
 
     public const string TrackDelete =
-        "Hold Ctrl to delete this track.";
+        "Delete this track.";
 
     public const string Transpose =
         "Move selected track notes by semitone amount. Use the note range fields to affect only low, playable, or high note bands.";

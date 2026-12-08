@@ -415,16 +415,13 @@ internal partial class ExtractionRulesWindow : ThemedWindow, IDisposable
             }
 
             ImGui.SameLine();
-            if (ImUi.IconButton(FontAwesomeIcon.TrashAlt, $"##DelRule_{i}", Language.common_tooltip_confirm))
+            if (ImUi.GuardIconButton(FontAwesomeIcon.TrashAlt, $"##DelRule_{i}"))
             {
-                if (ImGui.GetIO().KeyCtrl)
-                {
-                    rules.SafeRemoveAt(i);
-                    IpcProvider.SyncAllSettings();
-                    _testResults = null;
-                    ImGui.PopID();
-                    break;
-                }
+                rules.SafeRemoveAt(i);
+                IpcProvider.SyncAllSettings();
+                _testResults = null;
+                ImGui.PopID();
+                break;
             }
 
             DrawEditRulePopup();

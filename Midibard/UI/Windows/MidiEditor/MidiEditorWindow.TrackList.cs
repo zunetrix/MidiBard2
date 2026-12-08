@@ -77,11 +77,9 @@ internal partial class MidiEditorWindow
                 ClearTrackSelection();
 
             ImGui.SameLine();
-            if (ImUi.IconButtonStyled(FontAwesomeIcon.Trash, ImUiTone.Danger, "##batchDelTracks",
-               MidiEditorOperationHelp.TrackDeleteSelected))
+            if (ImUi.GuardIconButton(FontAwesomeIcon.Trash, "##batchDelTracks", tooltip: MidiEditorOperationHelp.TrackDeleteSelected, tone: ImUiTone.Danger))
             {
-                if (ImGui.GetIO().KeyCtrl)
-                    DeleteSelectedTracks();
+                DeleteSelectedTracks();
             }
         }
 
@@ -650,9 +648,9 @@ internal partial class MidiEditorWindow
 
             ImGui.SameLine();
 
-            if (ImUi.IconButton(FontAwesomeIcon.Trash, "##delTrack", MidiEditorOperationHelp.TrackDelete))
+            if (ImUi.GuardIconButton(FontAwesomeIcon.Trash, "##delTrack", tooltip: MidiEditorOperationHelp.TrackDelete))
             {
-                if (ImGui.GetIO().KeyCtrl && !track.IsConductorTrack)
+                if (!track.IsConductorTrack)
                 {
                     var result = _editorCommandExecutor.Execute(
                         new DeleteTracksCommand(),
@@ -891,10 +889,7 @@ internal partial class MidiEditorWindow
             return;
         }
 
-        var ctrlHeld = ImGui.GetIO().KeyCtrl;
-        var label = ctrlHeld ? "Delete Track" : "Hold Ctrl to Delete Track";
-
-        if (ImGui.MenuItem(label, default, false, ctrlHeld))
+        if (ImUi.GuardMenuItem("Delete Track"))
         {
             var result = _editorCommandExecutor.Execute(
                 new DeleteTracksCommand(),

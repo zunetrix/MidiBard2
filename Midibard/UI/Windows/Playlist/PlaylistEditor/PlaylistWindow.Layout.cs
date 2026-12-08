@@ -92,14 +92,10 @@ internal partial class PlaylistWindow
         }
 
         ImGui.SameLine();
-        if (ImUi.IconButton(FontAwesomeIcon.TrashAlt, "##DeletePlaylistBtn", Language.playlist_delete))
+        if (ImUi.GuardIconButton(FontAwesomeIcon.TrashAlt, "##DeletePlaylistBtn", tooltip: Language.playlist_delete))
         {
-            if (ImGui.GetIO().KeyCtrl)
-            {
-                DeleteSelectedPlaylistAsync();
-            }
+            DeleteSelectedPlaylistAsync();
         }
-        ImUi.ToolTip(Language.common_tooltip_confirm);
 
         ImGui.SameLine();
         if (ImUi.IconButton(FontAwesomeIcon.Edit, "##EditPlaylistBtn", Language.playlist_tooltip_edit_name))

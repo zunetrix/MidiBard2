@@ -35,6 +35,8 @@ public enum IpcMessageType
     LoadTempPlaylist,
 
     ArmHeartbeatSync,
+
+    ChangelogSeen,
 }
 
 enum PlaylistOperation

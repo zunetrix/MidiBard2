@@ -14,6 +14,7 @@ internal sealed partial class SettingsIpcHandler : IIpcHandler
     private readonly MidiFileConfigManager _midiFileConfigManager;
     private readonly PlaybackSession _session;
     private readonly IUiNavigator _ui;
+    private readonly WindowManager _windows;
 
     [IpcHandle(IpcMessageType.SyncAllSettings)]
     private void HandleSyncAllSettings(IpcMessage message)
@@ -32,6 +33,15 @@ internal sealed partial class SettingsIpcHandler : IIpcHandler
         // saved playlist, and loading it ends Temp mode.
         if (_config.TempPlaylistMode && _navigator.CurrentPlaylist?.IsTemp != true)
             _playlistManager.EnterTempPlaylist();
+    }
+
+    [IpcHandle(IpcMessageType.ChangelogSeen)]
+    private void HandleChangelogSeen(IpcMessage message)
+    {
+        // the sender saved the file; keep the value in memory so this client does not write the old one back
+        _config.LastSeenChangelogVersion = message.StringData[0];
+        if (!Changelog.HasUnseen(_config))
+            _windows.Close<ChangelogWindow>();
     }
 
     [IpcHandle(IpcMessageType.UpdateDefaultPerformer)]

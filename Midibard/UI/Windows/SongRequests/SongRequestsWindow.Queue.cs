@@ -86,9 +86,7 @@ internal sealed partial class SongRequestsWindow
         ImGui.SameLine(ImGui.GetContentRegionMax().X - clearWidth);
         using (ImRaii.Disabled(queue.Count == 0))
         {
-            if (ImUi.IconButtonStyled(FontAwesomeIcon.TrashAlt, ImUiTone.Danger, "##SongRequestsClearAll",
-                    "Remove every pending request\n" + Language.common_tooltip_confirm) &&
-                ImGui.GetIO().KeyCtrl)
+            if (ImUi.GuardIconButton(FontAwesomeIcon.TrashAlt, "##SongRequestsClearAll", tooltip: "Remove every pending request", tone: ImUiTone.Danger))
             {
                 _requests.Queue.Clear();
             }
@@ -236,16 +234,16 @@ internal sealed partial class SongRequestsWindow
             _requests.Queue.Remove(item.RequestId);
 
         var inGame = item.ClientAddress == SongRequestQueue.PerformerAddress;
-        var ctrlHeld = ImGui.GetIO().KeyCtrl;
-        if (ImGui.MenuItem(ctrlHeld ? $"Ban {item.RequestedBy}" : $"Hold Ctrl to ban {item.RequestedBy}", false, !inGame && ctrlHeld))
+        bool ban;
+        using (ImRaii.Disabled(inGame))
+            ban = ImUi.GuardMenuItem($"Ban {item.RequestedBy}", inGame ? null
+                : "Blocks new requests from this browser and address (the page still opens).\nUnban in Settings > Remote Control > Connected Clients.");
+        if (ban)
         {
             var removed = _requests.BanRequester(item.RequestId);
             if (removed != null)
                 _message.ShowSuccess($"Banned {item.RequestedBy}: {removed} pending {(removed == 1 ? "request" : "requests")} removed.");
         }
-
-        if (!inGame)
-            ImUi.ToolTip("Blocks new requests from this browser and address (the page still opens).\nUnban in Settings > Remote Control > Connected Clients.");
     }
 
     private void DrawRowActions(SongRequestAdminQueueItemResponse item, int index, int count, string? loadBlocker)
@@ -278,8 +276,7 @@ internal sealed partial class SongRequestsWindow
         }
 
         ImGui.SameLine();
-        if (ImUi.IconButtonStyled(FontAwesomeIcon.Times, ImUiTone.Danger, "##remove", "Remove\n" + Language.common_tooltip_confirm) &&
-            ImGui.GetIO().KeyCtrl)
+        if (ImUi.GuardIconButton(FontAwesomeIcon.Times, "##remove", tooltip: "Remove", tone: ImUiTone.Danger))
         {
             _requests.Queue.Remove(item.RequestId);
         }

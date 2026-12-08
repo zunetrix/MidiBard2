@@ -54,6 +54,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         pluginInterface.Create<DalamudApi>();
         ZuneCommonServices.Initialize(pluginInterface);
         Chat.PrintPrefix = "[MidiBard]";
+        ImUi.GuardHint = key => key == ImUiGuardKey.Ctrl ? Language.common_tooltip_confirm : ImUi.DefaultGuardHint(key);
         InstrumentHelper.Initialize();
         _config = pluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         _config.Initialize(pluginInterface);

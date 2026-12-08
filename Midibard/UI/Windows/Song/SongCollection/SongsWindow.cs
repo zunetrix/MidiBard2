@@ -63,7 +63,7 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
     private string _filterYear = string.Empty;
     private string _filterFilePath = string.Empty;
     private string _filterComments = string.Empty;
-    private string _filterTags = string.Empty;
+    private readonly HashSet<string> _filterTags = TagFilterCombo.NewFilter();
 
     // Sort state
     private SongSortColumn? _sortCol = null;

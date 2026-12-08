@@ -3527,25 +3527,32 @@ internal class Language
             return ResourceManager.GetString("ensemble_settings_col_options", resourceCulture);
         }
     }
-    internal static string ensemble_settings_unlink_member
+    internal static string ensemble_settings_col_linked
     {
         get
         {
-            return ResourceManager.GetString("ensemble_settings_unlink_member", resourceCulture);
+            return ResourceManager.GetString("ensemble_settings_col_linked", resourceCulture);
         }
     }
-    internal static string ensemble_settings_link_member
+    internal static string ensemble_settings_linked_none
     {
         get
         {
-            return ResourceManager.GetString("ensemble_settings_link_member", resourceCulture);
+            return ResourceManager.GetString("ensemble_settings_linked_none", resourceCulture);
         }
     }
-    internal static string ensemble_settings_associate_with
+    internal static string ensemble_settings_linked_has_own
     {
         get
         {
-            return ResourceManager.GetString("ensemble_settings_associate_with", resourceCulture);
+            return ResourceManager.GetString("ensemble_settings_linked_has_own", resourceCulture);
+        }
+    }
+    internal static string ensemble_settings_linked_to
+    {
+        get
+        {
+            return ResourceManager.GetString("ensemble_settings_linked_to", resourceCulture);
         }
     }
     internal static string ensemble_settings_edit_individual_rules

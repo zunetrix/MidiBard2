@@ -180,19 +180,8 @@ internal partial class SongsWindow
             ImGui.TableHeader($"##SongsWindowColumns.Tags");
             ImGui.SameLine(0, 0);
             ImGui.Text(Language.common_label_tags);
-            ImGui.SetNextItemWidth(-1);
-            if (ImUi.SearchCombo("##filterTags", _availableTagNames, ref _filterTags, maxVisible: 10))
+            if (TagFilterCombo.Draw("##filterTags", _availableTagNames, _filterTags))
                 Search();
-            if (!string.IsNullOrEmpty(_filterTags))
-            {
-                ImGui.SameLine();
-                ImGui.SetNextItemWidth(-1);
-                if (ImUi.IconButtonStyled(FontAwesomeIcon.Times, ImUiTone.Danger, "##ClearTagFilter", Language.common_tooltip_clear_filter))
-                {
-                    _filterTags = string.Empty;
-                    Search();
-                }
-            }
         }
         if (Config.SongsWindowColumns.Comments)
         {

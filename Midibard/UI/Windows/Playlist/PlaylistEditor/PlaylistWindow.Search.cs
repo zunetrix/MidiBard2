@@ -17,7 +17,7 @@ internal partial class PlaylistWindow
         !string.IsNullOrEmpty(_filterYear) ||
         !string.IsNullOrEmpty(_filterFilePath) ||
         !string.IsNullOrEmpty(_filterComments) ||
-        !string.IsNullOrEmpty(_filterTags);
+        _filterTags.Count > 0;
 
     private void ClearFiltersAndSort()
     {
@@ -27,7 +27,7 @@ internal partial class PlaylistWindow
         _filterYear = string.Empty;
         _filterFilePath = string.Empty;
         _filterComments = string.Empty;
-        _filterTags = string.Empty;
+        _filterTags.Clear();
         _filterPlayed = 0;
         _sortCol = null;
         _sortAsc = true;
@@ -59,12 +59,8 @@ internal partial class PlaylistWindow
                 return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(_filterTags))
-        {
-            var hasTags = song.Tags.Count > 0 &&
-                song.Tags.Any(t => t.Name?.Contains(_filterTags, StringComparison.OrdinalIgnoreCase) ?? false);
-            if (!hasTags) return false;
-        }
+        if (!TagFilterCombo.Matches(song, _filterTags))
+            return false;
 
         if (_filterPlayed != 0)
         {

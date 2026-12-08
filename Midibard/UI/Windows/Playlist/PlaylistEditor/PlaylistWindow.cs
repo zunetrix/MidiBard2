@@ -64,7 +64,7 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
     private string _filterName = string.Empty;
     private string _filterArtist = string.Empty;
     private string _filterYear = string.Empty;
-    private string _filterTags = string.Empty;
+    private readonly HashSet<string> _filterTags = TagFilterCombo.NewFilter();
     private string _filterComments = string.Empty;
     private string _filterFilePath = string.Empty;
     // 0 = all, 1 = played only, 2 = not played

@@ -15,12 +15,13 @@ internal partial class SongsWindow
         !string.IsNullOrEmpty(_filterYear) ||
         !string.IsNullOrEmpty(_filterFilePath) ||
         !string.IsNullOrEmpty(_filterComments) ||
-        !string.IsNullOrEmpty(_filterTags);
+        _filterTags.Count > 0;
 
-    /// <summary>Filters the list to the songs whose tags contain <paramref name="tagName"/> (the tags column filter).</summary>
+    /// <summary>Filters the list to the songs tagged <paramref name="tagName"/> (the tags column filter).</summary>
     public void FilterByTag(string tagName)
     {
-        _filterTags = tagName;
+        _filterTags.Clear();
+        if (!string.IsNullOrEmpty(tagName)) _filterTags.Add(tagName);
         Search();
     }
 
@@ -32,7 +33,7 @@ internal partial class SongsWindow
         _filterYear = string.Empty;
         _filterFilePath = string.Empty;
         _filterComments = string.Empty;
-        _filterTags = string.Empty;
+        _filterTags.Clear();
         _sortCol = null;
         _sortAsc = true;
         ApplySortSongs();
@@ -69,8 +70,7 @@ internal partial class SongsWindow
             !(song.Comments?.Contains(_filterComments, StringComparison.OrdinalIgnoreCase) ?? false))
             return false;
 
-        if (!string.IsNullOrWhiteSpace(_filterTags) &&
-            !song.Tags.Any(t => t.Name?.Contains(_filterTags, StringComparison.OrdinalIgnoreCase) ?? false))
+        if (!TagFilterCombo.Matches(song, _filterTags))
             return false;
 
         return true;

@@ -221,18 +221,8 @@ internal partial class PlaylistWindow
             ImGui.TableHeader($"##PlaylistWindowColumns.Tags");
             ImGui.SameLine(0, 0);
             ImGui.Text(Language.common_label_tags);
-            ImGui.SetNextItemWidth(-1);
-            if (ImUi.SearchCombo("##PLfilterTags", _availableTagNames, ref _filterTags, maxVisible: 10))
+            if (TagFilterCombo.Draw("##PLfilterTags", _availableTagNames, _filterTags))
                 SearchSongs();
-            if (!string.IsNullOrEmpty(_filterTags))
-            {
-                ImGui.SameLine();
-                if (ImUi.IconButtonStyled(FontAwesomeIcon.Times, ImUiTone.Danger, "##ClearPLTagFilter", Language.common_tooltip_clear_filter))
-                {
-                    _filterTags = string.Empty;
-                    SearchSongs();
-                }
-            }
         }
         if (Config.PlaylistWindowColumns.Comments)
         {

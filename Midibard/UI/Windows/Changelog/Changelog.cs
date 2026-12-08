@@ -11,6 +11,16 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.183", "2026-12-08",
+            Added:
+            [
+                "Song collection and playlist tables: the Tags filter picks several tags at once and shows the songs that have all of them.",
+            ],
+            Changed:
+            [
+                "Ensemble settings: link members from the Linked members combo in each member's row; the members table has column headers.",
+            ],
+            Removed: []),
         new("1.15.0.182", "2026-12-08",
             Added:
             [

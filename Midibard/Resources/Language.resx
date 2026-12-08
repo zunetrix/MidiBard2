@@ -2011,14 +2011,17 @@ The arrows swap a performer's tracks with the one above or below.</value>
     <data name="ensemble_settings_col_options" xml:space="preserve">
         <value>Options</value>
     </data>
-    <data name="ensemble_settings_unlink_member" xml:space="preserve">
-        <value>Unlink Ensemble Member</value>
+    <data name="ensemble_settings_col_linked" xml:space="preserve">
+        <value>Linked members</value>
     </data>
-    <data name="ensemble_settings_link_member" xml:space="preserve">
-        <value>Link Ensemble Member</value>
+    <data name="ensemble_settings_linked_none" xml:space="preserve">
+        <value>None</value>
     </data>
-    <data name="ensemble_settings_associate_with" xml:space="preserve">
-        <value>Associate with:</value>
+    <data name="ensemble_settings_linked_has_own" xml:space="preserve">
+        <value>Has linked members: unlink them first</value>
+    </data>
+    <data name="ensemble_settings_linked_to" xml:space="preserve">
+        <value>Linked to {0}</value>
     </data>
     <data name="ensemble_settings_edit_individual_rules" xml:space="preserve">
         <value>Edit Individual Track Assignment Rules</value>

@@ -680,16 +680,18 @@ internal sealed partial class EnsembleSettingsWidget : Widget
             ImGui.Spacing();
 
             var cfg = Config;
-            (ulong parentCid, ulong linkedCid)? pendingUnlink = null;
-            (ulong parentCid, ulong targetCid)? pendingLink = null;
+            // (parent, member, link): applied after the table, since they move members between the lists
+            var pendingLinks = new List<(ulong parentCid, ulong memberCid, bool link)>();
 
-            if (ImGui.BeginTable("##EnsembleMemberTable", 3,
+            if (ImGui.BeginTable("##EnsembleMemberTable", 4,
                     ImGuiTableFlags.RowBg | ImGuiTableFlags.PadOuterX |
                     ImGuiTableFlags.NoSavedSettings | ImGuiTableFlags.BordersInnerV))
             {
                 ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthFixed);
-                ImGui.TableSetupColumn(Language.common_label_name, ImGuiTableColumnFlags.WidthStretch);
+                ImGui.TableSetupColumn(Language.common_label_name, ImGuiTableColumnFlags.WidthStretch, 1f);
+                ImGui.TableSetupColumn(Language.ensemble_settings_col_linked, ImGuiTableColumnFlags.WidthStretch, 1f);
                 ImGui.TableSetupColumn(Language.ensemble_settings_col_options, ImGuiTableColumnFlags.WidthFixed);
+                ImGui.TableHeadersRow();
 
                 for (int i = 0; i < cfg.EnsembleMemberConfigs.Count; i++)
                 {
@@ -736,50 +738,10 @@ internal sealed partial class EnsembleSettingsWidget : Widget
                         }
                     }
 
-                    using (ImRaii.PushIndent())
-                    {
-                        for (int j = 0; j < member.LinkedEnsembleMembers.Count; j++)
-                        {
-                            var linkedMember = member.LinkedEnsembleMembers[j];
-                            if (ImUi.IconButtonStyled(FontAwesomeIcon.Unlink, ImUiTone.Danger, $"##UnlinkEnsembleMember_{j}", Language.ensemble_settings_unlink_member))
-                            {
-                                if (ImGui.GetIO().KeyCtrl)
-                                {
-                                    pendingUnlink = (member.Cid, linkedMember.Cid);
-                                }
-                            }
-                            ImUi.ToolTip(Language.common_tooltip_confirm);
-
-                            ImGui.SameLine();
-                            ImGui.Text($"{linkedMember.Name}");
-
-                        }
-                    }
+                    ImGui.TableNextColumn();
+                    DrawLinkedMembersCombo(cfg, member, pendingLinks);
 
                     ImGui.TableNextColumn();
-                    using (ImRaii.Disabled(member.LinkedEnsembleMembers.Count != 0))
-                    {
-                        if (ImUi.IconButton(FontAwesomeIcon.Link, $"##LinkEnsembleMember_{i}", Language.ensemble_settings_link_member))
-                            ImGui.OpenPopup("LinkEnsembleMember");
-
-                        if (ImGui.BeginPopup("LinkEnsembleMember"))
-                        {
-                            ImGui.Text(Language.ensemble_settings_associate_with);
-                            ImGui.Separator();
-                            for (int t = 0; t < cfg.EnsembleMemberConfigs.Count; t++)
-                            {
-                                if (t == i) continue;
-                                var target = cfg.EnsembleMemberConfigs[t];
-                                if (ImGui.MenuItem(target.Name))
-                                {
-                                    pendingLink = (member.Cid, target.Cid);
-                                }
-                            }
-                            ImGui.EndPopup();
-                        }
-                    }
-
-                    ImGui.SameLine();
                     using (ImRaii.Disabled(!cfg.TrackAssignment.Enabled))
                     {
                         var hasActiveRules = member.TrackAssignmentEnabled && member.TrackRules?.Count > 0;
@@ -821,16 +783,13 @@ internal sealed partial class EnsembleSettingsWidget : Widget
             }
 
             // scheduled actions
-            if (pendingUnlink is { } u)
+            foreach (var (parentCid, memberCid, link) in pendingLinks)
             {
-                cfg.UnlinkEnsembleMember(u.parentCid, u.linkedCid);
-                IpcProvider.SyncAllSettings();
+                if (link) cfg.LinkEnsembleMember(memberCid, parentCid);
+                else cfg.UnlinkEnsembleMember(parentCid, memberCid);
             }
-            if (pendingLink is { } l)
-            {
-                cfg.LinkEnsembleMember(l.parentCid, l.targetCid);
+            if (pendingLinks.Count > 0)
                 IpcProvider.SyncAllSettings();
-            }
 
             ImGui.Spacing();
 
@@ -876,6 +835,47 @@ internal sealed partial class EnsembleSettingsWidget : Widget
     //     // set PlaybackTypeAllMembers
     //     perfModule->Settings1 |= PerformanceModule.PerformanceSetting1Flag.PlaybackTypeAllMembers;
     // }
+
+    /// <summary>
+    /// Multi-select combo of the members linked to <paramref name="parent"/>: its linked members checked, the other
+    /// members unchecked. Checking links that member to <paramref name="parent"/> (it leaves the table and follows
+    /// the parent's tracks), unchecking moves it back to the table. Members with linked members of their own, and
+    /// members linked to another parent, are greyed out (links are one level deep).
+    /// </summary>
+    private static void DrawLinkedMembersCombo(Configuration cfg, EnsembleMemberConfig parent,
+        List<(ulong parentCid, ulong memberCid, bool link)> pendingLinks)
+    {
+        var cids = new List<ulong>();
+        var options = new List<ImUi.MultiComboOption>();
+
+        foreach (var linked in parent.LinkedEnsembleMembers)
+        {
+            cids.Add(linked.Cid);
+            options.Add(new ImUi.MultiComboOption(linked.Name, true));
+        }
+        foreach (var other in cfg.EnsembleMemberConfigs)
+        {
+            if (other == parent) continue;
+            cids.Add(other.Cid);
+            options.Add(new ImUi.MultiComboOption(other.Name, false,
+                other.LinkedEnsembleMembers.Count > 0 ? Language.ensemble_settings_linked_has_own : null));
+        }
+        foreach (var other in cfg.EnsembleMemberConfigs)
+        {
+            if (other == parent) continue;
+            foreach (var linked in other.LinkedEnsembleMembers)
+            {
+                cids.Add(linked.Cid);
+                options.Add(new ImUi.MultiComboOption(linked.Name, false,
+                    string.Format(Language.ensemble_settings_linked_to, other.Name)));
+            }
+        }
+
+        ImGui.SetNextItemWidth(-1);
+        foreach (var index in ImUi.MultiSearchCombo("##LinkedMembers", options, Language.ensemble_settings_linked_none,
+                     showAll: false, showUncheckAll: true, uncheckAllLabel: Language.tracklist_uncheck_all))
+            pendingLinks.Add((parent.Cid, cids[index], !options[index].Checked));
+    }
 
     private static bool ContainsCidDeep(List<EnsembleMemberConfig> list, ulong cid)
     {

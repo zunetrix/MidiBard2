@@ -168,16 +168,14 @@ internal class PlaylistUiHelper
         if (currentPlaylist == null || !currentPlaylist.IsValidSongIndex(songIndex))
             return;
 
-        if (_session.Status != PlaybackStatus.Paused)
-        {
-            var songName = GetPostSongName(songIndex, currentPlaylist);
-            if (songName == "")
-                return;
+        // Resume-after-pause is SongPlayer.DoPlay's call; the menu's "send to chat" always sends.
+        var songName = GetPostSongName(songIndex, currentPlaylist);
+        if (songName == "")
+            return;
 
-            var chatCommand = _config.PostSong.ChatTarget.ToChatCommand();
-            var chatText = $"{chatCommand}{songName}";
-            Chat.SendMessage(chatText);
-        }
+        var chatCommand = _config.PostSong.ChatTarget.ToChatCommand();
+        var chatText = $"{chatCommand}{songName}";
+        Chat.SendMessage(chatText);
     }
 
     /// <summary>

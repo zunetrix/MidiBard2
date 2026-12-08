@@ -89,8 +89,15 @@ internal class SongPlayer
         var songIndex = _navigator.CurrentSongIndex;
 
         // Single send point for PostSong notifications across all play modes and ensemble paths.
-        // SendSongToChat guards against resume-after-pause via the session status != Paused check inside it.
-        if (_config.PostSong.Enabled)
+        // Resuming a paused song does not post again. Status alone can't tell: loading a song keeps it, so a
+        // song loaded after a pause (ensemble end with StopPlayingWhenEnsembleEnds, picking a song while
+        // paused) would still read Paused. A resume is a paused song past its start; an ensemble always
+        // starts from the top.
+        var isResume = !isEnsemble
+            && _session.Status == PlaybackStatus.Paused
+            && _session.Current.GetCurrentTimeSpan() > TimeSpan.Zero;
+
+        if (_config.PostSong.Enabled && !isResume)
         {
             float delayInSeconds = _config.PostSong.DelayBeforeSend;
             if (delayInSeconds > 0)

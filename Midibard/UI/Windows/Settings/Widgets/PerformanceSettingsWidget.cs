@@ -1,7 +1,7 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -9,42 +9,35 @@ using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
-using MidiBard.Control.MidiControl;
+using MidiBard.Control;
 using MidiBard.Ipc;
 using MidiBard.Resources;
 using MidiBard.Util;
 
 namespace MidiBard;
 
+/// <summary>
+/// The performance options that are set once and seldom touched, and the track names that switch the instrument.
+/// The ones changed while playing (speed, transpose, delay between songs, tone mode, default instrument, note
+/// options) are in the main window's Music controls tab (MainWindow.MusicControlPanel).
+/// </summary>
 internal sealed class PerformanceSettingsWidget : Widget
 {
     private static CultureInfo? _labelsCulture;
-    private static string[]? _toneModeLabels;
-    private static string[]? _toneModeToolTips;
     private static string[]? _antiStackNoteLabels;
 
-    private bool _showInstrumentNameReferenceWindow;
+    // set by RevealTrackNames: open the Track names card and scroll to it on the next draw
+    private static bool _revealTrackNames;
+
+    private bool _trackNamesOpen;
+    private string _testTrackName = string.Empty;
+    private string _newAlias = string.Empty;
+    private string? _newAliasError;
 
     private static void EnsureLabelsValid()
     {
         if (_labelsCulture == Language.Culture) return;
         _labelsCulture = Language.Culture;
-        _toneModeToolTips =
-        [
-            Language.perf_tone_mode_off_tooltip,
-            Language.perf_tone_mode_standard_tooltip,
-            Language.perf_tone_mode_simple_tooltip,
-            Language.perf_tone_mode_override_by_track_tooltip,
-            Language.perf_tone_mode_program_electric_guitar_tooltip,
-        ];
-        _toneModeLabels =
-        [
-            Language.perf_tone_mode_off,
-            Language.perf_tone_mode_standard,
-            Language.perf_tone_mode_simple,
-            Language.perf_tone_mode_override_by_track,
-            Language.perf_tone_mode_program_electric_guitar,
-        ];
         _antiStackNoteLabels =
         [
             Language.perf_anti_stack_off,
@@ -56,32 +49,26 @@ internal sealed class PerformanceSettingsWidget : Widget
 
     private Configuration Config { get; }
     private IpcProvider IpcProvider { get; }
-    private PlaybackSession PlaybackSession { get; }
-
-    public PerformanceSettingsWidget(Configuration config, IpcProvider ipcProvider, PlaybackSession playbackSession)
+    public PerformanceSettingsWidget(Configuration config, IpcProvider ipcProvider)
     {
         Config = config;
         IpcProvider = ipcProvider;
-        PlaybackSession = playbackSession;
+    }
+
+    /// <summary>Opens Settings > Performance with the Track names card open.</summary>
+    public static void RevealTrackNames(WindowManager windows)
+    {
+        _revealTrackNames = true;
+        windows.Get<SettingsWindow>().OpenPage(SettingsWindow.PerformancePage);
     }
 
     public override void Draw()
     {
         EnsureLabelsValid();
-        DrawInstrumentNameReferenceWindow();
-
         var cfg = Config;
 
         using (ImUi.Card("Instruments", FontAwesomeIcon.Music))
         {
-            if (ImGui.Checkbox(Language.setting_perf_auto_switch_instrument_trackname, ref cfg.bmpTrackNames))
-                IpcProvider.SyncAllSettings();
-            ImUi.ToolTip(Language.setting_perf_auto_switch_instrument_trackname_tooltip);
-
-            ImGui.SameLine();
-            if (ImUi.IconButtonStyled(FontAwesomeIcon.InfoCircle, ImUiTone.Info, "BtnInstrumentsNameReference", Language.name_ref_open))
-                _showInstrumentNameReferenceWindow ^= true;
-
             ImGui.Checkbox(Language.setting_perf_auto_switch_instrument_filename, ref cfg.autoSwitchInstrumentBySongName);
             ImUi.ToolTip(Language.setting_perf_auto_switch_instrument_filename_tooltip);
 
@@ -91,92 +78,26 @@ internal sealed class PerformanceSettingsWidget : Widget
 
         ImGui.Spacing();
 
-        using (ImUi.Card("MIDI Processing", FontAwesomeIcon.FileAudio))
+        if (_revealTrackNames)
         {
-            if (ImGui.Checkbox(Language.setting_perf_auto_align_midi, ref cfg.AlignMidi))
-                IpcProvider.SyncAllSettings();
-            ImUi.ToolTip(Language.setting_perf_auto_align_midi_tooltip);
+            _revealTrackNames = false;
+            _trackNamesOpen = true;
+            ImGui.SetScrollHereY(0f);
+        }
 
-            if (cfg.AlignMidi)
-            {
-                ImGui.Spacing();
-                ImGui.Indent(ImGui.GetStyle().IndentSpacing * 2);
-                ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
-                if (ImGui.InputDouble("Align start offset", ref cfg.AlignMidiStartOffset, 0.1f, 0.1f,
-                        $" {cfg.AlignMidiStartOffset:f2} s", ImGuiInputTextFlags.AutoSelectAll))
-                {
-                    cfg.AlignMidiStartOffset = Math.Clamp(cfg.AlignMidiStartOffset, 0f, 10f);
-                    IpcProvider.SyncAllSettings();
-                }
-                if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-                {
-                    cfg.AlignMidiStartOffset = 0;
-                    IpcProvider.SyncAllSettings();
-                }
-                ImUi.ToolTip("New song start offset, right click to reset");
-                ImGui.Unindent(ImGui.GetStyle().IndentSpacing * 2);
-            }
-
-            if (ImGui.Checkbox(Language.setting_perf_auto_adapt_notes, ref cfg.AdaptNotesOOR))
-                IpcProvider.SyncAllSettings();
-            ImUi.ToolTip(Language.setting_perf_auto_adapt_notes_tooltip);
-
-            ImGui.Text(Language.setting_perf_anti_note_stack);
-            if (ImUi.EnumCombo("##AntiStackNote", ref cfg.AntiStackType, labelsOverride: _antiStackNoteLabels))
-                IpcProvider.SyncAllSettings();
+        using (var card = ImUi.CollapsibleCard($"{Language.track_names_title}###TrackNamesCard", ref _trackNamesOpen, FontAwesomeIcon.Tags))
+        {
+            if (card.Open)
+                DrawTrackNames();
         }
 
         ImGui.Spacing();
 
-        using (ImUi.Card("Playback", FontAwesomeIcon.Play))
+        using (ImUi.Card("MIDI Processing", FontAwesomeIcon.FileAudio))
         {
-            ImGui.Text(Language.setting_perf_tone_mode);
-            if (ImUi.EnumCombo("##GuitarToneMode", ref cfg.GuitarToneMode, labelsOverride: _toneModeLabels, toolTips: _toneModeToolTips))
+            ImGui.Text(Language.setting_perf_anti_note_stack);
+            if (ImUi.EnumCombo("##AntiStackNote", ref cfg.AntiStackType, labelsOverride: _antiStackNoteLabels))
                 IpcProvider.SyncAllSettings();
-            ImUi.ToolTip(Language.setting_perf_tone_mode_tooltip);
-
-            ImGui.Text(Language.setting_perf_play_speed);
-            if (ImGui.InputFloat("##PlaySpeed", ref cfg.PlaySpeed, 0.1f, 0.5f,
-                    PlaybackSession.Current?.GetBpmLabel(), ImGuiInputTextFlags.AutoSelectAll))
-            {
-                cfg.PlaySpeed = cfg.PlaySpeed.Clamp(0.1f, 10f);
-                PlaybackSession.Current.SetSpeed(cfg.PlaySpeed);
-            }
-            if (ImGui.IsItemHovered() && ImGui.IsItemClicked(ImGuiMouseButton.Right))
-            {
-                cfg.PlaySpeed = 1;
-                PlaybackSession.Current.SetSpeed(cfg.PlaySpeed);
-            }
-            ImUi.ToolTip(Language.setting_perf_play_speed_tooltip);
-
-            ImGui.Text(Language.setting_perf_global_transpose);
-            if (ImGui.InputInt("##GlobalTranspose", ref cfg.TransposeGlobal, 12))
-            {
-                PlaybackSession.SetTransposeGlobal(cfg.TransposeGlobal);
-                IpcProvider.GlobalTranspose(cfg.TransposeGlobal);
-            }
-            if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-            {
-                PlaybackSession.SetTransposeGlobal(0);
-                IpcProvider.GlobalTranspose(cfg.TransposeGlobal);
-            }
-            ImUi.ToolTip(Language.setting_perf_transpose_tooltip);
-
-            ImGui.Text(Language.setting_perf_delay_between_songs);
-            if (ImGui.InputFloat("##SecondsBetweenTracks", ref cfg.SecondsBetweenTracks, 0.5f, 0.5f,
-                    $" {cfg.SecondsBetweenTracks:f2} s", ImGuiInputTextFlags.AutoSelectAll))
-            {
-                cfg.SecondsBetweenTracks = Math.Max(0, cfg.SecondsBetweenTracks);
-                IpcProvider.SyncAllSettings();
-            }
-            if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-            {
-                cfg.SecondsBetweenTracks = 3;
-                IpcProvider.SyncAllSettings();
-            }
-            ImUi.ToolTip(Language.setting_perf_song_delay_tooltip);
-
-            DefaultInstrumentSelector.Draw(Config, IpcProvider);
         }
 
         ImGui.Spacing();
@@ -186,6 +107,274 @@ internal sealed class PerformanceSettingsWidget : Widget
             DrawKeyboardScale();
         }
     }
+
+    #region Track names
+
+    // The names that switch the instrument: the built-in ones, and the user's own (Configuration.TrackNameAliases).
+    private void DrawTrackNames()
+    {
+        ImUi.TextMuted(Language.name_ref_help.Split('\n')[0]);
+        ImUi.HelpMarker(Language.name_ref_help + "\n\n" + Language.track_names_yours_help);
+
+        DrawTrackNameTest();
+        ImGui.Spacing();
+
+        if (ImUi.IconButton(FontAwesomeIcon.Copy, "##CopyAllReferenceNamesBtn", Language.name_ref_copy_all))
+        {
+            var result = string.Join(Environment.NewLine,
+                InstrumentHelper.Instruments
+                    .Where(instrument => instrument.Row.RowId > 0)
+                    .Select(instrument => $"{instrument.Row.RowId} - {GetFixedName(instrument)}"));
+            ImGui.SetClipboardText(result);
+            DalamudApi.ShowNotification(Language.name_ref_copied, NotificationType.Info, 3000);
+        }
+
+        ImGui.SameLine();
+        using (ImRaii.Disabled(!ImUi.IsGuardHeld()))
+        {
+            // tooltip below: it also shows while the button is disabled
+            if (ImUi.IconButton(FontAwesomeIcon.Undo, "##ResetTrackNameAliases"))
+            {
+                Config.TrackNameAliases = TrackNameParser.CreateDefaultAliases();
+                SaveAliases();
+            }
+        }
+        ImUi.ToolTip($"{Language.track_names_reset}\n{ImUi.DefaultGuardHint(ImUiGuardKey.Ctrl)}");
+
+        ImGui.SameLine();
+        DrawAddNamesFrom();
+
+        ImGui.Spacing();
+        DrawTrackNameTable();
+    }
+
+    // Other languages' instrument names as other names: Japanese, German and French from the game data, Chinese
+    // from the names the Chinese community writes. Names already there (or fixed) are skipped.
+    private void DrawAddNamesFrom()
+    {
+        if (ImGui.Button($"{Language.track_names_add_profile}##AddNamesFrom"))
+            ImGui.OpenPopup("##AddNamesFromPopup");
+        ImUi.ToolTip(Language.track_names_add_profile_tooltip);
+
+        using var popup = ImUi.Popup("##AddNamesFromPopup");
+        if (!popup)
+            return;
+
+        Dictionary<uint, List<string>>? names = null;
+        if (ImGui.Selectable("日本語"))
+            names = InstrumentHelper.GetGameInstrumentNames(Dalamud.Game.ClientLanguage.Japanese);
+        if (ImGui.Selectable("Deutsch"))
+            names = InstrumentHelper.GetGameInstrumentNames(Dalamud.Game.ClientLanguage.German);
+        if (ImGui.Selectable("Français"))
+            names = InstrumentHelper.GetGameInstrumentNames(Dalamud.Game.ClientLanguage.French);
+        if (ImGui.Selectable("中文"))
+            names = TrackNameParser.CreateChineseAliases();
+        if (names == null)
+            return;
+
+        var added = Config.AddTrackNameAliases(names);
+        if (added > 0)
+            SaveAliases();
+        DalamudApi.ShowNotification(
+            added > 0 ? string.Format(Language.track_names_profile_added, added) : Language.track_names_profile_none,
+            NotificationType.Info, 3000);
+    }
+
+    // Type a track name and see what playback makes of it: the instrument and the octave modifier.
+    private void DrawTrackNameTest()
+    {
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X * 0.5f);
+        ImGui.InputTextWithHint("##TestTrackName", Language.name_ref_test_hint, ref _testTrackName, 128);
+        ImGui.SameLine();
+        if (string.IsNullOrWhiteSpace(_testTrackName))
+        {
+            ImUi.TextMuted(Language.name_ref_test_label);
+            return;
+        }
+
+        if (TrackNameParser.GetInstrumentId(_testTrackName) is not { } instrumentId)
+        {
+            ImUi.TextMuted(Language.name_ref_test_none);
+            return;
+        }
+
+        if (instrumentId < InstrumentHelper.Instruments.Length)
+        {
+            DalamudApi.TextureProvider.DrawIcon(InstrumentHelper.Instruments[instrumentId].IconId, ImGuiHelpers.ScaledVector2(20, 20));
+            ImGui.SameLine();
+        }
+
+        var name = InstrumentHelper.GetTrackName(instrumentId);
+        var octaves = TrackNameParser.GetTranspose(_testTrackName) / 12;
+        ImGui.TextUnformatted(octaves == 0
+            ? name
+            : $"{name}  ({string.Format(Language.name_ref_test_octave, octaves.ToString("+0;-0"))})");
+    }
+
+    private void DrawTrackNameTable()
+    {
+        using var table = ImRaii.Table("##TrackNamesTable", 4,
+            ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoSavedSettings);
+        if (!table) return;
+
+        var iconSize = ImGuiHelpers.ScaledVector2(24, 24);
+        ImGui.TableSetupColumn("##icon", ImGuiTableColumnFlags.WidthFixed, iconSize.X);
+        // the default name column fits the longest name
+        var nameWidth = InstrumentHelper.Instruments
+            .Where(instrument => instrument.Row.RowId > 0)
+            .Select(instrument => ImGui.CalcTextSize(GetFixedName(instrument)).X)
+            .DefaultIfEmpty(0f)
+            .Max();
+        nameWidth = MathF.Max(nameWidth, ImGui.CalcTextSize(Language.name_ref_col_name).X);
+        var actionsWidth = ImUi.GetIconButtonWidth(FontAwesomeIcon.Copy) + ImGui.GetStyle().ItemSpacing.X
+            + ImUi.GetIconButtonWidth(FontAwesomeIcon.Plus);
+        ImGui.TableSetupColumn(Language.name_ref_col_name, ImGuiTableColumnFlags.WidthFixed, nameWidth);
+        ImGui.TableSetupColumn(Language.track_names_col_yours, ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn("##actions", ImGuiTableColumnFlags.WidthFixed, actionsWidth);
+        ImGui.TableHeadersRow();
+
+        foreach (var instrument in InstrumentHelper.Instruments)
+        {
+            var rowId = instrument.Row.RowId;
+            if (rowId == 0) continue;
+
+            using var id = ImRaii.PushId((int)rowId);
+            ImGui.TableNextRow();
+
+            ImGui.TableNextColumn();
+            DalamudApi.TextureProvider.DrawIcon(instrument.IconId, iconSize);
+            ImUi.ToolTip($"{rowId}");
+
+            var fixedName = GetFixedName(instrument);
+            ImGui.TableNextColumn();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(fixedName);
+
+            ImGui.TableNextColumn();
+            DrawAliasChips(rowId);
+
+            ImGui.TableNextColumn();
+            DrawTrackNameActions(rowId, fixedName);
+        }
+    }
+
+    // The user's names of one instrument, as chips with a remove button.
+    private void DrawAliasChips(uint instrumentId)
+    {
+        var aliases = Config.TrackNameAliases ??= TrackNameParser.CreateDefaultAliases();
+        aliases.TryGetValue(instrumentId, out var names);
+
+        // the game's name in the client language: fixed like the English name, shown but not removable
+        var clientName = TrackNameParser.GetClientName(instrumentId);
+        if (clientName != null)
+        {
+            ImUi.Badge(clientName, ImUiTone.Default, tooltip: Language.track_names_client_name);
+        }
+
+        var removeWidth = ImUi.GetIconButtonWidth(FontAwesomeIcon.Times);
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        for (var i = 0; i < (names?.Count ?? 0); i++)
+        {
+            var alias = names![i];
+            if (i > 0 || clientName != null)
+                ImUi.SameLineIfFits(ImUi.CalcBadgeSize(alias).X + removeWidth + spacing);
+
+            using (ImRaii.Group())
+            {
+                ImUi.Badge(alias, ImUiTone.Info);
+                ImGui.SameLine(0, 2 * ImGuiHelpers.GlobalScale);
+                if (ImUi.IconButton(FontAwesomeIcon.Times, $"##RemoveAlias{i}", string.Format(Language.track_names_remove, alias)))
+                {
+                    names.RemoveAt(i);
+                    if (names.Count == 0)
+                        aliases.Remove(instrumentId);
+                    SaveAliases();
+                    return;
+                }
+            }
+        }
+
+    }
+
+    // Copy the default name, add a name (popup).
+    private void DrawTrackNameActions(uint instrumentId, string fixedName)
+    {
+        if (ImUi.IconButton(FontAwesomeIcon.Copy, "##CopyName", Language.name_ref_copy))
+        {
+            ImGui.SetClipboardText(fixedName);
+            DalamudApi.ShowNotification(Language.name_ref_copied, NotificationType.Info, 3000);
+        }
+
+        ImGui.SameLine();
+        if (ImUi.IconButton(FontAwesomeIcon.Plus, "##AddAlias", Language.track_names_add))
+        {
+            _newAlias = string.Empty;
+            _newAliasError = null;
+            ImGui.OpenPopup("##AddAliasPopup");
+        }
+
+        using var popup = ImUi.Popup("##AddAliasPopup");
+        if (!popup)
+            return;
+
+        var aliases = Config.TrackNameAliases ??= TrackNameParser.CreateDefaultAliases();
+
+        if (ImGui.IsWindowAppearing())
+            ImGui.SetKeyboardFocusHere();
+        ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
+        var submitted = ImGui.InputTextWithHint("##NewAlias", Language.track_names_add_hint, ref _newAlias, 64,
+            ImGuiInputTextFlags.EnterReturnsTrue);
+        if (ImGui.IsItemEdited())
+            _newAliasError = null;
+
+        ImGui.SameLine();
+        if (ImUi.IconButton(FontAwesomeIcon.Check, "##ConfirmAlias", Language.track_names_add) || submitted)
+        {
+            _newAliasError = GetAliasError(_newAlias, instrumentId, aliases);
+            if (_newAliasError == null)
+            {
+                if (!aliases.TryGetValue(instrumentId, out var list))
+                    aliases[instrumentId] = list = new List<string>();
+                list.Add(_newAlias.Trim());
+                SaveAliases();
+                ImGui.CloseCurrentPopup();
+                return;
+            }
+            ImGui.SetKeyboardFocusHere(-1);
+        }
+
+        if (_newAliasError != null)
+            ImGui.TextColored(ImUi.ToneColor(ImUiTone.Danger), _newAliasError);
+    }
+
+    // the English name every track name can use; the game's name when the instrument has none (unknown id)
+    private static string GetFixedName(Instrument instrument)
+    {
+        var name = TrackNameParser.GetCanonicalName(instrument.Row.RowId);
+        return name.Length > 0 ? name : instrument.TrackName;
+    }
+
+    private static string? GetAliasError(string alias, uint instrumentId, IReadOnlyDictionary<uint, List<string>> aliases)
+    {
+        var name = alias.Trim();
+        return TrackNameParser.CheckAlias(name, instrumentId, aliases, out var owner) switch
+        {
+            TrackNameAliasProblem.None => null,
+            TrackNameAliasProblem.Empty => Language.track_names_problem_empty,
+            TrackNameAliasProblem.BuiltIn => string.Format(Language.track_names_problem_builtin, name),
+            TrackNameAliasProblem.Duplicate => string.Format(Language.track_names_problem_duplicate, name),
+            _ => string.Format(Language.track_names_problem_taken, name, InstrumentHelper.GetTrackName(owner)),
+        };
+    }
+
+    // The aliases changed: hand them to the parser, save and sync to the other clients.
+    private void SaveAliases()
+    {
+        Config.ApplyTrackNameAliases();
+        IpcProvider.SyncAllSettings();
+    }
+
+    #endregion
 
     // Scale of the in-game performance keyboard addon. Read live from the game, which persists the value itself.
     private static void DrawKeyboardScale()
@@ -211,90 +400,6 @@ internal sealed class PerformanceSettingsWidget : Widget
         {
             ImGui.SameLine();
             ImUi.HelpMarker(Language.setting_perf_keyboard_scale_unavailable);
-        }
-    }
-
-    private void DrawInstrumentNameReferenceWindow()
-    {
-        if (!_showInstrumentNameReferenceWindow) return;
-
-        ImGui.SetNextWindowSize(ImGuiHelpers.ScaledVector2(560, 520), ImGuiCond.FirstUseEver);
-        ImGui.SetNextWindowSizeConstraints(
-            new Vector2(300, 150) * ImGuiHelpers.GlobalScale,
-            ImGuiHelpers.MainViewport.Size);
-
-        if (ImGui.Begin($"{Language.name_ref_window_title}###InstrumentNameReference", ref _showInstrumentNameReferenceWindow))
-        {
-            ImUi.TextMuted(Language.name_ref_help.Split('\n')[0]);
-            ImUi.HelpMarker(Language.name_ref_help);
-            ImGui.Spacing();
-            DrawInstrumentNameReferenceTable();
-        }
-        ImGui.End();
-    }
-
-    private static void DrawInstrumentNameReferenceTable()
-    {
-        using var table = ImRaii.Table("##InstrumentReferenceTable", 5,
-            ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.PadOuterX |
-            ImGuiTableFlags.ScrollY | ImGuiTableFlags.NoSavedSettings);
-        if (!table) return;
-
-        var iconSize = ImGuiHelpers.ScaledVector2(32, 32);
-        ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthFixed);
-        ImGui.TableSetupColumn("##icon", ImGuiTableColumnFlags.WidthFixed, iconSize.X);
-        ImGui.TableSetupColumn(Language.name_ref_col_name, ImGuiTableColumnFlags.WidthStretch, 1f);
-        ImGui.TableSetupColumn(Language.name_ref_col_accepted, ImGuiTableColumnFlags.WidthStretch, 1.2f);
-        ImGui.TableSetupColumn("##actions", ImGuiTableColumnFlags.WidthFixed);
-        ImGui.TableSetupScrollFreeze(0, 1);
-
-        // header row: column names, and "copy all" in the actions column
-        ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
-        for (int column = 0; column < 4; column++)
-        {
-            ImGui.TableSetColumnIndex(column);
-            ImGui.TableHeader(ImGui.TableGetColumnName(column));
-        }
-        ImGui.TableSetColumnIndex(4);
-        if (ImUi.IconButton(FontAwesomeIcon.Copy, "##CopyAllReferenceNamesBtn", Language.name_ref_copy_all))
-        {
-            var result = string.Join(Environment.NewLine,
-                InstrumentHelper.Instruments
-                    .Where(instrument => instrument.Row.RowId > 0)
-                    .Select(instrument => $"{instrument.Row.RowId} - {instrument.TrackName}"));
-            ImGui.SetClipboardText(result);
-            DalamudApi.ShowNotification(Language.name_ref_copied, NotificationType.Info, 3000);
-        }
-
-        foreach (var instrument in InstrumentHelper.Instruments)
-        {
-            var rowId = instrument.Row.RowId;
-            if (rowId == 0) continue;
-
-            using var id = ImRaii.PushId((int)rowId);
-            ImGui.TableNextRow();
-
-            ImGui.TableNextColumn();
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted($"{rowId}");
-
-            ImGui.TableNextColumn();
-            DalamudApi.TextureProvider.DrawIcon(instrument.IconId, iconSize);
-
-            ImGui.TableNextColumn();
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted(instrument.TrackName);
-
-            ImGui.TableNextColumn();
-            ImGui.AlignTextToFramePadding();
-            ImUi.TextMuted(string.Join(", ", TrackNameParser.GetAcceptedNames(rowId)));
-
-            ImGui.TableNextColumn();
-            if (ImUi.IconButton(FontAwesomeIcon.Copy, "##CopyName", Language.name_ref_copy))
-            {
-                ImGui.SetClipboardText(instrument.TrackName);
-                DalamudApi.ShowNotification(Language.name_ref_copied, NotificationType.Info, 3000);
-            }
         }
     }
 }

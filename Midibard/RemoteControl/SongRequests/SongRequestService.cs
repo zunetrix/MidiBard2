@@ -51,6 +51,20 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
 
     public bool IsEnabled => Options.Enabled;
 
+    /// <summary>
+    /// Show the performance location on the public page. Kept in memory only (off after a plugin reload), so a
+    /// location typed for one performance is never shown at the next one by mistake.
+    /// </summary>
+    public bool ShowLocationOnPage { get; private set; }
+
+    public void SetShowLocationOnPage(bool show)
+    {
+        if (ShowLocationOnPage == show)
+            return;
+        ShowLocationOnPage = show;
+        Queue.NotifyChanged();
+    }
+
     /// <summary>Play only requests: when the queue is empty, playback stops instead of continuing the playlist.</summary>
     public bool IsRequestsOnly => Options.Enabled && Options.RequestsOnly;
 
@@ -710,7 +724,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
                 options.VotesToPlayNext),
             you,
             // Only sent when the performer chose to show it; otherwise it never leaves this machine.
-            options.Enabled && options.ShowLocationOnPage ? options.PerformanceLocation : null,
+            options.Enabled && ShowLocationOnPage ? options.PerformanceLocation : null,
             options.Enabled && options.QueuePaused,
             options.QueueOrder);
     }

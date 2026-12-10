@@ -11,6 +11,23 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.188", "2026-12-10",
+            Added:
+            [
+                "Song requests: queue order (arrival, one per person per round, random), pause the queue, votes to play a request next, pin requests, people can reorder their own requests; the queue is restored after a reload, keep it or start a new one.",
+                "Settings > Performance > Track names: add your own names for each instrument (BassDrums, Kick, Sax...), copy the default names, and add the Japanese, German, French or Chinese names in one click.",
+                "Track names in your client's language (German, Japanese...) switch the instrument too.",
+            ],
+            Changed:
+            [
+                "Music controls tab: redesigned in cards (playback, instrument, notes, lyrics, MIDI input), with the most used options from the settings.",
+                "Song requests: Show on the request page is now above the location and turns off when the plugin reloads.",
+                "MIDI Maps: GM programs and drum notes are picked from searchable lists; the window is faster.",
+            ],
+            Removed:
+            [
+                "Instrument name reference window: replaced by Settings > Performance > Track names.",
+            ]),
         new("1.15.0.187", "2026-12-09",
             Added:
             [

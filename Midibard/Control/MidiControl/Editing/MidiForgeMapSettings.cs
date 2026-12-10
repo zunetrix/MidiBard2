@@ -21,7 +21,12 @@ public sealed class MidiForgeInstrumentMapSettings
     public string TrackName { get; set; } = string.Empty;
     public int TrackOrder { get; set; }
     public List<int> MidiPrograms { get; set; } = new();
-    public List<string> TrackNameAliases { get; set; } = new();
+    /// <summary>
+    /// Legacy: track name aliases saved by earlier versions. They moved to Configuration.TrackNameAliases (see
+    /// <see cref="MidiForgeMapDefaults.TakeLegacyTrackNameAliases"/>) and are only read once to migrate them.
+    /// </summary>
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    public List<string>? TrackNameAliases { get; set; }
 }
 
 public sealed class MidiForgeDrumInstrumentMapSettings
@@ -285,7 +290,6 @@ public static class MidiForgeMapDefaults
                     TrackName = item.TrackName,
                     TrackOrder = item.Order,
                     MidiPrograms = item.Programs.ToList(),
-                    TrackNameAliases = CreateDefaultTrackNameAliases(item.Id, item.Name, item.TrackName),
                 })
                 .ToList(),
             DrumkitSourceMaps = DrumkitSourceDefaults
@@ -322,7 +326,6 @@ public static class MidiForgeMapDefaults
         if (settings is null)
             return;
 
-        var previousVersion = settings.Version;
         settings.Version = Math.Max(settings.Version, CurrentVersion);
         settings.InstrumentMaps ??= new List<MidiForgeInstrumentMapSettings>();
         settings.DrumkitSourceMaps ??= new List<MidiForgeDrumInstrumentMapSettings>();
@@ -341,16 +344,6 @@ public static class MidiForgeMapDefaults
             entry.TrackName = CleanName(entry.TrackName, entry.InstrumentName);
             entry.InstrumentName = CleanName(entry.InstrumentName, entry.TrackName);
             entry.MidiPrograms = CleanNumberList(entry.MidiPrograms);
-            if (entry.TrackNameAliases is null ||
-                (previousVersion < CurrentVersion && entry.TrackNameAliases.Count == 0))
-            {
-                entry.TrackNameAliases = CreateDefaultTrackNameAliases(
-                    entry.InstrumentId,
-                    entry.InstrumentName,
-                    entry.TrackName);
-            }
-
-            entry.TrackNameAliases = CleanStringList(entry.TrackNameAliases);
         }
 
         foreach (var map in settings.DrumkitSourceMaps)
@@ -447,27 +440,67 @@ public static class MidiForgeMapDefaults
         return !string.IsNullOrWhiteSpace(trackName);
     }
 
+    /// <summary>
+    /// The target track name for a source track name: the instrument the name asks for, read like playback reads it
+    /// (built-in names, then the user's aliases; see <see cref="TrackNameParser.GetInstrumentId"/>), written as the
+    /// target name of the map of that instrument, keeping the octave modifier ("Clean Lead +1" = "ElectricGuitarClean+1").
+    /// Program electric guitar names ("Program: ElectricGuitar") are left alone: they mean the guitar tone follows
+    /// the ProgramChange events.
+    /// </summary>
     public static bool TryResolveInstrumentTrackNameAlias(
         MidiForgeMapSettings settings,
         string sourceTrackName,
         out string trackName)
     {
-        Normalize(settings);
-        var alias = sourceTrackName?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(alias))
-        {
-            trackName = string.Empty;
+        trackName = string.Empty;
+        var name = sourceTrackName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(name) || TrackNameParser.IsProgramElectricGuitar(name))
             return false;
-        }
 
+        if (TrackNameParser.GetInstrumentId(name) is not { } instrumentId)
+            return false;
+
+        Normalize(settings);
         var match = settings.InstrumentMaps
-            .Where(map => map.TrackNameAliases.Any(candidate =>
-                string.Equals(candidate, alias, StringComparison.OrdinalIgnoreCase)))
+            .Where(map => TrackNameParser.GetBuiltInInstrumentId(map.TrackName) == instrumentId)
             .OrderBy(map => map.TrackOrder)
             .FirstOrDefault();
+        if (match == null || string.IsNullOrWhiteSpace(match.TrackName))
+            return false;
 
-        trackName = match?.TrackName ?? string.Empty;
-        return !string.IsNullOrWhiteSpace(trackName);
+        trackName = match.TrackName + TrackNameParser.GetOctaveSuffix(name);
+        return true;
+    }
+
+    /// <summary>
+    /// Moves the track name aliases earlier versions kept in the instrument maps out of them: the ones that are not
+    /// built-in names, by instrument (game ids). Null when the maps have none (nothing to migrate).
+    /// </summary>
+    public static Dictionary<uint, List<string>>? TakeLegacyTrackNameAliases(MidiForgeMapSettings? settings)
+    {
+        var maps = settings?.InstrumentMaps?.Where(map => map?.TrackNameAliases != null).ToArray();
+        if (maps == null || maps.Length == 0)
+            return null;
+
+        var aliases = new Dictionary<uint, List<string>>();
+        foreach (var map in maps.OrderBy(map => map.TrackOrder))
+        {
+            if (TrackNameParser.GetBuiltInInstrumentId(map.TrackName) is { } instrumentId)
+            {
+                foreach (var alias in map.TrackNameAliases!)
+                {
+                    if (TrackNameParser.CheckAlias(alias, instrumentId, aliases, out _) != TrackNameAliasProblem.None)
+                        continue;
+                    if (!aliases.TryGetValue(instrumentId, out var names))
+                        aliases[instrumentId] = names = new List<string>();
+                    names.Add(alias.Trim());
+                }
+            }
+
+            map.TrackNameAliases = null;
+        }
+
+        return aliases;
     }
 
     public static bool IsMappedDrumSourceNote(MidiForgeMapSettings settings, int noteNumber)
@@ -552,9 +585,10 @@ public static class MidiForgeMapDefaults
         preferred.MidiPrograms = preferred.MidiPrograms is null
             ? CleanNumberList(entries.SelectMany(entry => entry.MidiPrograms ?? Enumerable.Empty<int>()))
             : CleanNumberList(preferred.MidiPrograms);
-        preferred.TrackNameAliases = preferred.TrackNameAliases is null
+        // legacy aliases of duplicate maps are kept together until TakeLegacyTrackNameAliases moves them
+        preferred.TrackNameAliases = entries.Any(entry => entry.TrackNameAliases != null)
             ? CleanStringList(entries.SelectMany(entry => entry.TrackNameAliases ?? Enumerable.Empty<string>()))
-            : CleanStringList(preferred.TrackNameAliases);
+            : null;
         return preferred;
     }
 
@@ -627,7 +661,6 @@ public static class MidiForgeMapDefaults
                     TrackName = item.TrackName,
                     TrackOrder = item.Order,
                     MidiPrograms = item.Programs.ToList(),
-                    TrackNameAliases = CreateDefaultTrackNameAliases(item.Id, item.Name, item.TrackName),
                 });
                 continue;
             }
@@ -754,29 +787,6 @@ public static class MidiForgeMapDefaults
 
     private static string NormalizeCollapseKey(string value)
         => new string((value ?? string.Empty).Where(char.IsLetterOrDigit).ToArray());
-
-    private static List<string> CreateDefaultTrackNameAliases(uint instrumentId, string instrumentName, string trackName)
-    {
-        var aliases = new List<string> { instrumentName, trackName };
-        aliases.AddRange(instrumentId switch
-        {
-            10 => ["Sax"],
-            17 => ["Contrabass", "Double Bass"],
-            18 => ["Overdriven", "Overdrive", "OD", "Electric Guitar Overdriven"],
-            19 => ["Clean", "Electric Guitar Clean"],
-            20 => ["Muted", "Mute", "Electric Guitar Muted"],
-            21 => ["PowerChords", "Power Chords", "Power", "Electric Guitar Power Chords"],
-            22 => ["Special", "Electric Guitar Special"],
-            23 => ["Bass Drum", "Kick"],
-            26 => ["Snare", "Snare Drum"],
-            29 => ["Cymbal"],
-            30 => ["Bongo"],
-            33 => ["Timpani"],
-            _ => [],
-        });
-
-        return CleanStringList(aliases);
-    }
 
     private static uint ResolveDrumkitSourceInstrumentId(string trackName)
     {

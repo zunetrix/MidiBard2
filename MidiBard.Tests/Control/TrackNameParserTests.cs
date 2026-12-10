@@ -39,10 +39,12 @@ public class TrackNameParserTests
     [InlineData("Program:ElectricGuitar", GuitarInstruments.Overdriven)]
     [InlineData("ProgramElectricGuitar", GuitarInstruments.Overdriven)]
     [InlineData("Program", GuitarInstruments.Overdriven)]
-    [InlineData("钢琴", PerformInstruments.Piano)]
-    [InlineData("小军鼓", PerformInstruments.SnareDrum)]
-    [InlineData("军鼓", PerformInstruments.SnareDrum)]
-    [InlineData("清音 +1", GuitarInstruments.Clean)]
+    [InlineData("Bass Drums +2", PerformInstruments.BassDrum)]
+    [InlineData("BassDrums", PerformInstruments.BassDrum)]
+    [InlineData("Snare Drums +2", PerformInstruments.SnareDrum)]
+    [InlineData("Cymbals", PerformInstruments.Cymbal)]
+    [InlineData("Crash Cymbals -1", PerformInstruments.Cymbal)]
+    [InlineData("Bongos", PerformInstruments.Bongo)]
     public void InstrumentFromTrackName(string trackName, uint instrumentId)
     {
         TrackNameParser.GetInstrumentId(trackName).ShouldBe(instrumentId);
@@ -69,9 +71,10 @@ public class TrackNameParserTests
     }
 
     [Fact]
-    public void AcceptedNamesOfAnInstrument()
+    public void FixedAndDefaultNamesOfAnInstrument()
     {
-        TrackNameParser.GetAcceptedNames(PerformInstruments.SnareDrum).ShouldBe(["snaredrum", "snare", "小军鼓", "军鼓"]);
+        TrackNameParser.GetCanonicalName(PerformInstruments.SnareDrum).ShouldBe("SnareDrum");
+        TrackNameParser.CreateDefaultAliases()[PerformInstruments.SnareDrum].ShouldBe(["SnareDrums", "Snare"]);
     }
 
     [Theory]

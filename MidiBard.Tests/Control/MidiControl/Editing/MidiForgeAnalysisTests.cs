@@ -6,6 +6,8 @@ using MidiBard.Control.MidiControl.Editing;
 
 namespace MidiBard.Tests.Control.MidiControl.Editing;
 
+// some tests set the track name aliases, which are static: see TrackNameAliasScope
+[Collection(nameof(TrackNameParserAliasTests))]
 public class MidiForgeAnalysisTests
 {
     [Fact]
@@ -164,6 +166,7 @@ public class MidiForgeAnalysisTests
     [Fact]
     public void GetTrackDiagnostics_IdentifiesConfiguredTrackNameAlias()
     {
+        using var aliases = new TrackNameAliasScope();
         var analysis = MidiForgeAnalysis.AnalyzeTrackChunk(CreateTrack(), 0, "Clean", 0);
 
         var diagnostics = MidiForgeAnalysis.GetTrackDiagnostics(

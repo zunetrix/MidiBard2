@@ -1662,6 +1662,28 @@ Pinned backups are never removed. The last 3 pre-restore snapshots are kept sepa
     <data name="main_music_controls" xml:space="preserve">
         <value>Music controls</value>
     </data>
+    <data name="main_music_card_lyrics" xml:space="preserve">
+        <value>Lyrics</value>
+    </data>
+    <data name="main_music_card_playback" xml:space="preserve">
+        <value>Playback</value>
+    </data>
+    <data name="main_music_card_instrument" xml:space="preserve">
+        <value>Instrument</value>
+    </data>
+    <data name="main_music_card_notes" xml:space="preserve">
+        <value>Notes</value>
+    </data>
+    <data name="main_music_card_midi_input" xml:space="preserve">
+        <value>MIDI input</value>
+    </data>
+    <data name="setting_perf_align_offset" xml:space="preserve">
+        <value>Start offset</value>
+    </data>
+    <data name="setting_perf_align_offset_tooltip" xml:space="preserve">
+        <value>Silence kept before the first note when aligning, in seconds.
+Right click to reset.</value>
+    </data>
     <data name="tracklist_popout_tooltip" xml:space="preserve">
         <value>Ensemble track list in its own window</value>
     </data>
@@ -2561,8 +2583,20 @@ Off: use the in-game file dialog, drawn inside the game window.</value>
     </data>
     <data name="name_ref_help" xml:space="preserve">
         <value>Track names that switch the instrument automatically.
-A track whose name contains one of the accepted names plays that instrument; case, spaces and colons are ignored ("Electric Guitar: Clean", "electricguitarclean" and "ElectricGuitarClean" all work).
-The default name is the one MidiBard writes when it names tracks.</value>
+A track whose name contains the default name or one of the other names plays that instrument; case, spaces and colons are ignored ("Electric Guitar: Clean", "electricguitarclean" and "ElectricGuitarClean" all work).
+The default name is the English one; the game's name in your client language works too.</value>
+    </data>
+    <data name="name_ref_test_hint" xml:space="preserve">
+        <value>Test a track name, e.g. Bass Drums +1</value>
+    </data>
+    <data name="name_ref_test_label" xml:space="preserve">
+        <value>Shows the instrument and octave a track name plays</value>
+    </data>
+    <data name="name_ref_test_none" xml:space="preserve">
+        <value>No instrument: the default instrument is used</value>
+    </data>
+    <data name="name_ref_test_octave" xml:space="preserve">
+        <value>octave {0}</value>
     </data>
     <data name="name_ref_col_name" xml:space="preserve">
         <value>Default name</value>
@@ -2578,6 +2612,57 @@ The default name is the one MidiBard writes when it names tracks.</value>
     </data>
     <data name="name_ref_copied" xml:space="preserve">
         <value>Copied to clipboard</value>
+    </data>
+    <data name="track_names_title" xml:space="preserve">
+        <value>Track names</value>
+    </data>
+    <data name="track_names_open" xml:space="preserve">
+        <value>Track names that switch the instrument, and your own names</value>
+    </data>
+    <data name="track_names_col_yours" xml:space="preserve">
+        <value>Other names</value>
+    </data>
+    <data name="track_names_client_name" xml:space="preserve">
+        <value>The game's name in your client language: it always works, like the default name.</value>
+    </data>
+    <data name="track_names_yours_help" xml:space="preserve">
+        <value>The default name always works. Other names work the same way (whole words, any case, written together or apart), but only when the track name has no default name: "Power Ballad Piano" plays the piano. Between two other names, the first one in the track name wins. Remove the ones you don't want, or add your own. The MIDI editor reads track names the same way.</value>
+    </data>
+    <data name="track_names_add" xml:space="preserve">
+        <value>Add a name</value>
+    </data>
+    <data name="track_names_add_hint" xml:space="preserve">
+        <value>e.g. Kick</value>
+    </data>
+    <data name="track_names_remove" xml:space="preserve">
+        <value>Remove {0}</value>
+    </data>
+    <data name="track_names_reset" xml:space="preserve">
+        <value>Reset your names to the defaults</value>
+    </data>
+    <data name="track_names_add_profile" xml:space="preserve">
+        <value>Add names from...</value>
+    </data>
+    <data name="track_names_add_profile_tooltip" xml:space="preserve">
+        <value>Adds the instrument names of another language to the other names (from the game, or the names the Chinese community writes), skipping the ones you already have.</value>
+    </data>
+    <data name="track_names_profile_added" xml:space="preserve">
+        <value>{0} names added</value>
+    </data>
+    <data name="track_names_profile_none" xml:space="preserve">
+        <value>No new names to add</value>
+    </data>
+    <data name="track_names_problem_empty" xml:space="preserve">
+        <value>Type a name with letters.</value>
+    </data>
+    <data name="track_names_problem_builtin" xml:space="preserve">
+        <value>"{0}" is already an accepted name: it works without adding it.</value>
+    </data>
+    <data name="track_names_problem_duplicate" xml:space="preserve">
+        <value>"{0}" is already in the list.</value>
+    </data>
+    <data name="track_names_problem_taken" xml:space="preserve">
+        <value>"{0}" already plays {1}.</value>
     </data>
     <data name="name_ref_open" xml:space="preserve">
         <value>Show the instrument name reference</value>

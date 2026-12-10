@@ -27,6 +27,12 @@ internal sealed partial class SongRequestsWindow
 
         ImUi.TextMuted("Tells viewers where to come and watch.");
 
+        var show = _requests.ShowLocationOnPage;
+        if (ImGui.Checkbox("Show on the request page##SongRequestLocationShow", ref show))
+            _requests.SetShowLocationOnPage(show);
+        ImUi.HelpMarker("Not saved: it turns off when the plugin reloads (game restart included), " +
+                        "so a location from an earlier performance is never shown by mistake. The text below is kept.");
+
         var buttonWidth = ImGui.GetFrameHeight();
         var spacing = ImGui.GetStyle().ItemSpacing.X;
         var location = options.PerformanceLocation ?? string.Empty;
@@ -51,14 +57,6 @@ internal sealed partial class SongRequestsWindow
                 }
             }
         }
-
-        var show = options.ShowLocationOnPage;
-        if (ImGui.Checkbox("Show on the request page##SongRequestLocationShow", ref show))
-        {
-            options.ShowLocationOnPage = show;
-            CommitLocationOptions(cfg);
-        }
-        ImUi.HelpMarker("Hide it between performances without losing the text.");
 
         ImGuiHelpers.ScaledDummy(0, 4);
         ImGui.TextUnformatted("Location format");

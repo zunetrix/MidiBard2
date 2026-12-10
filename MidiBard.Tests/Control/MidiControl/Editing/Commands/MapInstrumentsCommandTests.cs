@@ -2,6 +2,7 @@ using Melanchall.DryWetMidi.Common;
 using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Interaction;
 
+using MidiBard.Control;
 using MidiBard.Control.MidiControl.Editing;
 using MidiBard.Control.MidiControl.Editing.Commands;
 using MidiBard.Control.MidiControl.Editing.Commands.Track;
@@ -9,6 +10,8 @@ using MidiBard.Control.MidiControl.Editing.State;
 
 namespace MidiBard.Tests.Control.MidiControl.Editing.Commands;
 
+// some tests set the track name aliases, which are static: see TrackNameAliasScope
+[Collection(nameof(TrackNameParserAliasTests))]
 public class MapInstrumentsCommandTests
 {
     [Fact]
@@ -151,6 +154,7 @@ public class MapInstrumentsCommandTests
     [Fact]
     public void Execute_SafeModeRenamesConfiguredTrackNameAliases()
     {
+        using var aliases = new TrackNameAliasScope();
         var file = CreateEditableFile(
             CreateTrack("Clean", Note(60, 0, 120)),
             CreateTrack("Lead Melody", Note(64, 120, 120)));
@@ -174,13 +178,15 @@ public class MapInstrumentsCommandTests
     }
 
     [Fact]
-    public void Execute_UsesCustomTrackNameAliasesFromMapProvider()
+    public void Execute_UsesTheUsersTrackNameAliasesAndKeepsTheOctave()
     {
+        using var aliases = new TrackNameAliasScope(new Dictionary<uint, List<string>>
+        {
+            [PerformInstruments.Lute] = ["Plucked Lead"],
+        });
         var settings = MidiForgeMapDefaults.CreateDefaultSettings();
-        var lute = settings.InstrumentMaps.Single(map => map.TrackName == "Lute");
-        lute.TrackNameAliases.Add("Plucked Lead");
 
-        var file = CreateEditableFile(CreateTrack("plucked lead", Note(60, 0, 120)));
+        var file = CreateEditableFile(CreateTrack("plucked lead +1", Note(60, 0, 120)));
         var session = new MidiEditorSessionState { File = file };
 
         var result = new EditorCommandExecutor().Execute(
@@ -192,7 +198,7 @@ public class MapInstrumentsCommandTests
 
         result.Succeeded.ShouldBeTrue();
         result.Changed.ShouldBeTrue();
-        file.Tracks[0].Name.ShouldBe("Lute");
+        file.Tracks[0].Name.ShouldBe("Lute+1");
     }
 
     [Fact]

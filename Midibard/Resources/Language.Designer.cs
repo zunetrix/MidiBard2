@@ -2751,6 +2751,55 @@ internal class Language
             return ResourceManager.GetString("main_music_controls", resourceCulture);
         }
     }
+    internal static string main_music_card_lyrics
+    {
+        get
+        {
+            return ResourceManager.GetString("main_music_card_lyrics", resourceCulture);
+        }
+    }
+    internal static string main_music_card_playback
+    {
+        get
+        {
+            return ResourceManager.GetString("main_music_card_playback", resourceCulture);
+        }
+    }
+    internal static string main_music_card_instrument
+    {
+        get
+        {
+            return ResourceManager.GetString("main_music_card_instrument", resourceCulture);
+        }
+    }
+    internal static string main_music_card_notes
+    {
+        get
+        {
+            return ResourceManager.GetString("main_music_card_notes", resourceCulture);
+        }
+    }
+    internal static string main_music_card_midi_input
+    {
+        get
+        {
+            return ResourceManager.GetString("main_music_card_midi_input", resourceCulture);
+        }
+    }
+    internal static string setting_perf_align_offset
+    {
+        get
+        {
+            return ResourceManager.GetString("setting_perf_align_offset", resourceCulture);
+        }
+    }
+    internal static string setting_perf_align_offset_tooltip
+    {
+        get
+        {
+            return ResourceManager.GetString("setting_perf_align_offset_tooltip", resourceCulture);
+        }
+    }
     internal static string tracklist_popout_tooltip
     {
         get
@@ -4689,6 +4738,34 @@ internal class Language
             return ResourceManager.GetString("name_ref_help", resourceCulture);
         }
     }
+    internal static string name_ref_test_hint
+    {
+        get
+        {
+            return ResourceManager.GetString("name_ref_test_hint", resourceCulture);
+        }
+    }
+    internal static string name_ref_test_label
+    {
+        get
+        {
+            return ResourceManager.GetString("name_ref_test_label", resourceCulture);
+        }
+    }
+    internal static string name_ref_test_none
+    {
+        get
+        {
+            return ResourceManager.GetString("name_ref_test_none", resourceCulture);
+        }
+    }
+    internal static string name_ref_test_octave
+    {
+        get
+        {
+            return ResourceManager.GetString("name_ref_test_octave", resourceCulture);
+        }
+    }
     internal static string name_ref_col_name
     {
         get
@@ -4722,6 +4799,125 @@ internal class Language
         get
         {
             return ResourceManager.GetString("name_ref_copied", resourceCulture);
+        }
+    }
+    internal static string track_names_title
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_title", resourceCulture);
+        }
+    }
+    internal static string track_names_open
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_open", resourceCulture);
+        }
+    }
+    internal static string track_names_col_yours
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_col_yours", resourceCulture);
+        }
+    }
+    internal static string track_names_client_name
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_client_name", resourceCulture);
+        }
+    }
+    internal static string track_names_yours_help
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_yours_help", resourceCulture);
+        }
+    }
+    internal static string track_names_add
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_add", resourceCulture);
+        }
+    }
+    internal static string track_names_add_hint
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_add_hint", resourceCulture);
+        }
+    }
+    internal static string track_names_remove
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_remove", resourceCulture);
+        }
+    }
+    internal static string track_names_reset
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_reset", resourceCulture);
+        }
+    }
+    internal static string track_names_add_profile
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_add_profile", resourceCulture);
+        }
+    }
+    internal static string track_names_add_profile_tooltip
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_add_profile_tooltip", resourceCulture);
+        }
+    }
+    internal static string track_names_profile_added
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_profile_added", resourceCulture);
+        }
+    }
+    internal static string track_names_profile_none
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_profile_none", resourceCulture);
+        }
+    }
+    internal static string track_names_problem_empty
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_problem_empty", resourceCulture);
+        }
+    }
+    internal static string track_names_problem_builtin
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_problem_builtin", resourceCulture);
+        }
+    }
+    internal static string track_names_problem_duplicate
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_problem_duplicate", resourceCulture);
+        }
+    }
+    internal static string track_names_problem_taken
+    {
+        get
+        {
+            return ResourceManager.GetString("track_names_problem_taken", resourceCulture);
         }
     }
     internal static string name_ref_open

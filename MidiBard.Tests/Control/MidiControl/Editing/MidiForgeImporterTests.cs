@@ -227,7 +227,6 @@ public class MidiForgeImporterTests
         var settings = MidiForgeMapDefaults.CreateDefaultSettings();
         settings.InstrumentMaps.Single(map => map.TrackName == "Panpipes").MidiPrograms.Remove(52);
         settings.InstrumentMaps.Single(map => map.TrackName == "Fife").MidiPrograms.Add(52);
-        settings.InstrumentMaps.Single(map => map.TrackName == "Lute").TrackNameAliases.Add("Plucked Lead");
         var provider = new ConfigurationEditorMidiMapProvider(settings);
         var midiFile = CreateMidiFile(
             CreateTrack(
@@ -235,7 +234,7 @@ public class MidiForgeImporterTests
                 Timed(new ProgramChangeEvent((SevenBitNumber)52) { Channel = (FourBitNumber)0 }, 0),
                 Note(60, 0, 120)),
             CreateTrack(
-                Timed(new SequenceTrackNameEvent("Plucked Lead"), 0),
+                Timed(new SequenceTrackNameEvent("Lute Solo"), 0),
                 Note(64, 120, 120)));
 
         var result = MidiForgeImporter.Normalize(

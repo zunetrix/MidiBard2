@@ -173,19 +173,6 @@ public class MidiForgeMapDefaultsTests
     }
 
     [Fact]
-    public void DefaultInstrumentMapIncludesTrackNameAliases()
-    {
-        var settings = MidiForgeMapDefaults.CreateDefaultSettings();
-        var provider = new ConfigurationEditorMidiMapProvider(settings);
-
-        provider.TryResolveInstrumentTrackNameAlias("Clean", out var clean).ShouldBeTrue();
-        clean.ShouldBe("ElectricGuitarClean");
-
-        provider.TryResolveInstrumentTrackNameAlias("power chords", out var powerChords).ShouldBeTrue();
-        powerChords.ShouldBe("ElectricGuitarPowerChords");
-    }
-
-    [Fact]
     public void EffectiveTransposeTargetsIncludeUserAddedSourceNotesAsIdentityMappings()
     {
         var settings = MidiForgeMapDefaults.CreateDefaultSettings();

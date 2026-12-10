@@ -45,6 +45,31 @@ internal static class InstrumentHelper
         RowIdToName = Instruments
             .Where(i => i.Row.RowId != 0)
             .ToDictionary(i => (int)i.Row.RowId, i => i.TrackName);
+
+        // the names MidiBard writes on this client switch the instrument too (German, Japanese... names)
+        TrackNameParser.SetClientNames(Instruments
+            .Where(i => i.Row.RowId != 0)
+            .Select(i => (i.Row.RowId, i.TrackName)));
+    }
+
+    /// <summary>
+    /// The instrument names of the game in <paramref name="language"/>, in track name form (see ToTrackName), by
+    /// instrument id: the names players of that client write. Empty when the game data has no such sheet.
+    /// </summary>
+    public static Dictionary<uint, List<string>> GetGameInstrumentNames(Dalamud.Game.ClientLanguage language)
+    {
+        var names = new Dictionary<uint, List<string>>();
+        var sheet = DalamudApi.DataManager.GetExcelSheet<Perform>(language);
+        if (sheet == null)
+            return names;
+
+        foreach (var row in sheet)
+        {
+            var name = ToTrackName(row.GetInstrumentDisplayName());
+            if (row.RowId != 0 && !string.IsNullOrWhiteSpace(name))
+                names[row.RowId] = [name];
+        }
+        return names;
     }
 
     // Reverse lookup: instrument name (track name form, see ToTrackName) → rowId.

@@ -28,19 +28,25 @@ internal class SettingsWindow : ThemedWindow
         _widgetManager.Add("general", () => Language.setting_general_title, FontAwesomeIcon.Cog, () => ActivatorUtilities.CreateInstance<GeneralSettingsWidget>(services));
         _widgetManager.Add("appearance", () => Language.setting_appearance_title, FontAwesomeIcon.PaintBrush, () => ActivatorUtilities.CreateInstance<AppearanceSettingsWidget>(services));
         _widgetManager.Add("interface", () => Language.setting_interface_title, FontAwesomeIcon.Desktop, () => ActivatorUtilities.CreateInstance<InterfaceSettingsWidget>(services));
-        _widgetManager.Add("performance", () => Language.setting_performance_title, FontAwesomeIcon.SlidersH, () => ActivatorUtilities.CreateInstance<PerformanceSettingsWidget>(services));
+        _widgetManager.Add(PerformancePage, () => Language.setting_performance_title, FontAwesomeIcon.SlidersH, () => ActivatorUtilities.CreateInstance<PerformanceSettingsWidget>(services));
         _widgetManager.Add("ensemble", () => Language.setting_ensembe_title, FontAwesomeIcon.Users, () => ActivatorUtilities.CreateInstance<EnsembleSettingsWidget>(services));
         _widgetManager.Add("chat-lyrics", () => Language.setting_chat_lyrics_title, FontAwesomeIcon.CommentDots, () => ActivatorUtilities.CreateInstance<ChatLyricsSettingsWidget>(services));
         _widgetManager.Add("stream", () => Language.setting_stream_title, FontAwesomeIcon.Stream, () => ActivatorUtilities.CreateInstance<StreamSupportWidget>(services));
         _widgetManager.Add(RemoteControlPage, () => Language.setting_remote_title, FontAwesomeIcon.Wifi, () => ActivatorUtilities.CreateInstance<RemoteControlSettingsWidget>(services));
         _widgetManager.Add("midi-devices", () => Language.setting_midi_devices_title, FontAwesomeIcon.Keyboard, () => ActivatorUtilities.CreateInstance<MidiDeviceSettingsWidget>(services));
-        _widgetManager.Add("midi-maps", () => Language.setting_midi_maps_title, FontAwesomeIcon.Map, () => ActivatorUtilities.CreateInstance<MidiMapsSettingsWidget>(services));
+        _widgetManager.Add(MidiMapsPage, () => Language.setting_midi_maps_title, FontAwesomeIcon.Map, () => ActivatorUtilities.CreateInstance<MidiMapsSettingsWidget>(services));
         _widgetManager.Add("slash-commands", () => Language.setting_slash_commands_title, FontAwesomeIcon.Terminal, () => ActivatorUtilities.CreateInstance<SlashCommandsSettingsWidget>(services));
         _widgetManager.Add("about", () => Language.setting_about_title, FontAwesomeIcon.InfoCircle, () => ActivatorUtilities.CreateInstance<AboutSettingsWidget>(services));
     }
 
     /// <summary>Remote Control page id, for <see cref="OpenPage"/>.</summary>
     public const string RemoteControlPage = "remote-control";
+
+    /// <summary>Performance page id, for <see cref="OpenPage"/>.</summary>
+    public const string PerformancePage = "performance";
+
+    /// <summary>MIDI Maps page id, for <see cref="OpenPage"/>.</summary>
+    public const string MidiMapsPage = "midi-maps";
 
     /// <summary>Opens the window on one page (an id passed to the widget manager).</summary>
     public void OpenPage(string id)

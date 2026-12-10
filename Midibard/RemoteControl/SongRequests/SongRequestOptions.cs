@@ -91,11 +91,11 @@ public sealed class SongRequestOptions
     /// </summary>
     public bool AutoPlayRequests { get; set; }
 
-    /// <summary>Where the performance takes place, shown on the public page. Free text.</summary>
+    /// <summary>
+    /// Where the performance takes place, shown on the public page while
+    /// <see cref="SongRequestService.ShowLocationOnPage"/> is on (not saved). Free text.
+    /// </summary>
     public string? PerformanceLocation { get; set; }
-
-    /// <summary>Show <see cref="PerformanceLocation"/> on the public page (kept but hidden when false).</summary>
-    public bool ShowLocationOnPage { get; set; } = true;
 
     /// <summary>{Token} template used to fill <see cref="PerformanceLocation"/> from the game (see GameLocation.Tokens).</summary>
     public string LocationTemplate { get; set; } = Util.GameLocation.DefaultTemplate;
@@ -121,7 +121,6 @@ public sealed class SongRequestOptions
             RequestsOnly = RequestsOnly,
             AutoPlayRequests = AutoPlayRequests,
             PerformanceLocation = Clip(PerformanceLocation, MaxLocationLength),
-            ShowLocationOnPage = ShowLocationOnPage,
             LocationTemplate = string.IsNullOrWhiteSpace(LocationTemplate)
                 ? Util.GameLocation.DefaultTemplate
                 : Clip(LocationTemplate, MaxLocationTemplateLength)!,

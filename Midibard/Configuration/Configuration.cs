@@ -157,6 +157,20 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     [Newtonsoft.Json.JsonProperty(ObjectCreationHandling = Newtonsoft.Json.ObjectCreationHandling.Replace)]
     public MidiForgeMapSettings MidiForgeMaps = MidiForgeMapDefaults.CreateDefaultSettings();
 
+    /// <summary>
+    /// The user's own track names for instruments, by instrument (game ids): "Kick" plays the bass drum. Used by
+    /// playback and by the MIDI editor when the track name has none of the built-in names (see TrackNameParser).
+    /// Null until filled once by <see cref="ApplyTrackNameAliases"/>.
+    /// </summary>
+    [Newtonsoft.Json.JsonProperty(ObjectCreationHandling = Newtonsoft.Json.ObjectCreationHandling.Replace)]
+    public Dictionary<uint, List<string>>? TrackNameAliases;
+
+    /// <summary>
+    /// The <see cref="TrackNameParser.DefaultAliasesVersion"/> whose default aliases <see cref="TrackNameAliases"/>
+    /// already got: newer defaults are added once (see <see cref="ApplyTrackNameAliases"/>), removed ones stay removed.
+    /// </summary>
+    public int TrackNameAliasesVersion;
+
 
     // Play on multiple devices
     public bool playOnMultipleDevices = false;
@@ -396,6 +410,7 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
         InitCaptureRules();
         MidiForgeMaps ??= MidiForgeMapDefaults.CreateDefaultSettings();
         MidiForgeMapDefaults.Normalize(MidiForgeMaps);
+        ApplyTrackNameAliases();
 
         // reset track status
         ResetTrackStatus();
@@ -557,6 +572,55 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
         DalamudApi.PluginLog.Debug($"[ConfigSync] {name}: {Format(oldVal)} → {Format(newVal)}");
     }
 
+    /// <summary>
+    /// Hands <see cref="TrackNameAliases"/> to the track name parser. The first time, fills it with the defaults and
+    /// the aliases earlier versions kept in the MIDI maps; after an update, adds the default aliases it lacks.
+    /// Call it after loading, editing or syncing them.
+    /// </summary>
+    public void ApplyTrackNameAliases()
+    {
+        if (TrackNameAliases == null)
+        {
+            TrackNameAliases = TrackNameParser.CreateDefaultAliases();
+            var legacy = MidiForgeMapDefaults.TakeLegacyTrackNameAliases(MidiForgeMaps);
+            AddTrackNameAliases(legacy);
+            // earlier versions always read the Chinese names: keep them for those who already used MidiBard
+            if (legacy != null || !string.IsNullOrEmpty(LastSeenChangelogVersion))
+                AddTrackNameAliases(TrackNameParser.CreateChineseAliases());
+            TrackNameAliasesVersion = TrackNameParser.DefaultAliasesVersion;
+        }
+        else if (TrackNameAliasesVersion < TrackNameParser.DefaultAliasesVersion)
+        {
+            AddTrackNameAliases(TrackNameParser.CreateDefaultAliases());
+            TrackNameAliasesVersion = TrackNameParser.DefaultAliasesVersion;
+        }
+
+        TrackNameParser.SetAliases(TrackNameAliases);
+    }
+
+    /// <summary>
+    /// Adds to <see cref="TrackNameAliases"/> the names it lacks (skipping fixed names and names another instrument
+    /// has), after the ones it has. Returns how many were added; call <see cref="ApplyTrackNameAliases"/> after.
+    /// </summary>
+    public int AddTrackNameAliases(Dictionary<uint, List<string>>? added)
+    {
+        var count = 0;
+        var aliases = TrackNameAliases ??= new Dictionary<uint, List<string>>();
+        foreach (var (instrumentId, names) in added ?? new Dictionary<uint, List<string>>())
+        {
+            foreach (var name in names)
+            {
+                if (TrackNameParser.CheckAlias(name, instrumentId, aliases, out _) != TrackNameAliasProblem.None)
+                    continue;
+                if (!aliases.TryGetValue(instrumentId, out var list))
+                    aliases[instrumentId] = list = new List<string>();
+                list.Add(name);
+                count++;
+            }
+        }
+        return count;
+    }
+
     public void UpdateFromJson(string configurationJson)
     {
         if (string.IsNullOrWhiteSpace(configurationJson))
@@ -568,6 +632,9 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
 
         UpdateFrom(incoming);
         MigrateThemes(); // the sender may run a version that only has the legacy theme fields
+        MidiForgeMaps ??= MidiForgeMapDefaults.CreateDefaultSettings();
+        MidiForgeMapDefaults.Normalize(MidiForgeMaps);
+        ApplyTrackNameAliases();
     }
 
     public void ToggleSearchFilterPlayedOption()

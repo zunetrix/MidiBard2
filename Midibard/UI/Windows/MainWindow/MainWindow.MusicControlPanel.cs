@@ -1,6 +1,7 @@
 ﻿using System;
 
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
@@ -13,6 +14,9 @@ namespace MidiBard;
 
 internal partial class MainWindow
 {
+    private const float DefaultPlaySpeed = 1f;
+    private const float DefaultSecondsBetweenTracks = 3f;
+
     private static uint UIcurrentInstrument;
 
     private void RefreshUICurrentInstrument()
@@ -51,114 +55,169 @@ internal partial class MainWindow
         ];
     }
 
-    /// <summary>The Settings tab of the main window: every control is shown.</summary>
+    private static float MusicControlWidth => 150 * ImGuiHelpers.GlobalScale;
+
+    /// <summary>
+    /// The Music controls tab of the main window: the performance options changed while playing, in cards.
+    /// The ones set once and seldom touched stay in Settings > Performance.
+    /// </summary>
     private void DrawMusicControlPanel()
     {
         if (LyricsPlayer.LyricsLoaded())
         {
-            LRCDeltaTime();
+            using (ImUi.Card(Language.main_music_card_lyrics, FontAwesomeIcon.AlignLeft))
+                LRCDeltaTime();
+            ImGui.Spacing();
         }
 
-        var inputDevices = InputDeviceManager.Devices;
-        if (inputDevices.Length > 0)
+        using (ImUi.Card(Language.main_music_card_playback, FontAwesomeIcon.Play))
+            DrawPlaybackControls();
+
+        ImGui.Spacing();
+
+        using (ImUi.Card(Language.main_music_card_instrument, FontAwesomeIcon.Music))
+            DrawInstrumentControls();
+
+        ImGui.Spacing();
+
+        using (ImUi.Card(Language.main_music_card_notes, FontAwesomeIcon.FileAudio))
+            DrawNoteControls();
+
+        if (InputDeviceManager.Devices.Length > 0)
         {
-            if (ImGui.BeginCombo(Language.setting_perf_midi_input, InputDeviceManager.CurrentInputDevice.DeviceName()))
+            ImGui.Spacing();
+            using (ImUi.Card(Language.main_music_card_midi_input, FontAwesomeIcon.Keyboard))
+                DrawMidiInputDevice();
+        }
+    }
+
+    private void DrawPlaybackControls()
+    {
+        ImGui.SetNextItemWidth(MusicControlWidth);
+        if (ImGui.InputFloat($"{Language.setting_perf_play_speed}##MusicPlaySpeed", ref Config.PlaySpeed, 0.1f, 0.5f,
+                _session.Current?.GetBpmLabel(), ImGuiInputTextFlags.AutoSelectAll))
+            SetPlaySpeed(Config.PlaySpeed.Clamp(0.1f, 10f));
+        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+            SetPlaySpeed(DefaultPlaySpeed);
+        ImUi.ToolTip(Language.setting_perf_play_speed_tooltip);
+        if (ResetButton("##MusicPlaySpeedReset", Math.Abs(Config.PlaySpeed - DefaultPlaySpeed) > 0.001f))
+            SetPlaySpeed(DefaultPlaySpeed);
+
+        ImGui.SetNextItemWidth(MusicControlWidth);
+        if (ImGui.InputInt($"{Language.setting_perf_transpose}##MusicTranspose", ref Config.TransposeGlobal, 12))
+            ApplyTransposeGlobal(Config.TransposeGlobal);
+        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+            ApplyTransposeGlobal(0);
+        ImUi.ToolTip(Language.setting_perf_transpose_tooltip);
+        if (ResetButton("##MusicTransposeReset", Config.TransposeGlobal != 0))
+            ApplyTransposeGlobal(0);
+
+        ImGui.SetNextItemWidth(MusicControlWidth);
+        if (ImGui.InputFloat($"{Language.setting_perf_delay_between_songs}##MusicSongGap", ref Config.SecondsBetweenTracks, 0.5f, 0.5f,
+                $"{Config.SecondsBetweenTracks:f2} s", ImGuiInputTextFlags.AutoSelectAll))
+            SetSecondsBetweenTracks(Math.Max(0, Config.SecondsBetweenTracks));
+        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+            SetSecondsBetweenTracks(DefaultSecondsBetweenTracks);
+        ImUi.ToolTip(Language.setting_perf_song_delay_tooltip);
+        if (ResetButton("##MusicSongGapReset", Math.Abs(Config.SecondsBetweenTracks - DefaultSecondsBetweenTracks) > 0.001f))
+            SetSecondsBetweenTracks(DefaultSecondsBetweenTracks);
+
+        EnsureToneModeCacheValid();
+        ImGui.SetNextItemWidth(MusicControlWidth);
+        if (ImUi.EnumCombo($"{Language.setting_perf_tone_mode}##MusicToneMode", ref Config.GuitarToneMode,
+                labelsOverride: s_toneModeLabels, toolTips: s_toneModeToolTips))
+            IpcProvider.SyncAllSettings();
+        ImUi.ToolTip(Language.setting_perf_tone_mode_tooltip);
+    }
+
+    private void DrawInstrumentControls()
+    {
+        DefaultInstrumentSelector.Draw(Config, IpcProvider);
+
+        if (ImGui.Checkbox($"{Language.setting_perf_auto_switch_instrument_trackname}##MusicTrackNameSwitch", ref Config.bmpTrackNames))
+            IpcProvider.SyncAllSettings();
+        ImUi.ToolTip(Language.setting_perf_auto_switch_instrument_trackname_tooltip);
+
+        ImGui.SameLine();
+        if (ImUi.IconButtonStyled(FontAwesomeIcon.InfoCircle, ImUiTone.Info, "##MusicTrackNames", Language.track_names_open))
+            PerformanceSettingsWidget.RevealTrackNames(Windows);
+    }
+
+    private void DrawNoteControls()
+    {
+        if (ImGui.Checkbox($"{Language.setting_perf_auto_adapt_notes}##MusicAdaptNotes", ref Config.AdaptNotesOOR))
+            IpcProvider.SyncAllSettings();
+        ImUi.ToolTip(Language.setting_perf_auto_adapt_notes_tooltip);
+
+        if (ImGui.Checkbox($"{Language.setting_perf_auto_align_midi}##MusicAlignMidi", ref Config.AlignMidi))
+            IpcProvider.SyncAllSettings();
+        ImUi.ToolTip(Language.setting_perf_auto_align_midi_tooltip);
+
+        if (!Config.AlignMidi)
+            return;
+
+        using var indent = ImRaii.PushIndent();
+        ImGui.SetNextItemWidth(MusicControlWidth);
+        if (ImGui.InputDouble($"{Language.setting_perf_align_offset}##MusicAlignOffset", ref Config.AlignMidiStartOffset, 0.1f, 0.1f,
+                $"{Config.AlignMidiStartOffset:f2} s", ImGuiInputTextFlags.AutoSelectAll))
+            SetAlignOffset(Math.Clamp(Config.AlignMidiStartOffset, 0, 10));
+        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+            SetAlignOffset(0);
+        ImUi.ToolTip(Language.setting_perf_align_offset_tooltip);
+        if (ResetButton("##MusicAlignOffsetReset", Config.AlignMidiStartOffset != 0))
+            SetAlignOffset(0);
+    }
+
+    private void DrawMidiInputDevice()
+    {
+        var inputDevices = InputDeviceManager.Devices;
+        ImGui.SetNextItemWidth(MusicControlWidth);
+        using (var combo = ImRaii.Combo($"{Language.setting_perf_midi_input}##MusicMidiInput",
+                   InputDeviceManager.CurrentInputDevice.DeviceName()))
+        {
+            if (combo)
             {
                 if (ImGui.Selectable($"{Language.common_label_none}##device", InputDeviceManager.CurrentInputDevice is null))
-                {
                     InputDeviceManager.SetDevice(null);
-                }
 
-                for (int i = 0; i < inputDevices.Length; i++)
+                for (var i = 0; i < inputDevices.Length; i++)
                 {
                     var device = inputDevices[i];
                     if (ImGui.Selectable($"{device.Name}##{i}", device.Name == InputDeviceManager.CurrentInputDevice?.Name))
-                    {
                         InputDeviceManager.SetDevice(device);
-                    }
                 }
-
-                ImGui.EndCombo();
             }
-            if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-            {
-                InputDeviceManager.SetDevice(null);
-            }
-            ImUi.ToolTip(Language.setting_perf_midi_input_tooltip);
-        }
-
-        //-------------------
-
-        // InstrumentComboBox();
-
-        //-------------------
-
-        // SliderProgressBar();
-
-        //-------------------
-
-        EnsureToneModeCacheValid();
-        if (ImUi.EnumCombo(Language.setting_perf_tone_mode, ref Config.GuitarToneMode, labelsOverride: s_toneModeLabels, toolTips: s_toneModeToolTips))
-        {
-            IpcProvider.SyncAllSettings();
-        }
-        ImUi.ToolTip(Language.setting_perf_tone_mode_tooltip);
-
-        if (ImGui.InputFloat(Language.setting_perf_play_speed, ref Config.PlaySpeed, 0.1f, 0.5f, _session.Current?.GetBpmLabel(), ImGuiInputTextFlags.AutoSelectAll))
-        {
-            Config.PlaySpeed = Config.PlaySpeed.Clamp(0.1f, 10f);
-            _session.Current.SetSpeed(Config.PlaySpeed);
         }
         if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-        {
-            Config.PlaySpeed = 1;
-            _session.Current.SetSpeed(Config.PlaySpeed);
-        }
-        ImUi.ToolTip(Language.setting_perf_play_speed_tooltip);
+            InputDeviceManager.SetDevice(null);
+        ImUi.ToolTip(Language.setting_perf_midi_input_tooltip);
+    }
 
-        if (ImGui.InputInt(Language.setting_perf_transpose, ref Config.TransposeGlobal, 12))
-        {
-            ApplyTransposeGlobal(Config.TransposeGlobal);
-        }
-        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-        {
-            ApplyTransposeGlobal(0);
-        }
-        ImUi.ToolTip(Language.setting_perf_transpose_tooltip);
+    // The undo button after a control, only while its value is not the default.
+    private static bool ResetButton(string id, bool changed)
+    {
+        if (!changed)
+            return false;
+        ImGui.SameLine();
+        return ImUi.IconButton(FontAwesomeIcon.Undo, id, Language.common_action_reset);
+    }
 
-        if (ImGui.InputFloat(Language.setting_perf_delay_between_songs, ref Config.SecondsBetweenTracks, 0.5f, 0.5f,
-                $"{Config.SecondsBetweenTracks:f2} s", ImGuiInputTextFlags.AutoSelectAll))
-        {
-            Config.SecondsBetweenTracks = Math.Max(0, Config.SecondsBetweenTracks);
-            IpcProvider.SyncAllSettings();
-        }
-        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-        {
-            Config.SecondsBetweenTracks = 3;
-            IpcProvider.SyncAllSettings();
-        }
-        ImUi.ToolTip(Language.setting_perf_song_delay_tooltip);
+    private void SetPlaySpeed(float speed)
+    {
+        Config.PlaySpeed = speed;
+        _session.Current?.SetSpeed(speed);
+    }
 
-        DefaultInstrumentSelector.Draw(Config, IpcProvider);
+    private void SetSecondsBetweenTracks(float seconds)
+    {
+        Config.SecondsBetweenTracks = seconds;
+        IpcProvider.SyncAllSettings();
+    }
 
-        using (ImRaii.Group())
-        {
-            if (ImGui.Checkbox(Language.setting_perf_auto_adapt_notes, ref Config.AdaptNotesOOR))
-            {
-                IpcProvider.SyncAllSettings();
-            }
-            ImUi.ToolTip(Language.setting_perf_auto_adapt_notes_tooltip);
-
-            ImGui.SameLine();
-            ImGuiHelpers.ScaledDummy(20, 0);
-            ImGui.SameLine();
-
-            if (ImGui.Checkbox(Language.setting_perf_auto_align_midi, ref Config.AlignMidi))
-            {
-                IpcProvider.SyncAllSettings();
-            }
-            ImUi.ToolTip(Language.setting_perf_auto_align_midi_tooltip);
-        }
+    private void SetAlignOffset(double seconds)
+    {
+        Config.AlignMidiStartOffset = seconds;
+        IpcProvider.SyncAllSettings();
     }
 
     private void ApplyTransposeGlobal(int value)

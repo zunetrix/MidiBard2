@@ -6,6 +6,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
+using MidiBard.Control;
 using MidiBard.Control.MidiControl.Editing;
 using MidiBard.Ipc;
 using MidiBard.Util;
@@ -15,19 +16,13 @@ namespace MidiBard;
 internal sealed class MidiMapsSettingsWidget : Widget
 {
     private const string MapsOverviewHelp =
-        "These settings tell MIDI editor operations how to recognize instruments and drum notes. Changing a map does not edit the current MIDI by itself. The maps are used by Map Instruments, Prepare for Playback, and drumkit split/transpose operations.";
+        "These settings tell MIDI editor operations how to recognize instruments and drum notes. Changing a map does not edit the current MIDI by itself. The maps are used by Map Instruments, Prepare for Playback, and drumkit split/transpose operations. Track names are recognized like playback does, with your own names from Settings > Performance > Track names.";
 
     private const string InstrumentMapHelp =
-        "Choose which existing track names and GM Program Change values should resolve to each Midibard track name. Used by Map Instruments and Prepare for Playback when Name source is Game instrument map.";
+        "Choose which GM Program Change values should resolve to each Midibard track name. Used by Map Instruments and Prepare for Playback when Name source is Game instrument map. Source track names are read like playback reads them; add your own names in Settings > Performance > Track names.";
 
     private const string InstrumentTargetHelp =
         "The Midibard-supported track name that map operations write when this row matches. This target is fixed here.";
-
-    private const string InstrumentProgramHelp =
-        "GM programs that should map to this target when a source track has a Program Change event. Disabled programs are already assigned to another target.";
-
-    private const string InstrumentAliasHelp =
-        "Existing MIDI track names that should count as this target, such as Clean or Power Chords. Separate aliases with commas. Aliases do not change the target name; they help Map Instruments recognize source tracks.";
 
     private const string InstrumentOrderHelp =
         "Controls priority when more than one map could match. Earlier targets win.";
@@ -38,17 +33,11 @@ internal sealed class MidiMapsSettingsWidget : Widget
     private const string DrumTargetHelp =
         "The generated Midibard drum track name for notes in this row.";
 
-    private const string DrumSourceNotesHelp =
-        "MIDI drum notes that should be treated as this drum target. A note can only belong to one target.";
-
     private const string DrumTransposeMapHelp =
         "Choose what note each source drum note becomes after drumkit split/transpose operations. Notes not changed by the preset are shown as unchanged.";
 
     private const string DrumTransposePresetHelp =
         "Select the drum transpose preset to edit. Reset buttons restore BardForge-compatible defaults.";
-
-    private const string DrumTransposeOutputHelp =
-        "The note written for this input drum note when this preset is used.";
 
     private static readonly MidiForgeDrumTransposePreset[] DrumTransposePresets =
         Enum.GetValues<MidiForgeDrumTransposePreset>();
@@ -62,7 +51,6 @@ internal sealed class MidiMapsSettingsWidget : Widget
         })
         .ToArray();
 
-    private readonly Dictionary<uint, string> instrumentAliasBuffers = new();
     private int transposePresetIndex;
 
     private Configuration Config { get; }
@@ -115,7 +103,6 @@ internal sealed class MidiMapsSettingsWidget : Widget
         if (ImUi.ButtonStyled("Reset All MIDI Maps", ImUiTone.Danger))
         {
             Config.MidiForgeMaps = MidiForgeMapDefaults.CreateDefaultSettings();
-            ClearBuffers();
             SaveMaps(Config.MidiForgeMaps);
         }
 
@@ -128,7 +115,6 @@ internal sealed class MidiMapsSettingsWidget : Widget
         {
             var defaults = MidiForgeMapDefaults.CreateDefaultSettings();
             maps.InstrumentMaps = defaults.InstrumentMaps;
-            instrumentAliasBuffers.Clear();
             SaveMaps(maps);
         }
 
@@ -136,7 +122,7 @@ internal sealed class MidiMapsSettingsWidget : Widget
 
         using var table = ImRaii.Table(
             "##InstrumentMapTable",
-            4,
+            3,
             ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable | ImGuiTableFlags.ScrollY,
             new System.Numerics.Vector2(0, 320f * ImGuiHelpers.GlobalScale));
         if (!table)
@@ -144,8 +130,7 @@ internal sealed class MidiMapsSettingsWidget : Widget
 
         ImGui.TableSetupColumn("Order", ImGuiTableColumnFlags.WidthFixed, 48f * ImGuiHelpers.GlobalScale);
         ImGui.TableSetupColumn("FFXIV Target", ImGuiTableColumnFlags.WidthFixed, 320f * ImGuiHelpers.GlobalScale);
-        ImGui.TableSetupColumn("GM Programs", ImGuiTableColumnFlags.WidthFixed, 260f * ImGuiHelpers.GlobalScale);
-        ImGui.TableSetupColumn("Source Name Aliases", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn("GM Programs", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableHeadersRow();
 
         var orderedEntries = maps.InstrumentMaps
@@ -153,6 +138,12 @@ internal sealed class MidiMapsSettingsWidget : Widget
             .ThenBy(entry => entry.TrackName)
             .Select((entry, index) => (entry, index))
             .ToArray();
+        // which target has each program, built once per frame for every row's combo
+        var programOwners = new Dictionary<int, MidiForgeInstrumentMapSettings>();
+        foreach (var (map, _) in orderedEntries)
+            foreach (var program in map.MidiPrograms ?? [])
+                programOwners.TryAdd(program, map);
+
         foreach (var (entry, rowIndex) in orderedEntries)
         {
             ImGui.TableNextRow();
@@ -163,18 +154,8 @@ internal sealed class MidiMapsSettingsWidget : Widget
             DrawInstrumentMapTarget(entry);
 
             ImGui.TableNextColumn();
-            DrawProgramMultiSelect(maps, entry, rowIndex);
+            DrawProgramMultiSelect(maps, entry, rowIndex, programOwners);
 
-            ImGui.TableNextColumn();
-            var aliasBuffer = GetInstrumentAliasBuffer(entry);
-            ImGui.SetNextItemWidth(-1);
-            if (ImGui.InputText($"##instrumentAliases{entry.InstrumentId}", ref aliasBuffer, 512))
-            {
-                instrumentAliasBuffers[entry.InstrumentId] = aliasBuffer;
-                entry.TrackNameAliases = ParseTextList(aliasBuffer);
-                SaveMaps(maps);
-            }
-            ImUi.ToolTip(InstrumentAliasHelp);
         }
     }
 
@@ -241,73 +222,57 @@ internal sealed class MidiMapsSettingsWidget : Widget
         }
     }
 
+    // option labels with the GM family, so the search finds "brass" too: "56 - Trumpet (Brass)"
+    private static readonly string[] ProgramOptionLabels = MidiForgeMapOptionCatalog.ProgramOptions
+        .Select(option => $"{option.Label} ({option.Category})")
+        .ToArray();
+
     private void DrawProgramMultiSelect(
         MidiForgeMapSettings maps,
         MidiForgeInstrumentMapSettings entry,
-        int rowIndex)
+        int rowIndex,
+        IReadOnlyDictionary<int, MidiForgeInstrumentMapSettings> programOwners)
     {
-        var selectedPrograms = entry.MidiPrograms?.ToHashSet() ?? new HashSet<int>();
-        var preview = FormatProgramSelectionPreview(selectedPrograms);
-
-        ImGui.SetNextItemWidth(-1);
-        var comboOpen = ImGui.BeginCombo(
-            $"##instrumentPrograms{entry.InstrumentId}_{rowIndex}",
-            preview,
-            ImGuiComboFlags.HeightLarge);
-        ImUi.ToolTip(InstrumentProgramHelp);
-        if (!comboOpen)
-            return;
-
-        string? currentCategory = null;
-        foreach (var option in MidiForgeMapOptionCatalog.ProgramOptions)
+        var programOptions = MidiForgeMapOptionCatalog.ProgramOptions;
+        var selected = entry.MidiPrograms?.ToHashSet() ?? new HashSet<int>();
+        var options = new ImUi.MultiComboOption[programOptions.Count];
+        for (var i = 0; i < programOptions.Count; i++)
         {
-            if (!string.Equals(currentCategory, option.Category, StringComparison.Ordinal))
-            {
-                currentCategory = option.Category;
-                DrawComboSectionLabel(currentCategory);
-            }
-
-            var selected = selectedPrograms.Contains(option.ProgramNumber);
-            var disabled = MidiForgeMapOptionCatalog.ShouldDisableProgramOption(
-                maps,
-                entry,
-                option.ProgramNumber);
-
-            using (ImRaii.Disabled(disabled))
-            {
-                var label = $"{(selected ? "[x]" : "[ ]")} {option.Label}##gmProgram{entry.InstrumentId}_{option.ProgramNumber}";
-                if (!disabled && ImGui.Selectable(label, selected, ImGuiSelectableFlags.DontClosePopups))
-                {
-                    if (selected)
-                        selectedPrograms.Remove(option.ProgramNumber);
-                    else
-                        selectedPrograms.Add(option.ProgramNumber);
-
-                    entry.MidiPrograms = selectedPrograms.OrderBy(program => program).ToList();
-                    SaveMaps(maps);
-                }
-            }
+            var program = programOptions[i].ProgramNumber;
+            var isSelected = selected.Contains(program);
+            // a program can only belong to one target: the ones another target has are greyed out
+            var owner = !isSelected && programOwners.TryGetValue(program, out var other) && other != entry ? other : null;
+            options[i] = new ImUi.MultiComboOption(
+                ProgramOptionLabels[i],
+                isSelected,
+                owner == null ? null : $"Already mapped to {owner.TrackName}");
         }
 
-        ImGui.EndCombo();
+        ImGui.SetNextItemWidth(-1);
+        var toggled = ImUi.MultiSearchCombo(
+            $"##instrumentPrograms{entry.InstrumentId}_{rowIndex}",
+            options,
+            placeholder: "No GM programs",
+            maxVisible: 14,
+            showUncheckAll: true);
+        if (toggled.Count == 0)
+            return;
+
+        foreach (var index in toggled)
+        {
+            var program = programOptions[index].ProgramNumber;
+            if (!selected.Remove(program))
+                selected.Add(program);
+        }
+
+        entry.MidiPrograms = selected.OrderBy(program => program).ToList();
+        SaveMaps(maps);
     }
 
-    private static string FormatProgramSelectionPreview(HashSet<int> selectedPrograms)
-    {
-        if (selectedPrograms.Count == 0)
-            return "No GM programs";
-
-        var names = MidiForgeMapOptionCatalog.ProgramOptions
-            .Where(option => selectedPrograms.Contains(option.ProgramNumber))
-            .OrderBy(option => option.ProgramNumber)
-            .Select(option => option.Name)
-            .ToArray();
-
-        var preview = string.Join(", ", names);
-        return names.Length <= 2 && preview.Length <= 42
-            ? preview
-            : $"{names.Length} GM programs selected";
-    }
+    // icon of each target (id, track name, instrument name): looked up once, not every frame for every row
+    private static readonly Dictionary<(uint, string?, string?), uint> InstrumentIconCache = new();
+    private static readonly IReadOnlyList<MidiForgeInstrumentMapSettings> DefaultInstrumentMaps =
+        MidiForgeMapDefaults.CreateDefaultSettings().InstrumentMaps;
 
     private static uint ResolveInstrumentIconId(MidiForgeInstrumentMapSettings entry)
     {
@@ -315,9 +280,15 @@ internal sealed class MidiMapsSettingsWidget : Widget
         if (instruments is null || instruments.Length == 0)
             return MidiEditorTrackNameOptions.DefaultIconId;
 
-        var defaultEntry = MidiForgeMapDefaults.CreateDefaultSettings()
-            .InstrumentMaps
-            .FirstOrDefault(map => map.InstrumentId == entry.InstrumentId);
+        var key = (entry.InstrumentId, entry.TrackName, entry.InstrumentName);
+        if (!InstrumentIconCache.TryGetValue(key, out var iconId))
+            InstrumentIconCache[key] = iconId = FindInstrumentIconId(entry, instruments);
+        return iconId;
+    }
+
+    private static uint FindInstrumentIconId(MidiForgeInstrumentMapSettings entry, Instrument[] instruments)
+    {
+        var defaultEntry = DefaultInstrumentMaps.FirstOrDefault(map => map.InstrumentId == entry.InstrumentId);
 
         var candidates = new[]
             {
@@ -353,12 +324,6 @@ internal sealed class MidiMapsSettingsWidget : Widget
             iconId,
             ImGuiHelpers.ScaledVector2(ImGui.GetTextLineHeightWithSpacing()));
 
-    private static void DrawComboSectionLabel(string label)
-    {
-        ImGui.Separator();
-        ImGui.TextDisabled(label);
-    }
-
     private void DrawDrumkitSourceMap(MidiForgeMapSettings maps)
     {
         if (ImGui.Button("Reset Drumkit Source Map"))
@@ -383,6 +348,12 @@ internal sealed class MidiMapsSettingsWidget : Widget
         ImGui.TableSetupColumn("Selected Notes", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableHeadersRow();
 
+        // which drum target has each source note, built once per frame for every row's combo
+        var noteOwners = new Dictionary<int, MidiForgeDrumInstrumentMapSettings>();
+        foreach (var map in maps.DrumkitSourceMaps)
+            foreach (var note in map.SourceNotes ?? [])
+                noteOwners.TryAdd(note, map);
+
         foreach (var (entry, rowIndex) in maps.DrumkitSourceMaps.Select((entry, index) => (entry, index)))
         {
             ImGui.TableNextRow();
@@ -390,7 +361,7 @@ internal sealed class MidiMapsSettingsWidget : Widget
             DrawDrumTarget(entry);
 
             ImGui.TableNextColumn();
-            DrawDrumNoteMultiSelect(maps, entry, rowIndex);
+            DrawDrumNoteMultiSelect(maps, entry, rowIndex, noteOwners);
 
             ImGui.TableNextColumn();
             ImGui.TextWrapped(string.Join(", ", entry.SourceNotes.Select(FormatDrumNote)));
@@ -414,57 +385,51 @@ internal sealed class MidiMapsSettingsWidget : Widget
         ImUi.ToolTip(DrumTargetHelp);
     }
 
+    // "38 - D1 - Snare Drum 1": the search finds the number, the note and the drumkit instrument
+    private static readonly string[] DrumNoteOptionLabels = MidiForgeMapOptionCatalog.DrumNoteOptions
+        .Select(option => option.Label)
+        .ToArray();
+
     private void DrawDrumNoteMultiSelect(
         MidiForgeMapSettings maps,
         MidiForgeDrumInstrumentMapSettings entry,
-        int rowIndex)
+        int rowIndex,
+        IReadOnlyDictionary<int, MidiForgeDrumInstrumentMapSettings> noteOwners)
     {
-        var selectedNotes = entry.SourceNotes?.ToHashSet() ?? new HashSet<int>();
-        var preview = selectedNotes.Count == 0
-            ? "No source notes"
-            : $"{selectedNotes.Count} source note(s)";
-
-        ImGui.SetNextItemWidth(-1);
-        var comboOpen = ImGui.BeginCombo(
-            $"##drumSourceNotes{rowIndex}_{entry.InstrumentId}",
-            preview,
-            ImGuiComboFlags.HeightLarge);
-        ImUi.ToolTip(DrumSourceNotesHelp);
-        if (!comboOpen)
-            return;
-
-        string? currentCategory = null;
-        foreach (var option in MidiForgeMapOptionCatalog.DrumNoteOptions)
+        var noteOptions = MidiForgeMapOptionCatalog.DrumNoteOptions;
+        var selected = entry.SourceNotes?.ToHashSet() ?? new HashSet<int>();
+        var options = new ImUi.MultiComboOption[noteOptions.Count];
+        for (var i = 0; i < noteOptions.Count; i++)
         {
-            if (!string.Equals(currentCategory, option.Category, StringComparison.Ordinal))
-            {
-                currentCategory = option.Category;
-                DrawComboSectionLabel(currentCategory);
-            }
-
-            var selected = selectedNotes.Contains(option.NoteNumber);
-            var disabled = MidiForgeMapOptionCatalog.ShouldDisableDrumNoteOption(
-                maps,
-                entry,
-                option.NoteNumber);
-
-            using (ImRaii.Disabled(disabled))
-            {
-                var label = $"{(selected ? "[x]" : "[ ]")} {option.Label}##sourceDrumNote{rowIndex}_{option.NoteNumber}";
-                if (!disabled && ImGui.Selectable(label, selected, ImGuiSelectableFlags.DontClosePopups))
-                {
-                    if (selected)
-                        selectedNotes.Remove(option.NoteNumber);
-                    else
-                        selectedNotes.Add(option.NoteNumber);
-
-                    entry.SourceNotes = selectedNotes.OrderBy(note => note).ToList();
-                    SaveMaps(maps);
-                }
-            }
+            var note = noteOptions[i].NoteNumber;
+            var isSelected = selected.Contains(note);
+            // a note can only belong to one target: the ones another target has are greyed out
+            var owner = !isSelected && noteOwners.TryGetValue(note, out var other) && other != entry ? other : null;
+            options[i] = new ImUi.MultiComboOption(
+                DrumNoteOptionLabels[i],
+                isSelected,
+                owner == null ? null : $"Already in {owner.TrackName}");
         }
 
-        ImGui.EndCombo();
+        ImGui.SetNextItemWidth(-1);
+        var toggled = ImUi.MultiSearchCombo(
+            $"##drumSourceNotes{rowIndex}_{entry.InstrumentId}",
+            options,
+            placeholder: "No source notes",
+            maxVisible: 14,
+            showUncheckAll: true);
+        if (toggled.Count == 0)
+            return;
+
+        foreach (var index in toggled)
+        {
+            var note = noteOptions[index].NoteNumber;
+            if (!selected.Remove(note))
+                selected.Add(note);
+        }
+
+        entry.SourceNotes = selected.OrderBy(note => note).ToList();
+        SaveMaps(maps);
     }
 
     private void DrawDrumTransposeMap(MidiForgeMapSettings maps)
@@ -549,52 +514,20 @@ internal sealed class MidiMapsSettingsWidget : Widget
         MidiForgeDrumTransposeMapEntry entry,
         MidiForgeDrumTransposePreset preset)
     {
-        var selectedNote = Math.Clamp(entry.OutputNote, 0, 127);
-        var preview = MidiForgeMapOptionCatalog.DrumNoteOptions
-            .First(option => option.NoteNumber == selectedNote)
-            .Label;
+        var noteOptions = MidiForgeMapOptionCatalog.DrumNoteOptions;
+        var selectedIndex = Math.Clamp(entry.OutputNote, 0, 127);
+        var selected = DrumNoteOptionLabels[selectedIndex];
 
         ImGui.SetNextItemWidth(-1);
-        var comboOpen = ImGui.BeginCombo(
-            $"##transposeOutput{preset}{entry.InputNote}",
-            preview,
-            ImGuiComboFlags.HeightLarge);
-        ImUi.ToolTip(DrumTransposeOutputHelp);
-        if (!comboOpen)
+        if (!ImUi.SearchCombo($"##transposeOutput{preset}{entry.InputNote}", DrumNoteOptionLabels, ref selected, maxVisible: 14))
             return;
 
-        string? currentCategory = null;
-        foreach (var option in MidiForgeMapOptionCatalog.DrumNoteOptions)
-        {
-            if (!string.Equals(currentCategory, option.Category, StringComparison.Ordinal))
-            {
-                currentCategory = option.Category;
-                DrawComboSectionLabel(currentCategory);
-            }
+        var index = Array.IndexOf(DrumNoteOptionLabels, selected);
+        if (index < 0)
+            return;
 
-            var selected = option.NoteNumber == selectedNote;
-            if (ImGui.Selectable($"{option.Label}##transposeOutputNote{preset}_{entry.InputNote}_{option.NoteNumber}", selected))
-            {
-                entry.OutputNote = option.NoteNumber;
-                SaveMaps(maps);
-            }
-
-            if (selected)
-                ImGui.SetItemDefaultFocus();
-        }
-
-        ImGui.EndCombo();
-    }
-
-    private string GetInstrumentAliasBuffer(MidiForgeInstrumentMapSettings entry)
-    {
-        if (!instrumentAliasBuffers.TryGetValue(entry.InstrumentId, out var buffer))
-        {
-            buffer = string.Join(", ", entry.TrackNameAliases);
-            instrumentAliasBuffers[entry.InstrumentId] = buffer;
-        }
-
-        return buffer;
+        entry.OutputNote = noteOptions[index].NoteNumber;
+        SaveMaps(maps);
     }
 
     private static MidiForgeDrumTransposeMapEntry GetOrCreateTransposeEntry(
@@ -652,20 +585,6 @@ internal sealed class MidiMapsSettingsWidget : Widget
         MidiForgeMapDefaults.Normalize(maps);
         IpcProvider.SyncAllSettings();
     }
-
-    private void ClearBuffers()
-    {
-        instrumentAliasBuffers.Clear();
-    }
-
-    private static List<string> ParseTextList(string value)
-        => (value ?? string.Empty)
-            .Split([',', ';', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries)
-            .Select(part => part.Trim())
-            .Where(part => !string.IsNullOrWhiteSpace(part))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(part => part, StringComparer.OrdinalIgnoreCase)
-            .ToList();
 
     private static string FormatDrumNote(int noteNumber)
         => $"{Math.Clamp(noteNumber, 0, 127)} - {MidiForgeMapDefaults.GetDrumkitInstrumentName(noteNumber)}";

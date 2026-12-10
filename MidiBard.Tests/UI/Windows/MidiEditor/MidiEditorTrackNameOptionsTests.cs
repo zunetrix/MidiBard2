@@ -10,7 +10,6 @@ public class MidiEditorTrackNameOptionsTests
         var settings = MidiForgeMapDefaults.CreateDefaultSettings();
         var lute = settings.InstrumentMaps.Single(map => map.TrackName == "Lute");
         lute.TrackName = "CustomLute";
-        lute.TrackNameAliases.Add("Plucked Lead");
 
         var options = MidiEditorTrackNameOptions.Build(
             new ConfigurationEditorMidiMapProvider(settings),
@@ -23,7 +22,6 @@ public class MidiEditorTrackNameOptionsTests
 
         options.Select(option => option.DisplayName).ShouldContain("Lute");
         options.Select(option => option.DisplayName).ShouldNotContain("CustomLute");
-        options.Select(option => option.DisplayName).ShouldNotContain("Plucked Lead");
         options.Select(option => option.DisplayName).ShouldNotContain("Clean");
         options.Select(option => option.DisplayName).ShouldContain(MidiEditorTrackNameOptions.ProgramElectricGuitarTrackName);
         options.Single(option => option.DisplayName == "Lute").IconId.ShouldBe<uint>(101);

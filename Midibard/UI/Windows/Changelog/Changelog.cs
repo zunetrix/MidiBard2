@@ -11,6 +11,18 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.187", "2026-12-09",
+            Added:
+            [
+                "Ensemble track list: the performer combo is searchable, type to filter the party members.",
+            ],
+            Changed:
+            [
+                "Track lists: Check all / Uncheck all moved from the first row to the right-click menu of any track.",
+                "Track tooltip: the track name as a title, then notes, range, duration and programs side by side.",
+                "Instruments from track names match whole words (Bass Drum, BassDrum, bassdrum-1); names like Harpsichord no longer pick the harp, and +12 or Violin 1-2 no longer transpose (the octave modifier is +1, -2...).",
+            ],
+            Removed: []),
         new("1.15.0.186", "2026-12-08",
             Added:
             [

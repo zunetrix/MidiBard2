@@ -29,6 +29,9 @@ internal static partial class MidiEditorOperationHelp
     public const string ApplyTrackNameTransposes =
         "Applies Midibard track-name octave transposes such as +1 or -1 to the MIDI notes, then removes those transpose markers from the track names.";
 
+    public const string StandardizeTrackNames =
+        "Renames tracks whose name picks an instrument (Clean, Bass Drum, Sax...) to its standard name (ElectricGuitarClean, BassDrum, Saxophone), keeping the octave modifier. Other names are left alone.";
+
     public const string MapInstruments =
         "Renames tracks from configured MIDI program, alias, and drum-note maps without changing note or Program Change events.";
 

@@ -157,9 +157,12 @@ public static class TrackNameParser
 
         public bool Contains(string key) => Latin.ContainsKey(key) || Other.Any(item => item.Name == key);
 
-        public uint? Find(string trackName, string[] words)
-            => FindLatinName(words, Latin, MaxWords) ?? FindOtherName(trackName, Other);
+        public NameMatch? Find(string trackName, string[] words, MatchCollection wordMatches)
+            => FindLatinName(words, wordMatches, Latin, MaxWords) ?? FindOtherName(trackName, Other);
     }
+
+    /// <summary>An instrument name found in a track name: the instrument, and where its name is in the track name.</summary>
+    private readonly record struct NameMatch(uint InstrumentId, int Index, int Length);
 
     private static bool IsLatin(string name) => name.All(c => c < 0x2E80);
 
@@ -290,15 +293,35 @@ public static class TrackNameParser
     /// </summary>
     public static uint? GetInstrumentId(string trackName, uint? defaultInstrumentId = null)
     {
-        trackName ??= string.Empty;
-        var words = SplitWords(trackName);
-        var instrumentId = _fixedNames.Find(trackName, words) ?? _aliases.Find(trackName, words);
+        var instrumentId = FindName(trackName ?? string.Empty)?.InstrumentId;
         if (instrumentId == null && defaultInstrumentId is > 0)
             instrumentId = defaultInstrumentId;
         return instrumentId;
     }
 
-    private static uint? FindLatinName(string[] words, Dictionary<string, uint> names, int maxWords)
+    /// <summary>
+    /// Like <see cref="GetInstrumentId"/>, and where the instrument's name is in the track name: "bass Drum +2"
+    /// gives the bass drum, at 0 for 9 characters. False when the track name has no instrument name.
+    /// </summary>
+    public static bool TryFindInstrumentName(string trackName, out uint instrumentId, out int index, out int length)
+    {
+        var match = FindName(trackName ?? string.Empty);
+        instrumentId = match?.InstrumentId ?? 0;
+        index = match?.Index ?? 0;
+        length = match?.Length ?? 0;
+        return match != null;
+    }
+
+    private static NameMatch? FindName(string trackName)
+    {
+        var wordMatches = WordPattern.Matches(trackName);
+        var words = new string[wordMatches.Count];
+        for (var i = 0; i < words.Length; i++)
+            words[i] = wordMatches[i].Value.ToLowerInvariant();
+        return _fixedNames.Find(trackName, words, wordMatches) ?? _aliases.Find(trackName, words, wordMatches);
+    }
+
+    private static NameMatch? FindLatinName(string[] words, MatchCollection wordMatches, Dictionary<string, uint> names, int maxWords)
     {
         if (names.Count == 0)
             return null;
@@ -308,24 +331,24 @@ public static class TrackNameParser
             for (var count = Math.Min(maxWords, words.Length - start); count > 0; count--)
             {
                 if (names.TryGetValue(string.Concat(words.AsSpan(start, count)), out var instrumentId))
-                    return instrumentId;
+                {
+                    var first = wordMatches[start];
+                    var last = wordMatches[start + count - 1];
+                    return new NameMatch(instrumentId, first.Index, last.Index + last.Length - first.Index);
+                }
             }
         }
         return null;
     }
 
-    private static uint? FindOtherName(string trackName, (string Name, uint InstrumentId)[] names)
+    private static NameMatch? FindOtherName(string trackName, (string Name, uint InstrumentId)[] names)
     {
-        uint? found = null;
-        var foundAt = int.MaxValue;
+        NameMatch? found = null;
         foreach (var (name, instrumentId) in names)
         {
             var index = trackName.IndexOf(name, StringComparison.Ordinal);
-            if (index >= 0 && index < foundAt)
-            {
-                found = instrumentId;
-                foundAt = index;
-            }
+            if (index >= 0 && index < (found?.Index ?? int.MaxValue))
+                found = new NameMatch(instrumentId, index, name.Length);
         }
         return found;
     }

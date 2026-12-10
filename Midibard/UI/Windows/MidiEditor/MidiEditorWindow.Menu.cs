@@ -219,6 +219,10 @@ internal partial class MidiEditorWindow
         if (ImGui.MenuItem($"Map Selected Instruments{selSuffix}...", default, false, hasSelNC))
             OpenMapInstrumentsPopup();
 
+        if (ImGui.MenuItem($"Standardize Selected Track Names{selSuffix}", default, false, hasSelNC))
+            StandardizeSelectedTrackNames();
+        ImUi.ToolTip(MidiEditorOperationHelp.StandardizeTrackNames);
+
         if (ImGui.MenuItem($"Clear Selected Track Names{selSuffix}", default, false, hasSelNC))
             ClearSelectedTrackNames();
 
@@ -286,6 +290,18 @@ internal partial class MidiEditorWindow
             if (createdIndex >= 0 && createdIndex < _file.Tracks.Count)
                 SelectTrack(createdIndex);
         }
+    }
+
+    private void StandardizeSelectedTrackNames()
+    {
+        if (_file == null) return;
+
+        var result = _editorCommandExecutor.Execute(
+            new StandardizeTrackNamesCommand(),
+            CreateEditorCommandContext(),
+            new StandardizeTrackNamesOptions(GetSelectedPerformanceTrackIndices()));
+        if (result.Succeeded)
+            ApplyEditorCommandRefreshHints();
     }
 
     private void ClearSelectedTrackNames()

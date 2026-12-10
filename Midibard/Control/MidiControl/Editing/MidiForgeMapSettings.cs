@@ -57,6 +57,7 @@ public interface IEditorMidiMapProvider
     IReadOnlyList<MidiForgeDrumTransposeTarget> GetDrumTransposeTargets(MidiForgeDrumTransposePreset preset);
     bool TryResolveInstrumentTrackName(SevenBitNumber programNumber, out string trackName);
     bool TryResolveInstrumentTrackNameAlias(string sourceTrackName, out string trackName);
+    bool TryStandardizeTrackName(string sourceTrackName, out string trackName);
     bool IsMappedDrumSourceNote(int noteNumber);
     int TransposeDrumNote(int noteNumber, MidiForgeDrumTransposePreset preset);
     string GetDrumkitInstrumentName(int noteNumber);
@@ -87,6 +88,9 @@ public sealed class DefaultEditorMidiMapProvider : IEditorMidiMapProvider
 
     public bool TryResolveInstrumentTrackNameAlias(string sourceTrackName, out string trackName)
         => MidiForgeMapDefaults.TryResolveInstrumentTrackNameAlias(settings, sourceTrackName, out trackName);
+
+    public bool TryStandardizeTrackName(string sourceTrackName, out string trackName)
+        => MidiForgeMapDefaults.TryStandardizeTrackName(settings, sourceTrackName, out trackName);
 
     public bool IsMappedDrumSourceNote(int noteNumber)
         => MidiForgeMapDefaults.IsMappedDrumSourceNote(settings, noteNumber);
@@ -122,6 +126,9 @@ public sealed class ConfigurationEditorMidiMapProvider : IEditorMidiMapProvider
 
     public bool TryResolveInstrumentTrackNameAlias(string sourceTrackName, out string trackName)
         => MidiForgeMapDefaults.TryResolveInstrumentTrackNameAlias(settings, sourceTrackName, out trackName);
+
+    public bool TryStandardizeTrackName(string sourceTrackName, out string trackName)
+        => MidiForgeMapDefaults.TryStandardizeTrackName(settings, sourceTrackName, out trackName);
 
     public bool IsMappedDrumSourceNote(int noteNumber)
         => MidiForgeMapDefaults.IsMappedDrumSourceNote(settings, noteNumber);
@@ -447,6 +454,36 @@ public static class MidiForgeMapDefaults
     /// Program electric guitar names ("Program: ElectricGuitar") are left alone: they mean the guitar tone follows
     /// the ProgramChange events.
     /// </summary>
+    /// <summary>
+    /// The track name with its instrument name replaced by the instrument's name in the maps, everything else kept:
+    /// "bass Drum +2" gives "BassDrum +2", "piano +1 (a)" gives "Piano +1 (a)". False when the name picks no
+    /// instrument or is a Program guitar name.
+    /// </summary>
+    public static bool TryStandardizeTrackName(
+        MidiForgeMapSettings settings,
+        string sourceTrackName,
+        out string trackName)
+    {
+        trackName = string.Empty;
+        var name = sourceTrackName ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(name) || TrackNameParser.IsProgramElectricGuitar(name))
+            return false;
+
+        if (!TrackNameParser.TryFindInstrumentName(name, out var instrumentId, out var index, out var length))
+            return false;
+
+        Normalize(settings);
+        var match = settings.InstrumentMaps
+            .Where(map => TrackNameParser.GetBuiltInInstrumentId(map.TrackName) == instrumentId)
+            .OrderBy(map => map.TrackOrder)
+            .FirstOrDefault();
+        if (match == null || string.IsNullOrWhiteSpace(match.TrackName))
+            return false;
+
+        trackName = (name[..index] + match.TrackName + name[(index + length)..]).Trim();
+        return true;
+    }
+
     public static bool TryResolveInstrumentTrackNameAlias(
         MidiForgeMapSettings settings,
         string sourceTrackName,

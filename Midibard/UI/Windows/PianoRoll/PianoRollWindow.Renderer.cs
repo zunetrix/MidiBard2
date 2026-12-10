@@ -37,23 +37,20 @@ internal partial class PianoRollWindow
 
     private void DrawMenuBar()
     {
-        using (ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor))
+        using (ImUi.PushPopupBorder())
         {
-            using (ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1))
+            using (var menu = ImRaii.MenuBar())
             {
-                using (var menu = ImRaii.MenuBar())
+                if (ImGui.BeginMenu("Menu"))
                 {
-                    if (ImGui.BeginMenu("Menu"))
-                    {
-                        bool panMode = State.PanMode;
-                        if (ImUi.IconToggleButton("##HandToolBtn", ref panMode, FontAwesomeIcon.HandPaper, FontAwesomeIcon.MousePointer, "Hand Tool"))
-                            State.PanMode = panMode;
-                        ImGui.EndMenu();
-                    }
-
-                    DrawViewMenu();
-                    DrawOptionsMenu();
+                    bool panMode = State.PanMode;
+                    if (ImUi.IconToggleButton("##HandToolBtn", ref panMode, FontAwesomeIcon.HandPaper, FontAwesomeIcon.MousePointer, "Hand Tool"))
+                        State.PanMode = panMode;
+                    ImGui.EndMenu();
                 }
+
+                DrawViewMenu();
+                DrawOptionsMenu();
             }
         }
     }

@@ -283,9 +283,7 @@ internal partial class MidiEditorWindow
 
     private void DrawEventEditPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##EventEditPopup");
+        using var popup = ImUi.Popup("##EventEditPopup");
         if (!popup) return;
         if (_editingEvent == null) return;
 
@@ -372,9 +370,7 @@ internal partial class MidiEditorWindow
 
     private void DrawEventFilterPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##EventFilterPopup");
+        using var popup = ImUi.Popup("##EventFilterPopup");
         if (!popup) return;
 
         ImGui.Text("Show Event Types");

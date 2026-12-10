@@ -69,24 +69,21 @@ internal partial class PlaylistWindow
 
     private void DrawMenuBar()
     {
-        using (ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor))
+        using (ImUi.PushPopupBorder())
         {
-            using (ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1))
-            {
-                using var menuBar = ImRaii.MenuBar();
-                if (!menuBar) return;
+            using var menuBar = ImRaii.MenuBar();
+            if (!menuBar) return;
 
-                DrawFileMenu();
+            DrawFileMenu();
 
-                if (ImGui.MenuItem(Language.playlist_menu_song_collection))
-                    Windows.Toggle<SongsWindow>();
+            if (ImGui.MenuItem(Language.playlist_menu_song_collection))
+                Windows.Toggle<SongsWindow>();
 
-                if (ImGui.MenuItem(Language.playlist_menu_tags))
-                    Windows.Toggle<TagsWindow>();
+            if (ImGui.MenuItem(Language.playlist_menu_tags))
+                Windows.Toggle<TagsWindow>();
 
-                if (ImGui.MenuItem(Language.playlist_menu_columns))
-                    OpenPopup("PlaylistColumnsPopup");
-            }
+            if (ImGui.MenuItem(Language.playlist_menu_columns))
+                OpenPopup("PlaylistColumnsPopup");
         }
     }
 

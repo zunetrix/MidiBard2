@@ -90,9 +90,7 @@ internal partial class MidiEditorWindow
 
     private void DrawSplitDrumkitPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##SplitDrumkitPopup");
+        using var popup = ImUi.Popup("##SplitDrumkitPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -153,9 +151,7 @@ internal partial class MidiEditorWindow
 
     private void DrawDisassembleDrumkitPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##DisassembleDrumkitPopup");
+        using var popup = ImUi.Popup("##DisassembleDrumkitPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -202,9 +198,7 @@ internal partial class MidiEditorWindow
 
     private void DrawTransposeSingleNoteTracksToDrumNotePopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##TransposeSingleNoteTracksToDrumNotePopup");
+        using var popup = ImUi.Popup("##TransposeSingleNoteTracksToDrumNotePopup");
         if (!popup) return;
         if (_file == null) return;
 

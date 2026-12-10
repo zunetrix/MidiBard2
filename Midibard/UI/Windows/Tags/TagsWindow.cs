@@ -344,9 +344,7 @@ internal class TagsWindow : ThemedWindow, IDisposable
     private void DrawNewTagPopup()
     {
         ImGui.SetNextWindowSize(ImGuiHelpers.ScaledVector2(300, 0));
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popup = ImRaii.Popup(NewTagPopup);
+        using var popup = ImUi.Popup(NewTagPopup);
         if (!popup) return;
 
         ImGui.Text(Language.tags_btn_new);
@@ -373,9 +371,7 @@ internal class TagsWindow : ThemedWindow, IDisposable
     private void DrawEditTagPopup()
     {
         ImGui.SetNextWindowSize(ImGuiHelpers.ScaledVector2(320, 0));
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popup = ImRaii.Popup(EditTagPopup);
+        using var popup = ImUi.Popup(EditTagPopup);
         if (!popup) return;
 
         ImGui.Text(Language.tags_action_edit);
@@ -436,9 +432,7 @@ internal class TagsWindow : ThemedWindow, IDisposable
     private void DrawMergePopup()
     {
         ImGui.SetNextWindowSize(ImGuiHelpers.ScaledVector2(380, 0));
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popup = ImRaii.Popup(MergePopup);
+        using var popup = ImUi.Popup(MergePopup);
         if (!popup) return;
 
         var sources = _tags.Where(t => _mergeSourceIds.Contains(t.Id)).ToList();
@@ -486,9 +480,7 @@ internal class TagsWindow : ThemedWindow, IDisposable
     private void DrawDeleteUnusedPopup()
     {
         ImGui.SetNextWindowSize(ImGuiHelpers.ScaledVector2(340, 0));
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popup = ImRaii.Popup(DeleteUnusedPopup);
+        using var popup = ImUi.Popup(DeleteUnusedPopup);
         if (!popup) return;
 
         var unused = _tags.Where(t => SongCount(t) == 0).ToList();
@@ -522,9 +514,7 @@ internal class TagsWindow : ThemedWindow, IDisposable
     private void DrawDeleteAllTagsPopup()
     {
         ImGui.SetNextWindowSize(ImGuiHelpers.ScaledVector2(340, 0));
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popup = ImRaii.Popup(DeleteAllPopup);
+        using var popup = ImUi.Popup(DeleteAllPopup);
         if (!popup) return;
 
         ImGui.Text("Delete all tags?");

@@ -34,9 +34,7 @@ internal partial class MidiEditorWindow
 
     private void DrawOpenWithOptionsPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##OpenWithOptionsPopup");
+        using var popup = ImUi.Popup("##OpenWithOptionsPopup");
         if (!popup) return;
 
         ImGui.Text("Open With Options");
@@ -65,9 +63,7 @@ internal partial class MidiEditorWindow
 
     private void DrawImportFromUrlPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##ImportFromUrlPopup");
+        using var popup = ImUi.Popup("##ImportFromUrlPopup");
         if (!popup) return;
 
         var state = GetImportPopupState();

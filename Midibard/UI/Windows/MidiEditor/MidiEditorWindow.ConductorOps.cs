@@ -4,7 +4,6 @@ using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
-using Dalamud.Interface.Utility.Raii;
 
 using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Interaction;
@@ -88,9 +87,7 @@ internal partial class MidiEditorWindow
 
     private void DrawSetTempoPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##SetTempoPopup");
+        using var popup = ImUi.Popup("##SetTempoPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -138,9 +135,7 @@ internal partial class MidiEditorWindow
 
     private void DrawSetTimeSignaturePopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##SetTimeSignaturePopup");
+        using var popup = ImUi.Popup("##SetTimeSignaturePopup");
         if (!popup) return;
         if (_file == null) return;
 

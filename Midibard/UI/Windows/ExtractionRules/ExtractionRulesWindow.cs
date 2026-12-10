@@ -433,10 +433,8 @@ internal partial class ExtractionRulesWindow : ThemedWindow, IDisposable
 
     private void DrawEditRulePopup()
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
         ImGui.SetNextWindowSize(ImGuiHelpers.ScaledVector2(400, 0));
-        using var popup = ImRaii.Popup("##EditRulePopup");
+        using var popup = ImUi.Popup("##EditRulePopup");
         if (!popup) return;
 
         var isNew = _editingIndex < 0;

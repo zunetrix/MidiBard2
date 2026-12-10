@@ -42,26 +42,23 @@ internal partial class SongsWindow
 
     private void DrawMenuBar()
     {
-        using (ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor))
+        using (ImUi.PushPopupBorder())
         {
-            using (ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1))
+            using var menuBar = ImRaii.MenuBar();
+            if (!menuBar) return;
+
+            DrawFileMenu();
+
+            DrawBulkOperationsMenu();
+
+            if (ImGui.MenuItem(Language.playlist_menu_tags))
             {
-                using var menuBar = ImRaii.MenuBar();
-                if (!menuBar) return;
+                Windows.Toggle<TagsWindow>();
+            }
 
-                DrawFileMenu();
-
-                DrawBulkOperationsMenu();
-
-                if (ImGui.MenuItem(Language.playlist_menu_tags))
-                {
-                    Windows.Toggle<TagsWindow>();
-                }
-
-                if (ImGui.MenuItem(Language.playlist_menu_columns))
-                {
-                    OpenPopup("SongsColumnsPopup");
-                }
+            if (ImGui.MenuItem(Language.playlist_menu_columns))
+            {
+                OpenPopup("SongsColumnsPopup");
             }
         }
     }
@@ -315,9 +312,7 @@ internal partial class SongsWindow
         //     ImGui.OpenPopup("SongsColumnsPopup");
         // }
 
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popUp = ImRaii.Popup("SongsColumnsPopup");
+        using var popUp = ImUi.Popup("SongsColumnsPopup");
         if (!popUp) return;
 
         ImGui.Text(Language.playlist_col_popup_title);

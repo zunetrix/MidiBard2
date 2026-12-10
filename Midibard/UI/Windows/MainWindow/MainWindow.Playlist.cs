@@ -230,10 +230,7 @@ internal partial class MainWindow
 
     private void DrawPlaylistContextMenu(int songIndex, bool lockMultipleDevicesOptions)
     {
-        ImGui.OpenPopupOnItemClick($"##PlaylistContextMenu", ImGuiPopupFlags.MouseButtonRight);
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using (var popUp = ImRaii.Popup($"##PlaylistContextMenu"))
+        using (var popUp = ImUi.ContextMenu("##PlaylistContextMenu"))
         {
             if (!popUp) return;
 

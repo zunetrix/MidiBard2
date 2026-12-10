@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
-using Dalamud.Interface.Utility.Raii;
 
 using MidiBard.Playlist;
 using MidiBard.Resources;
@@ -16,9 +15,7 @@ internal partial class SongsWindow
 {
     private void DrawDeleteAllSongsPopup()
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popUp = ImRaii.Popup("DeleteAllSongsPopup");
+        using var popUp = ImUi.Popup("DeleteAllSongsPopup");
         if (!popUp) return;
 
         ImGui.Text(Language.songs_popup_delete_all_title);
@@ -42,9 +39,7 @@ internal partial class SongsWindow
 
     private void DrawAddSelectedSongsToPlaylistPopup()
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popup = ImRaii.Popup("AddSelectedSongsToPlaylistPopup");
+        using var popup = ImUi.Popup("AddSelectedSongsToPlaylistPopup");
         if (!popup) return;
 
         if (_closeAddToPlaylistPopup)
@@ -171,9 +166,7 @@ internal partial class SongsWindow
 
     private void DrawBulkTagPopup()
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popup = ImRaii.Popup("BulkTagPopup");
+        using var popup = ImUi.Popup("BulkTagPopup");
         if (!popup) return;
 
         if (_closeBulkTagPopup)
@@ -325,9 +318,7 @@ internal partial class SongsWindow
 
     private void DrawDeleteSelectedSongsPopup()
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popup = ImRaii.Popup("DeleteSelectedSongsPopup");
+        using var popup = ImUi.Popup("DeleteSelectedSongsPopup");
         if (!popup) return;
 
         ImGui.Text(string.Format(Language.songs_popup_delete_selected_title, _selectedSongIds.Count));
@@ -354,9 +345,7 @@ internal partial class SongsWindow
 
     private void DrawStampIdsPopup()
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popup = ImRaii.Popup("StampIdsPopup");
+        using var popup = ImUi.Popup("StampIdsPopup");
         if (!popup) return;
 
         ImGui.Text(Language.songs_popup_stamp_ids_title);
@@ -385,9 +374,7 @@ internal partial class SongsWindow
 
     private void DrawSyncFileDataPopup()
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popup = ImRaii.Popup("SyncFileDataPopup");
+        using var popup = ImUi.Popup("SyncFileDataPopup");
         if (!popup) return;
 
         ImGui.Text(Language.songs_popup_sync_file_data_title);

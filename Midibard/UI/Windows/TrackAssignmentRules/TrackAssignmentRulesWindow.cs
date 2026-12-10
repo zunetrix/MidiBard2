@@ -326,10 +326,8 @@ internal class TrackAssignmentRulesWindow : ThemedWindow
 
     private void DrawEditRulePopup()
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
         ImGui.SetNextWindowSize(ImGuiHelpers.ScaledVector2(380, 0));
-        using var popup = ImRaii.Popup("##TAEditRulePopup");
+        using var popup = ImUi.Popup("##TAEditRulePopup");
         if (!popup) return;
 
         var isNew = _editingIndex < 0;

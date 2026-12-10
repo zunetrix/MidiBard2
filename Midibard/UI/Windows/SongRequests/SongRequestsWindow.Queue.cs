@@ -203,10 +203,7 @@ internal sealed partial class SongRequestsWindow
 
     private void DrawQueueContextMenu(SongRequestAdminQueueItemResponse item, int index, int count)
     {
-        ImGui.OpenPopupOnItemClick("##SongRequestRowMenu", ImGuiPopupFlags.MouseButtonRight);
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##SongRequestRowMenu");
+        using var popup = ImUi.ContextMenu("##SongRequestRowMenu");
         if (!popup)
             return;
 

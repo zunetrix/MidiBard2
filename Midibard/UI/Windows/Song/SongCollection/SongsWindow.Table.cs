@@ -371,9 +371,7 @@ internal partial class SongsWindow
 
     private void DrawSongContextMenu(Song song)
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##SWSongContextMenu");
+        using var popup = ImUi.Popup("##SWSongContextMenu");
         if (!popup) return;
 
         using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonInfoNormal)

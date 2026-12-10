@@ -42,9 +42,7 @@ internal partial class MidiEditorWindow
 
     private void DrawPianoRollContextMenu()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##PianoRollContextMenu");
+        using var popup = ImUi.Popup("##PianoRollContextMenu");
         if (!popup) return;
         if (_file == null) return;
 

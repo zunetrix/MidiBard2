@@ -368,8 +368,7 @@ internal partial class MidiEditorWindow
             ImGui.OpenPopup(chPopupId);
         ImUi.ToolTip(MidiEditorOperationHelp.TrackChangeChannel);
 
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
+        using var popupBorder = ImUi.PushPopupBorder();
         if (!ImGui.BeginPopup(chPopupId))
             return;
 
@@ -817,9 +816,7 @@ internal partial class MidiEditorWindow
 
     private void DrawTrackContextMenu(EditableTrack track, int index)
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##TrackContextMenu");
+        using var popup = ImUi.Popup("##TrackContextMenu");
         if (!popup) return;
 
         using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonInfoNormal)

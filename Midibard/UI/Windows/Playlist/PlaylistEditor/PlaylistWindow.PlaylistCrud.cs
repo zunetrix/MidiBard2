@@ -3,7 +3,6 @@ using System.Linq;
 using System.Threading.Tasks;
 
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Utility.Raii;
 
 using MidiBard.Resources;
 
@@ -13,9 +12,7 @@ internal partial class PlaylistWindow
 {
     private void DrawNewPlaylistPopup()
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popUp = ImRaii.Popup("##NewPlaylistPopup");
+        using var popUp = ImUi.Popup("##NewPlaylistPopup");
         if (!popUp) return;
 
         ImGui.Text(Language.playlist_new_name);
@@ -41,9 +38,7 @@ internal partial class PlaylistWindow
 
     private void DrawClearPlaylistPopup()
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popUp = ImRaii.Popup("ClearPlaylistPopup");
+        using var popUp = ImUi.Popup("ClearPlaylistPopup");
         if (!popUp) return;
 
         ImGui.Text(Language.playlist_clear_title);
@@ -69,9 +64,7 @@ internal partial class PlaylistWindow
 
     private void DrawEditPlaylistPopup()
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popup = ImRaii.Popup("##EditPlaylistPopup");
+        using var popup = ImUi.Popup("##EditPlaylistPopup");
         if (!popup) return;
 
         ImGui.Text(Language.playlist_edit_title);

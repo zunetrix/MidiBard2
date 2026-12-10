@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
@@ -170,9 +170,7 @@ internal partial class MainWindow
 
     private void DrawMoreMenu()
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popUp = ImRaii.Popup("PlaylistPopupMenu");
+        using var popUp = ImUi.Popup("PlaylistPopupMenu");
         if (!popUp) return;
 
         var tempMode = _navigator.CurrentPlaylist?.IsTemp == true;

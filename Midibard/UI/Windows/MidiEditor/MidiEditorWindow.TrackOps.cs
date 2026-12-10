@@ -93,9 +93,7 @@ internal partial class MidiEditorWindow
     // Transpose Popup
     private void DrawTransposePopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##TransposeTracksPopup");
+        using var popup = ImUi.Popup("##TransposeTracksPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -212,9 +210,7 @@ internal partial class MidiEditorWindow
     // Merge Popup
     private void DrawMergePopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##MergeTracksPopup");
+        using var popup = ImUi.Popup("##MergeTracksPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -309,9 +305,7 @@ internal partial class MidiEditorWindow
 
     private void DrawQuantizePopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##QuantizeTracksPopup");
+        using var popup = ImUi.Popup("##QuantizeTracksPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -448,9 +442,7 @@ internal partial class MidiEditorWindow
     // Change Note Length Popup
     private void DrawChangeNoteLengthPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##ChangeNoteLengthPopup");
+        using var popup = ImUi.Popup("##ChangeNoteLengthPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -527,9 +519,7 @@ internal partial class MidiEditorWindow
     // Set Track Program Popup
     private void DrawSetTrackProgramPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##SetTrackProgramPopup");
+        using var popup = ImUi.Popup("##SetTrackProgramPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -612,9 +602,7 @@ internal partial class MidiEditorWindow
 
     private void DrawMapInstrumentsPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##MapInstrumentsPopup");
+        using var popup = ImUi.Popup("##MapInstrumentsPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -687,9 +675,7 @@ internal partial class MidiEditorWindow
     // Merge Song Popup
     private void DrawMergeSongPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##MergeSongPopup");
+        using var popup = ImUi.Popup("##MergeSongPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -748,9 +734,7 @@ internal partial class MidiEditorWindow
     // Sanitize Popup
     private void DrawSanitizePopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##SanitizePopup");
+        using var popup = ImUi.Popup("##SanitizePopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -811,9 +795,7 @@ internal partial class MidiEditorWindow
     // Transpose Notes Popup
     private void DrawTransposeNotesPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##TransposeNotesPopup");
+        using var popup = ImUi.Popup("##TransposeNotesPopup");
         if (!popup) return;
 
         var state = GetTransposeNotesPopupState();

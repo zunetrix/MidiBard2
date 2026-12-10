@@ -286,9 +286,7 @@ internal class BackupWindow : ThemedWindow
     private void DrawRestoreConfirmPopup()
     {
         ImGui.SetNextWindowSize(ImGuiHelpers.ScaledVector2(400, 0));
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popUp = ImRaii.Popup(RestorePopupId);
+        using var popUp = ImUi.Popup(RestorePopupId);
         if (!popUp) return;
 
         ImGui.Text(Language.backup_restore_title);

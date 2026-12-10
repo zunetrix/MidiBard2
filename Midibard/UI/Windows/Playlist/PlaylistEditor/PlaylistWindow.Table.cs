@@ -17,9 +17,7 @@ internal partial class PlaylistWindow
 {
     private void DrawColumnsPopup()
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
-        using var popUp = ImRaii.Popup("PlaylistColumnsPopup");
+        using var popUp = ImUi.Popup("PlaylistColumnsPopup");
         if (!popUp) return;
 
         ImGui.Text(Language.playlist_col_popup_title);
@@ -476,9 +474,7 @@ internal partial class PlaylistWindow
 
     private void DrawSongContextMenu(PlaylistSong ps, Song song, int songIndex)
     {
-        using var borderColor = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var popupBorder = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##PLSongContextMenu");
+        using var popup = ImUi.Popup("##PLSongContextMenu");
         if (!popup) return;
 
         var isCurrentPlaylist = _selectedPlaylist?.Id == _navigator.CurrentPlaylist?.Id;

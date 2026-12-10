@@ -246,9 +246,7 @@ internal partial class MidiEditorWindow
 
     private void DrawPrepareForPlaybackPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##PrepareForPlaybackPopup");
+        using var popup = ImUi.Popup("##PrepareForPlaybackPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -359,9 +357,7 @@ internal partial class MidiEditorWindow
 
     private void DrawAutoArrangeSelectedPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##AutoArrangeSelectedPopup");
+        using var popup = ImUi.Popup("##AutoArrangeSelectedPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -471,9 +467,7 @@ internal partial class MidiEditorWindow
 
     private void DrawAdaptToRangePopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##AdaptToRangePopup");
+        using var popup = ImUi.Popup("##AdaptToRangePopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -530,9 +524,7 @@ internal partial class MidiEditorWindow
 
     private void DrawApplyTrackNameTransposesPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##ApplyTrackNameTransposesPopup");
+        using var popup = ImUi.Popup("##ApplyTrackNameTransposesPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -542,7 +534,7 @@ internal partial class MidiEditorWindow
             .OrderBy(i => i)
             .ToArray();
         var transposedIndices = validIndices
-            .Where(i => TrackInfo.GetTransposeByName(_file.Tracks[i].Name) != 0)
+            .Where(i => TrackNameParser.GetTranspose(_file.Tracks[i].Name) != 0)
             .ToArray();
 
         ImGui.Text("Apply Track-Name Transposes");
@@ -588,9 +580,7 @@ internal partial class MidiEditorWindow
 
     private void DrawMergeGuitarToneTracksPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##MergeGuitarToneTracksPopup");
+        using var popup = ImUi.Popup("##MergeGuitarToneTracksPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -712,9 +702,7 @@ internal partial class MidiEditorWindow
 
     private void DrawAutoEditPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##AutoEditPopup");
+        using var popup = ImUi.Popup("##AutoEditPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -802,9 +790,7 @@ internal partial class MidiEditorWindow
 
     private void DrawSplitChordsPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##SplitChordsPopup");
+        using var popup = ImUi.Popup("##SplitChordsPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -888,9 +874,7 @@ internal partial class MidiEditorWindow
 
     private void DrawLimitSimultaneousNotesPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##LimitSimultaneousNotesPopup");
+        using var popup = ImUi.Popup("##LimitSimultaneousNotesPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -959,9 +943,7 @@ internal partial class MidiEditorWindow
 
     private void DrawStrumNotesPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##StrumNotesPopup");
+        using var popup = ImUi.Popup("##StrumNotesPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -1078,9 +1060,7 @@ internal partial class MidiEditorWindow
 
     private void DrawSplitNotesByToneRangePopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##SplitNotesByToneRangePopup");
+        using var popup = ImUi.Popup("##SplitNotesByToneRangePopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -1133,9 +1113,7 @@ internal partial class MidiEditorWindow
 
     private void DrawSplitNotesByLengthRangePopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##SplitNotesByLengthRangePopup");
+        using var popup = ImUi.Popup("##SplitNotesByLengthRangePopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -1238,9 +1216,7 @@ internal partial class MidiEditorWindow
 
     private void DrawExtendNotesDurationPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##ExtendNotesDurationPopup");
+        using var popup = ImUi.Popup("##ExtendNotesDurationPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -1295,9 +1271,7 @@ internal partial class MidiEditorWindow
 
     private void DrawSplitEqualNotesPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##SplitEqualNotesPopup");
+        using var popup = ImUi.Popup("##SplitEqualNotesPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -1343,9 +1317,7 @@ internal partial class MidiEditorWindow
 
     private void DrawDifferenceTracksPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##DifferenceTracksPopup");
+        using var popup = ImUi.Popup("##DifferenceTracksPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -1391,9 +1363,7 @@ internal partial class MidiEditorWindow
 
     private void DrawSplitNotesIntoTracksPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##SplitNotesIntoTracksPopup");
+        using var popup = ImUi.Popup("##SplitNotesIntoTracksPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -1449,9 +1419,7 @@ internal partial class MidiEditorWindow
 
     private void DrawGeneratePitchBendNotesPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##GeneratePitchBendNotesPopup");
+        using var popup = ImUi.Popup("##GeneratePitchBendNotesPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -1765,9 +1733,7 @@ internal partial class MidiEditorWindow
 
     private void DrawGlueNotesPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##GlueNotesPopup");
+        using var popup = ImUi.Popup("##GlueNotesPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -1815,9 +1781,7 @@ internal partial class MidiEditorWindow
 
     private void DrawRepeatLoopPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##RepeatLoopPopup");
+        using var popup = ImUi.Popup("##RepeatLoopPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -1918,9 +1882,7 @@ internal partial class MidiEditorWindow
 
     private void DrawInsertMeasuresPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##InsertMeasuresPopup");
+        using var popup = ImUi.Popup("##InsertMeasuresPopup");
         if (!popup) return;
         if (_file == null) return;
 
@@ -1999,9 +1961,7 @@ internal partial class MidiEditorWindow
 
     private void DrawDeleteMeasuresPopup()
     {
-        using var border = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1f);
-        using var popup = ImRaii.Popup("##DeleteMeasuresPopup");
+        using var popup = ImUi.Popup("##DeleteMeasuresPopup");
         if (!popup) return;
         if (_file == null) return;
 

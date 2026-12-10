@@ -18,7 +18,7 @@ public static class MidiForgeGuitarTonePrimitives
 
     public static bool TryResolveToneFromTrackName(string trackName, out int tone)
     {
-        var instrumentId = TrackInfo.GetInstrumentIdByName(trackName);
+        var instrumentId = TrackNameParser.GetInstrumentId(trackName);
         return TryResolveToneFromInstrumentId(instrumentId, out tone);
     }
 

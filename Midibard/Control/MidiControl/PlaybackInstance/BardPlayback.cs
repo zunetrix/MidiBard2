@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Text.RegularExpressions;
 
 using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Interaction;
@@ -521,7 +520,6 @@ internal sealed class BardPlayback : IDisposable
         var eventsCollection = i.Events;
         var TrackNameEventsText = eventsCollection.OfType<SequenceTrackNameEvent>().Select(j => j.Text.Replace("\0", string.Empty).Trim()).Distinct().ToArray();
         var TrackName = TrackNameEventsText.FirstOrDefault() ?? "Untitled";
-        var IsProgramControlled = Regex.IsMatch(TrackName, @"^Program:.+$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         var timedNoteOffEvent = notes.LastOrDefault()?.GetTimedNoteOffEvent();
 
         var trackInfo = new TrackInfo
@@ -535,9 +533,8 @@ internal sealed class BardPlayback : IDisposable
             DurationMetric = timedNoteOffEvent?.TimeAs<MetricTimeSpan>(tempoMap) ?? new MetricTimeSpan(),
             DurationMidi = timedNoteOffEvent?.Time ?? 0,
             TrackName = TrackName,
-            IsProgramControlled = IsProgramControlled,
             Index = index,
-            IsProgramElectricGuitar = TrackInfo.IsProgramElectricGuitarTrackName(TrackName),
+            IsProgramElectricGuitar = TrackNameParser.IsProgramElectricGuitar(TrackName),
             //Channels = i.Events.OfType<ProgramChangeEvent>().Select(j => j.Channel).Distinct().Union(notes.Select(note => note.Channel).Distinct()).ToArray()
         };
 
@@ -586,7 +583,7 @@ internal sealed class BardPlayback : IDisposable
         // find instrument from first enabled track
         uint? trackInstrumentId = TrackInfos?
             .FirstOrDefault(i => i.IsEnabled(_config.TrackStatus))
-            ?.InstrumentIdFromTrackName((ushort)_config.DefaultInstrumentId, _config.ForceDefaultInstrument);
+            ?.InstrumentIdFromTrackName(_config.DefaultInstrumentId, _config.ForceDefaultInstrument);
 
         uint defaultInstrumentId = 0;
         return (configInstrumentId ?? trackInstrumentId) ?? defaultInstrumentId;
@@ -612,7 +609,7 @@ internal sealed class BardPlayback : IDisposable
     {
         foreach (var (trackInfo, index) in TrackInfos.Select((info, i) => (info, i)))
         {
-            var trackInstrumentId = trackInfo.InstrumentIdFromTrackName((ushort)_config.DefaultInstrumentId, _config.ForceDefaultInstrument);
+            var trackInstrumentId = trackInfo.InstrumentIdFromTrackName(_config.DefaultInstrumentId, _config.ForceDefaultInstrument);
             if (trackInstrumentId is uint instrumentId && InstrumentHelper.Instruments[instrumentId].IsGuitar)
             {
                 _config.TrackStatus[index].Tone = InstrumentHelper.Instruments[instrumentId].GuitarTone;

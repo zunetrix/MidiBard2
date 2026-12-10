@@ -55,7 +55,7 @@ public sealed class PrepareForPlaybackCommand
         if (options.ApplyTrackNameTransposes)
         {
             var transposedTrackIndices = GetPerformanceTrackIndices(file, trackIndices)
-                .Where(index => TrackInfo.GetTransposeByName(file.Tracks[index].Name) != 0)
+                .Where(index => TrackNameParser.GetTranspose(file.Tracks[index].Name) != 0)
                 .ToArray();
             var transposeExecution = context.Invoker.Execute(
                 new ApplyTrackNameTransposesCommand(),

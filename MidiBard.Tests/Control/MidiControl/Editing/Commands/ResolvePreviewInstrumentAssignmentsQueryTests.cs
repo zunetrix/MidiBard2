@@ -231,7 +231,7 @@ public class ResolvePreviewInstrumentAssignmentsQueryTests
                 return defaultInstrumentId;
 
             var defaultInstrument = defaultInstrumentId > 0 ? (ushort?)defaultInstrumentId : null;
-            return TrackInfo.GetInstrumentIdByName(trackName, defaultInstrument);
+            return TrackNameParser.GetInstrumentId(trackName, defaultInstrument);
         }
 
         public bool IsGuitar(uint instrumentId)

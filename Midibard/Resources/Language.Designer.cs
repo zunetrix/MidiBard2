@@ -2884,6 +2884,27 @@ internal class Language
             return ResourceManager.GetString("tracklist_check_all", resourceCulture);
         }
     }
+    internal static string tracklist_info_notes
+    {
+        get
+        {
+            return ResourceManager.GetString("tracklist_info_notes", resourceCulture);
+        }
+    }
+    internal static string tracklist_info_range
+    {
+        get
+        {
+            return ResourceManager.GetString("tracklist_info_range", resourceCulture);
+        }
+    }
+    internal static string tracklist_info_programs
+    {
+        get
+        {
+            return ResourceManager.GetString("tracklist_info_programs", resourceCulture);
+        }
+    }
     internal static string tracklist_guitar_tone_tooltip
     {
         get

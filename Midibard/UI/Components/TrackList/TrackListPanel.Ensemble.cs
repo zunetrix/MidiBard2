@@ -29,6 +29,7 @@ internal sealed partial class TrackListPanel
     // Party list cache
     private List<(ulong Cid, string Name, string World)>? _orderedPartyList;
     private string[]? _partyNamesList;
+    private string[]? _partyOptions;
     private ulong[] _lastRawPartyCids = Array.Empty<ulong>();
     private bool _lastShowConfigured = false;
     private int _lastConfigHash = 0;
@@ -72,6 +73,9 @@ internal sealed partial class TrackListPanel
         _partyNamesList = _orderedPartyList
             .Select(p => p.Cid != 0 ? (string.IsNullOrEmpty(p.World) ? p.Name : $"{p.Name}·{p.World}") : "")
             .ToArray();
+
+        _partyOptions = _partyNamesList.ToArray();
+        _partyOptions[0] = "";
     }
 
     private void DrawEnsembleToolbar()
@@ -143,47 +147,44 @@ internal sealed partial class TrackListPanel
                 ImGui.OpenPopup("##popupEnsembleJsonConfig");
         }
 
-        using (ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor))
+        using (ImUi.PushPopupBorder())
         {
-            using (ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1))
+
+            if (ImGui.BeginPopup("##popupEnsembleJsonConfig"))
             {
-
-                if (ImGui.BeginPopup("##popupEnsembleJsonConfig"))
+                if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##popOpenConfigFolder", Language.ensemble_action_open_midi_config_dir, size: Style.Dimensions.ButtonLarge))
                 {
-                    if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##popOpenConfigFolder", Language.ensemble_action_open_midi_config_dir, size: Style.Dimensions.ButtonLarge))
-                    {
-                        var fileInfo = _midiFileConfigManager.GetMidiConfigFileInfo(_session.Current.FilePath);
-                        WindowsApi.OpenFolder(fileInfo.Directory.FullName);
-                        ImGui.CloseCurrentPopup();
-                    }
-
-                    if (ImUi.IconButton(FontAwesomeIcon.Edit, "##popOpenConfigFile", Language.ensemble_action_open_midi_config_file, size: Style.Dimensions.ButtonLarge))
-                    {
-                        var fileInfo = _midiFileConfigManager.GetMidiConfigFileInfo(_session.Current.FilePath);
-                        WindowsApi.OpenFile(fileInfo.FullName);
-                        ImGui.CloseCurrentPopup();
-                    }
-
-                    if (ImUi.IconButton(FontAwesomeIcon.Cogs, "##popInstrumentCompensation", Language.tracklist_instrument_compensation, size: Style.Dimensions.ButtonLarge))
-                    {
-                        _windows.Toggle<InstrumentCompensationWindow>();
-                        ImGui.CloseCurrentPopup();
-                    }
-
-                    if (ImUi.IconButton(FontAwesomeIcon.TrashAlt, "##popDeleteConfig", Language.ensemble_action_delete_config, size: Style.Dimensions.ButtonLarge))
-                    {
-                        if (_session.IsLoaded)
-                        {
-                            _midiFileConfigManager.GetMidiConfigFileInfo(_session.Current.FilePath).Delete();
-                            _session.Current.MidiFileConfig = _midiFileConfigManager.GetMidiConfigFromTrack(_session.Current.TrackInfos);
-                            _session.Current.MidiFileConfig = _session.Current.ReloadMidiFileConfig(_session.Current.MidiFileConfig);
-                            _ipcProvider.UpdateInstrument(false);
-                        }
-                        ImGui.CloseCurrentPopup();
-                    }
-
-                    ImGui.EndPopup();
+                    var fileInfo = _midiFileConfigManager.GetMidiConfigFileInfo(_session.Current.FilePath);
+                    WindowsApi.OpenFolder(fileInfo.Directory.FullName);
+                    ImGui.CloseCurrentPopup();
                 }
+
+                if (ImUi.IconButton(FontAwesomeIcon.Edit, "##popOpenConfigFile", Language.ensemble_action_open_midi_config_file, size: Style.Dimensions.ButtonLarge))
+                {
+                    var fileInfo = _midiFileConfigManager.GetMidiConfigFileInfo(_session.Current.FilePath);
+                    WindowsApi.OpenFile(fileInfo.FullName);
+                    ImGui.CloseCurrentPopup();
+                }
+
+                if (ImUi.IconButton(FontAwesomeIcon.Cogs, "##popInstrumentCompensation", Language.tracklist_instrument_compensation, size: Style.Dimensions.ButtonLarge))
+                {
+                    _windows.Toggle<InstrumentCompensationWindow>();
+                    ImGui.CloseCurrentPopup();
+                }
+
+                if (ImUi.IconButton(FontAwesomeIcon.TrashAlt, "##popDeleteConfig", Language.ensemble_action_delete_config, size: Style.Dimensions.ButtonLarge))
+                {
+                    if (_session.IsLoaded)
+                    {
+                        _midiFileConfigManager.GetMidiConfigFileInfo(_session.Current.FilePath).Delete();
+                        _session.Current.MidiFileConfig = _midiFileConfigManager.GetMidiConfigFromTrack(_session.Current.TrackInfos);
+                        _session.Current.MidiFileConfig = _session.Current.ReloadMidiFileConfig(_session.Current.MidiFileConfig);
+                        _ipcProvider.UpdateInstrument(false);
+                    }
+                    ImGui.CloseCurrentPopup();
+                }
+
+                ImGui.EndPopup();
             }
         }
 
@@ -271,6 +272,8 @@ internal sealed partial class TrackListPanel
                 EnsurePartyCacheValid();
                 var orderedPartyList = _orderedPartyList!;
                 var partyNamesList = _partyNamesList!;
+                // the search combo's options: the empty first entry (no performer) gets a visible label
+                var partyOptions = _partyOptions!;
 
                 if (ImGui.BeginTable("fileConfig.Tracks", 4, ImGuiTableFlags.SizingFixedFit))
                 {
@@ -280,14 +283,8 @@ internal sealed partial class TrackListPanel
                     ImGui.TableSetupColumn("playername", ImGuiTableColumnFlags.WidthStretch, 1.2f);
 
                     var allEnabled = fileConfig.Tracks.All(t => t.Enabled);
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    if (DrawAllTracksCheckbox(allEnabled))
-                    {
-                        foreach (var track in fileConfig.Tracks)
-                            track.Enabled = !allEnabled;
-                        changed = true;
-                    }
+                    var noneEnabled = !fileConfig.Tracks.Any(t => t.Enabled);
+                    bool? setAll = null;
 
                     foreach (var dbTrack in fileConfig.Tracks)
                     {
@@ -298,7 +295,8 @@ internal sealed partial class TrackListPanel
                             ImGui.TableNextColumn();
                             ImGui.AlignTextToFramePadding();
                             changed |= ImGui.Checkbox($"{dbTrack.Index + 1:00} {dbTrack.Name}", ref dbTrack.Enabled);
-                            ImUi.ToolTip(GetTrackDetails(dbTrack.Index));
+                            TrackDetailsToolTip(dbTrack.Index);
+                            setAll ??= DrawAllTracksContextMenu(allEnabled, noneEnabled);
 
                             ImGui.TableNextColumn();
                             changed |= InstrumentPicker.Draw($"##ensembleInstrumentPicker", ref dbTrack.Instrument, ImGuiHelpers.ScaledVector2(instrumentIconSize));
@@ -323,7 +321,9 @@ internal sealed partial class TrackListPanel
 
                             var selectedIdx = firstMidiFileCid == 0 ? 0 : orderedPartyList.FindIndex(i => i.Cid != 0 && i.Cid == firstMidiFileCid);
 
-                            if (ImGui.Combo("##partymemberSelect", ref selectedIdx, partyNamesList, partyNamesList.Length))
+                            var selectedName = selectedIdx > 0 ? partyNamesList[selectedIdx] : "";
+                            if (ImUi.SearchCombo("##partymemberSelect", partyOptions, ref selectedName, searchHint: Language.common_label_search, border: false)
+                                && (selectedIdx = Array.IndexOf(partyOptions, selectedName)) >= 0)
                             {
                                 if (selectedIdx >= 1)
                                 {
@@ -379,6 +379,13 @@ internal sealed partial class TrackListPanel
                     }
 
                     ImGui.EndTable();
+
+                    if (setAll is { } enabled)
+                    {
+                        foreach (var track in fileConfig.Tracks)
+                            track.Enabled = enabled;
+                        changed = true;
+                    }
                 }
 
                 if (changed)

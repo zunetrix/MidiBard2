@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
@@ -110,9 +112,29 @@ internal sealed partial class TrackListPanel
     }
 
     /// <summary>The details of a track, for the tooltip of its name.</summary>
-    private string GetTrackDetails(int trackIndex)
+    /// <summary>
+    /// The tooltip of a track name (both lists): the track name as title, then notes, range, duration and
+    /// program changes as a label / value table.
+    /// </summary>
+    private void TrackDetailsToolTip(int trackIndex)
     {
         var infos = _session.Current?.TrackInfos;
-        return infos != null && trackIndex >= 0 && trackIndex < infos.Length ? infos[trackIndex].ToLongString() : string.Empty;
+        if (infos == null || trackIndex < 0 || trackIndex >= infos.Length)
+            return;
+
+        var info = infos[trackIndex];
+        ImUi.ToolTip(() =>
+        {
+            ImGui.TextUnformatted($"{trackIndex + 1:00} {info.TrackName}");
+            ImGui.Separator();
+            ImUi.InfoTable("##trackDetails",
+                (Language.tracklist_info_notes, info.NoteCount.ToString()),
+                (Language.tracklist_info_range, info.NoteCount > 0 ? $"{info.LowestNote} - {info.HighestNote}" : ""),
+                (Language.common_label_duration, FormatDuration(info.DurationMetric)),
+                (Language.tracklist_info_programs, string.Join("\n", info.ProgramChangeEventsText.Distinct())));
+        });
     }
+
+    private static string FormatDuration(TimeSpan duration) =>
+        duration.ToString(duration.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss");
 }

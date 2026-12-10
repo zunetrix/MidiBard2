@@ -46,7 +46,7 @@ public sealed class ApplyTrackNameTransposesCommand
         foreach (var trackIndex in validTrackIndices)
         {
             var track = file.Tracks[trackIndex];
-            var transposeSemitones = TrackInfo.GetTransposeByName(track.Name);
+            var transposeSemitones = TrackNameParser.GetTranspose(track.Name);
             if (transposeSemitones == 0)
             {
                 skippedTracks++;
@@ -54,7 +54,7 @@ public sealed class ApplyTrackNameTransposesCommand
             }
 
             var migratedChunk = new TrackChunk(track.CloneCurrentChunk().Events.Select(midiEvent => midiEvent.Clone()));
-            var cleanedTrackName = TrackInfo.RemoveTransposeFromTrackName(track.Name);
+            var cleanedTrackName = TrackNameParser.RemoveTranspose(track.Name);
             changedNotes += TransposeChunkNotes(migratedChunk, transposeSemitones);
             SetTrackName(migratedChunk, cleanedTrackName);
 

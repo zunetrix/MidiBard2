@@ -107,7 +107,7 @@ public static class PreviewTimelineAnalysisPrimitives
         ArgumentNullException.ThrowIfNull(settings);
 
         var transposes = file.Tracks
-            .Select(track => TrackInfo.GetTransposeByName(track.Name))
+            .Select(track => TrackNameParser.GetTranspose(track.Name))
             .ToArray();
         var notes = EnumeratePreviewNotes(timeline, transposes, settings).ToArray();
 

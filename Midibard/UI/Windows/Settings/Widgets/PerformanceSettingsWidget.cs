@@ -287,7 +287,7 @@ internal sealed class PerformanceSettingsWidget : Widget
 
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
-            ImUi.TextMuted(string.Join(", ", TrackInfo.GetAcceptedNames(rowId)));
+            ImUi.TextMuted(string.Join(", ", TrackNameParser.GetAcceptedNames(rowId)));
 
             ImGui.TableNextColumn();
             if (ImUi.IconButton(FontAwesomeIcon.Copy, "##CopyName", Language.name_ref_copy))

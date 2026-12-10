@@ -86,7 +86,7 @@ internal static class MidiEditorTrackNameOptions
             if (string.IsNullOrWhiteSpace(name))
                 continue;
 
-            if (TrackInfo.GetInstrumentIdByName(name) is { } instrumentId)
+            if (TrackNameParser.GetInstrumentId(name) is { } instrumentId)
                 return instrumentId;
         }
 

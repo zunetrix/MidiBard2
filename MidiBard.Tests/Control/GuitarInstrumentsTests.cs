@@ -49,6 +49,6 @@ public class GuitarInstrumentsTests
     [InlineData("Electric Guitar: Special", GuitarInstruments.Special)]
     public void DefaultGuitarTrackNamesStillResolveToTheirInstrument(string instrumentName, uint instrumentId)
     {
-        TrackInfo.GetInstrumentIdByName(InstrumentHelper.ToTrackName(instrumentName)).ShouldBe(instrumentId);
+        TrackNameParser.GetInstrumentId(InstrumentHelper.ToTrackName(instrumentName)).ShouldBe(instrumentId);
     }
 }

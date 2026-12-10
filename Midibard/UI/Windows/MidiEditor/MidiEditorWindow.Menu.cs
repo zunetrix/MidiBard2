@@ -14,8 +14,7 @@ internal partial class MidiEditorWindow
 {
     private void DrawMenuBar()
     {
-        using var color = ImRaii.PushColor(ImGuiCol.Border, Style.Components.TooltipBorderColor);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.PopupBorderSize, 1);
+        using var popupBorder = ImUi.PushPopupBorder();
         using var menuBar = ImRaii.MenuBar();
         if (!menuBar) return;
         DrawMenuFile();
@@ -317,7 +316,7 @@ internal partial class MidiEditorWindow
             .Count(i => i >= 0
                         && i < _file!.Tracks.Count
                         && !_file.Tracks[i].IsConductorTrack
-                        && TrackInfo.GetTransposeByName(_file.Tracks[i].Name) != 0);
+                        && TrackNameParser.GetTranspose(_file.Tracks[i].Name) != 0);
         var suffix = selectedPerformanceTracks > 0 ? $" ({selectedPerformanceTracks})" : string.Empty;
         var pitchBendSuffix = selectedPitchBendTracks > 0 ? $" ({selectedPitchBendTracks})" : string.Empty;
         var trackNameTransposeSuffix = selectedTrackNameTransposeTracks > 0 ? $" ({selectedTrackNameTransposeTracks})" : string.Empty;

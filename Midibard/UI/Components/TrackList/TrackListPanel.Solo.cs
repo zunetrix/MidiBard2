@@ -43,24 +43,29 @@ internal sealed partial class TrackListPanel
         ImGui.TableSetupColumn("transpose", ImGuiTableColumnFlags.WidthFixed);
 
         var allEnabled = true;
+        var noneEnabled = true;
         for (var i = 0; i < trackInfos.Length; i++)
-            allEnabled &= _config.TrackStatus[i].Enabled;
-
-        ImGui.TableNextRow();
-        ImGui.TableNextColumn();
-        if (DrawAllTracksCheckbox(allEnabled))
         {
-            for (var i = 0; i < trackInfos.Length; i++)
-                _config.TrackStatus[i].Enabled = !allEnabled;
-            SwitchToFirstEnabledTrackInstrument();
+            allEnabled &= _config.TrackStatus[i].Enabled;
+            noneEnabled &= !_config.TrackStatus[i].Enabled;
         }
 
+        bool? setAll = null;
         for (var i = 0; i < trackInfos.Length; i++)
-            DrawSoloTrack(i);
+            setAll ??= DrawSoloTrack(i, allEnabled, noneEnabled);
+
+        if (setAll is { } enabled)
+        {
+            for (var i = 0; i < trackInfos.Length; i++)
+                _config.TrackStatus[i].Enabled = enabled;
+            SwitchToFirstEnabledTrackInstrument();
+        }
     }
 
-    private void DrawSoloTrack(int i)
+    /// <returns>The value picked in the right-click menu (check / uncheck all), or null.</returns>
+    private bool? DrawSoloTrack(int i, bool allEnabled, bool noneEnabled)
     {
+        bool? setAll = null;
         using var id = ImRaii.PushId(i);
         try
         {
@@ -74,7 +79,8 @@ internal sealed partial class TrackListPanel
             var trackName = _session.Current.TrackInfos[i].TrackName;
             if (ImGui.Checkbox($"{i + 1:00} {trackName}", ref _config.TrackStatus[i].Enabled))
                 SwitchToFirstEnabledTrackInstrument();
-            ImUi.ToolTip(GetTrackDetails(i));
+            TrackDetailsToolTip(i);
+            setAll = DrawAllTracksContextMenu(allEnabled, noneEnabled);
 
             ImGui.TableNextColumn();
             DrawTonePicker(ref _config.TrackStatus[i].Tone);
@@ -87,20 +93,25 @@ internal sealed partial class TrackListPanel
         {
             DalamudApi.PluginLog.Error(e.ToString());
         }
+
+        return setAll;
     }
 
     /// <summary>
-    /// The first row of both lists: checks every track, or unchecks them all when they are all checked.
+    /// The right-click menu of a track checkbox (both lists): check or uncheck every track.
+    /// Returns the value to give every track, or null when nothing was picked.
     /// </summary>
-    private static bool DrawAllTracksCheckbox(bool allEnabled)
+    private static bool? DrawAllTracksContextMenu(bool allEnabled, bool noneEnabled)
     {
-        var value = allEnabled;
-        var clicked = ImGui.Checkbox("##allTracks", ref value);
-        ImGui.SameLine();
-        ImUi.TextMuted(allEnabled ? Language.tracklist_uncheck_all : Language.tracklist_check_all);
-        if (ImGui.IsItemClicked())
-            clicked = true;
-        return clicked;
+        using var menu = ImUi.ContextMenu("##allTracksContext");
+        if (!menu)
+            return null;
+
+        if (ImGui.MenuItem(Language.tracklist_check_all, "", false, !allEnabled))
+            return true;
+        if (ImGui.MenuItem(Language.tracklist_uncheck_all, "", false, !noneEnabled))
+            return false;
+        return null;
     }
 
     /// <summary>
@@ -137,7 +148,7 @@ internal sealed partial class TrackListPanel
         if (!_config.bmpTrackNames || _session.IsRunning) return;
 
         var firstEnabledTrack = _session.Current.TrackInfos.FirstOrDefault(trackInfo => trackInfo.IsEnabled(_config.TrackStatus));
-        var instrumentId = firstEnabledTrack?.InstrumentIdFromTrackName((ushort)_config.DefaultInstrumentId, _config.ForceDefaultInstrument);
+        var instrumentId = firstEnabledTrack?.InstrumentIdFromTrackName(_config.DefaultInstrumentId, _config.ForceDefaultInstrument);
         _instrumentSwitcher.SwitchToAsync(instrumentId ?? 0);
     }
 }

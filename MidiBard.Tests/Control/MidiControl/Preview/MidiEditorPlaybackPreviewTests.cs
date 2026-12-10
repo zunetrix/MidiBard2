@@ -251,9 +251,9 @@ public class MidiEditorPlaybackPreviewTests
     [InlineData("Program:ElectricGuitar", true)]
     [InlineData("Program: ElectricGuitar", true)]
     [InlineData("ElectricGuitarOverdriven", false)]
-    public void IsProgramElectricGuitarTrackName_UsesTrackInfoInstrumentNormalization(string trackName, bool expected)
+    public void IsProgramElectricGuitar_UsesTrackNameParserNormalization(string trackName, bool expected)
     {
-        TrackInfo.IsProgramElectricGuitarTrackName(trackName).ShouldBe(expected);
+        TrackNameParser.IsProgramElectricGuitar(trackName).ShouldBe(expected);
     }
 
     [Theory]
@@ -263,9 +263,9 @@ public class MidiEditorPlaybackPreviewTests
     [InlineData("Piano (+1)", "Piano")]
     [InlineData("Lead (Transposed -12)", "Lead")]
     [InlineData("Lead (Transposed 12)", "Lead (Transposed 12)")]
-    public void RemoveTransposeFromTrackName_CleansParsedTransposeMarkers(string trackName, string expected)
+    public void RemoveTranspose_CleansParsedTransposeMarkers(string trackName, string expected)
     {
-        TrackInfo.RemoveTransposeFromTrackName(trackName).ShouldBe(expected);
+        TrackNameParser.RemoveTranspose(trackName).ShouldBe(expected);
     }
 
     [Fact]
@@ -643,7 +643,7 @@ public class MidiEditorPlaybackPreviewTests
     {
         var file = new EditableMidiFile(MidiFile.Read(TestR1MidiPath), TestR1MidiPath);
         var programTrackIndex = file.Tracks.FindIndex(track =>
-            TrackInfo.IsProgramElectricGuitarTrackName(track.Name));
+            TrackNameParser.IsProgramElectricGuitar(track.Name));
         programTrackIndex.ShouldBeGreaterThan(-1);
         file.Tracks[programTrackIndex].Name.ShouldBe("ProgramElectricGuitar");
 
@@ -715,7 +715,7 @@ public class MidiEditorPlaybackPreviewTests
         mergeResult.Changed.ShouldBeTrue();
         merged.Tracks.Count.ShouldBe(1);
         var mergedTrackIndex = merged.Tracks.FindIndex(track =>
-            TrackInfo.IsProgramElectricGuitarTrackName(track.Name));
+            TrackNameParser.IsProgramElectricGuitar(track.Name));
         mergedTrackIndex.ShouldBe(0);
 
         var mergedSound = new FakeSoundPlayer();
@@ -1838,7 +1838,7 @@ public class MidiEditorPlaybackPreviewTests
                 return defaultInstrumentId;
 
             var defaultInstrument = defaultInstrumentId > 0 ? (ushort?)defaultInstrumentId : null;
-            return TrackInfo.GetInstrumentIdByName(trackName, defaultInstrument);
+            return TrackNameParser.GetInstrumentId(trackName, defaultInstrument);
         }
 
         public bool IsGuitar(uint instrumentId)

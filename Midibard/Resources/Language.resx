@@ -1719,6 +1719,15 @@ Pinned backups are never removed. The last 3 pre-restore snapshots are kept sepa
     <data name="tracklist_check_all" xml:space="preserve">
         <value>Check all</value>
     </data>
+    <data name="tracklist_info_notes" xml:space="preserve">
+        <value>Notes</value>
+    </data>
+    <data name="tracklist_info_range" xml:space="preserve">
+        <value>Range</value>
+    </data>
+    <data name="tracklist_info_programs" xml:space="preserve">
+        <value>Programs</value>
+    </data>
     <data name="tracklist_guitar_tone_tooltip" xml:space="preserve">
         <value>Guitar tone {0} for this track ({1})</value>
     </data>

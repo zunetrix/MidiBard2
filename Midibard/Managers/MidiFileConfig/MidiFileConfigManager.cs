@@ -76,7 +76,7 @@ internal partial class MidiFileConfigManager
             {
                 Index = i.Index,
                 Name = i.TrackName,
-                Instrument = i.InstrumentIdFromTrackName((ushort)_config.DefaultInstrumentId, _config.ForceDefaultInstrument) ?? 0,
+                Instrument = i.InstrumentIdFromTrackName(_config.DefaultInstrumentId, _config.ForceDefaultInstrument) ?? 0,
                 Transpose = i.TransposeFromTrackName,
             }).ToList(),
             AdaptNotes = _config.AdaptNotesOOR,

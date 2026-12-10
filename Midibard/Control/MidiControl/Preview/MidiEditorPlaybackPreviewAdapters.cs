@@ -193,7 +193,7 @@ internal sealed class DefaultMidiEditorPreviewInstrumentCatalog : IMidiEditorPre
         if (forceDefaultInstrument && defaultInstrumentId > 0)
             return defaultInstrumentId;
 
-        return TrackInfo.GetInstrumentIdByName(trackName, (ushort?)defaultInstrumentId);
+        return TrackNameParser.GetInstrumentId(trackName, defaultInstrumentId);
     }
 
     public bool IsGuitar(uint instrumentId)

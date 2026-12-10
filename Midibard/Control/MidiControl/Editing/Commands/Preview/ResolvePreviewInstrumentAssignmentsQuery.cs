@@ -144,12 +144,12 @@ public static class PreviewInstrumentResolutionPrimitives
         {
             TrackIndex = trackIndex,
             TrackName = trackName,
-            Transpose = TrackInfo.GetTransposeByName(trackName),
+            Transpose = TrackNameParser.GetTranspose(trackName),
             BaseInstrumentId = instrumentCatalog.ResolveTrackInstrument(
                 trackName,
                 settings.DefaultInstrumentId,
                 settings.ForceDefaultInstrument),
-            IsProgramElectricGuitar = TrackInfo.IsProgramElectricGuitarTrackName(trackName),
+            IsProgramElectricGuitar = TrackNameParser.IsProgramElectricGuitar(trackName),
         };
 
     public static PreviewTrackInstrumentAssignment CreateAssignment(

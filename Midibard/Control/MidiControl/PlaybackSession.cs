@@ -167,7 +167,7 @@ internal sealed partial class PlaybackSession
 
         return trackInfos.Any(trackInfo =>
         {
-            var instrumentId = trackInfo.InstrumentIdFromTrackName((ushort)_config.DefaultInstrumentId, _config.ForceDefaultInstrument);
+            var instrumentId = trackInfo.InstrumentIdFromTrackName(_config.DefaultInstrumentId, _config.ForceDefaultInstrument);
             return trackInfo.IsEnabled(_config.TrackStatus) && instrumentId >= 10 && instrumentId <= 14;
         });
     }

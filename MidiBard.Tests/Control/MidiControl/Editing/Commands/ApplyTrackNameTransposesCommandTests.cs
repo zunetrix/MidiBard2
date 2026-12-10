@@ -40,7 +40,7 @@ public class ApplyTrackNameTransposesCommandTests
         file.Tracks.Count.ShouldBe(1);
         file.Tracks[0].Name.ShouldBe(expectedTrackName);
         file.Tracks[0].Chunk.GetNotes().Single().NoteNumber.ShouldBe((SevenBitNumber)(byte)expectedNote);
-        TrackInfo.GetTransposeByName(file.Tracks[0].Name).ShouldBe(0);
+        TrackNameParser.GetTranspose(file.Tracks[0].Name).ShouldBe(0);
         session.History.UndoCount.ShouldBe(1);
         session.PendingRefreshHints.ReloadEventList.ShouldBeTrue();
         session.PendingRefreshHints.ClearEventSelection.ShouldBeTrue();
@@ -98,7 +98,7 @@ public class ApplyTrackNameTransposesCommandTests
         result.Result.Value.ChangedNotes.ShouldBe(0);
         file.Tracks[0].Name.ShouldBe("Piano");
         file.Tracks[0].Chunk.GetNotes().Single().NoteNumber.ShouldBe((SevenBitNumber)127);
-        TrackInfo.GetTransposeByName(file.Tracks[0].Name).ShouldBe(0);
+        TrackNameParser.GetTranspose(file.Tracks[0].Name).ShouldBe(0);
         session.History.UndoCount.ShouldBe(1);
     }
 

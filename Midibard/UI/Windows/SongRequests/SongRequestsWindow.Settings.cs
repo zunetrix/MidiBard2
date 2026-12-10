@@ -3,6 +3,7 @@ using System;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 
 using MidiBard.RemoteControl;
 
@@ -75,6 +76,24 @@ internal sealed partial class SongRequestsWindow
         var allowCancel = options.AllowCancelOwnRequests;
         if (ImGui.Checkbox("Let people cancel their own requests##SongRequestsAllowCancel", ref allowCancel))
             _requests.UpdateOptions(o => o.AllowCancelOwnRequests = allowCancel);
+
+        var allowReorder = options.AllowReorderOwnRequests;
+        if (ImGui.Checkbox("Let people reorder their own requests##SongRequestsAllowReorder", ref allowReorder))
+            _requests.UpdateOptions(o => o.AllowReorderOwnRequests = allowReorder);
+        ImUi.HelpMarker("They choose which of their songs comes first, only among their own places in the queue: nobody passes anyone else.");
+
+        ImGuiHelpers.ScaledDummy(0, 4);
+
+        var voting = options.AllowVoting;
+        if (ImGui.Checkbox("Let people vote for the next request##SongRequestsAllowVoting", ref voting))
+            _requests.UpdateOptions(o => o.AllowVoting = voting);
+        ImUi.HelpMarker("One vote per person. The most voted request goes first once it has enough votes; votes reset when a request starts.");
+
+        using (ImRaii.Disabled(!voting))
+        {
+            IntRule("Votes to play next", "Votes a request needs before it jumps ahead of the queue order.",
+                options.VotesToPlayNext, 2, 50, width, (o, v) => o.VotesToPlayNext = v);
+        }
     }
 
     private void IntRule(string label, string help, int value, int min, int max, float width,

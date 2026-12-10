@@ -39,6 +39,15 @@ public class LiteDbContext : IDisposable
     public IPlaylistRepository PlaylistRepository => _repositories;
     public ITagRepository TagRepository => _repositories;
 
+    /// <summary>
+    /// Reads a collection outside the library repositories (for example the saved song request queue),
+    /// under the same locks. Does not raise <see cref="Written"/>.
+    /// </summary>
+    internal T Read<T>(Func<LiteDatabase, T> action) => _repositories.ExecuteRead(action);
+
+    /// <summary>Writes a collection outside the library repositories. Does not raise <see cref="Written"/>.</summary>
+    internal void Write(Action<LiteDatabase> action) => _repositories.ExecuteWrite(action);
+
     /// <summary>Raised after a repository write succeeded (any thread). See <see cref="LiteDbRepositorySession.Written"/>.</summary>
     public event Action<LibraryChange>? Written
     {

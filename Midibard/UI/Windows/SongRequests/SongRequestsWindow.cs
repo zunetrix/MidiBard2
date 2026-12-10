@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Threading.Tasks;
 
 using Dalamud.Bindings.ImGui;
@@ -77,6 +78,7 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
         if (state == null)
             return;
 
+        DrawRestoredNotice(state);
         DrawStatus(state);
         _message.Draw();
         ImGuiHelpers.ScaledDummy(0, 2);
@@ -170,6 +172,12 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
 
         ImGui.AlignTextToFramePadding();
         ImUi.StatusBadge(badge, badgeTone);
+        if (options.Enabled && options.QueuePaused)
+        {
+            ImGui.SameLine();
+            ImUi.StatusBadge("QUEUE PAUSED", ImUiTone.Warning);
+        }
+
         ImGui.SameLine();
         if (warn)
             ImGui.TextColored(ImUi.ToneColor(ImUiTone.Warning), text);
@@ -198,13 +206,26 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
         if (options.Enabled)
         {
             ImGui.SameLine();
-            if (ImUi.ButtonStyled(options.AcceptingRequests ? "Pause" : "Resume"))
+            if (ImUi.ButtonStyled(options.AcceptingRequests ? "Pause requests" : "Resume requests"))
             {
                 var accepting = !options.AcceptingRequests;
                 _requests.UpdateOptions(o => o.AcceptingRequests = accepting);
             }
 
-            ImUi.ToolTip("Paused: the page stays online but nobody can add songs. The queue keeps playing.");
+            ImUi.ToolTip("Paused requests: the page stays online but nobody can add songs. The queue keeps playing.");
+
+            ImGui.SameLine();
+            if (ImUi.ButtonStyled(options.QueuePaused ? "Resume queue" : "Pause queue",
+                    options.QueuePaused ? ImUiTone.Warning : ImUiTone.Default))
+            {
+                var paused = !options.QueuePaused;
+                _requests.UpdateOptions(o => o.QueuePaused = paused);
+            }
+
+            ImUi.ToolTip(options.QueuePaused
+                ? "The queue is paused: requests are kept but don't play. Resume to play them again."
+                : "Stop playing requests after the current song (it finishes normally).\n" +
+                  "New requests are still accepted; the playlist continues, or playback stops with \"Play only requests\".");
         }
 
         ImGui.SameLine();
@@ -226,6 +247,34 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
                 "When a request arrives and nothing is playing, load and start it on its own.\n" +
                 "Starts an ensemble ready check when you lead a synchronized party, otherwise plays solo.");
         }
+    }
+
+    // A queue restored from the last session: it stays paused until the performer keeps it or starts a new one.
+    private void DrawRestoredNotice(SongRequestAdminStateResponse state)
+    {
+        if (state.Restored is not { } restored)
+            return;
+
+        var savedAt = DateTime.TryParse(restored.SavedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at)
+            ? at.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
+            : restored.SavedAt;
+
+        ImUi.TextIcon(FontAwesomeIcon.History, ImUi.ToneColor(ImUiTone.Warning));
+        ImGui.SameLine();
+        ImGui.TextColored(ImUi.ToneColor(ImUiTone.Warning),
+            $"Queue restored from the last session: {restored.Count} {(restored.Count == 1 ? "request" : "requests")} (saved {savedAt}). It is paused.");
+
+        if (ImUi.ButtonStyled("Continue this queue", ImUiTone.Primary))
+            _requests.KeepRestoredQueue();
+        ImUi.ToolTip("Keep the restored requests and resume the queue.");
+
+        ImGui.SameLine();
+        if (ImUi.ButtonStyled("Start a new queue"))
+            _requests.StartNewQueue();
+        ImUi.ToolTip("Drop the restored requests, votes and cooldowns and start from zero.");
+
+        ImGui.Separator();
+        ImGuiHelpers.ScaledDummy(0, 2);
     }
 
     // Load (and optionally start) one request through the same path as the controller.

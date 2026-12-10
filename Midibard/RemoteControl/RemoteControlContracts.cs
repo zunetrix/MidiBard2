@@ -172,6 +172,9 @@ internal interface IRemoteControlApi
     Task RemoveSongRequestAsync(SongRequestRemoveRequest request);
     Task MoveSongRequestAsync(SongRequestMoveRequest request);
     Task ClearSongRequestsAsync(SongRequestClearRequest request);
+    Task ResetSongRequestsAsync(SongRequestResetRequest request);
+    Task RebalanceSongRequestsAsync(SongRequestRebalanceRequest request);
+    Task KeepRestoredSongRequestsAsync(SongRequestKeepRestoredRequest request);
     Task<LoadPlaybackResponse> LoadSongRequestAsync(SongRequestLoadRequest request);
 }
 

@@ -149,6 +149,18 @@ internal sealed class RemoteControlServer : IDisposable
                     request.ReadJson<SongRequestCancelRequest>(RemoteControlJson.Options));
                 return HttpResponse.NoContent();
 
+            case ("POST", "requests/move"):
+                await _songRequests.MoveOwnRequestAsync(
+                    caller,
+                    request.ReadJson<SongRequestMoveOwnRequest>(RemoteControlJson.Options));
+                return HttpResponse.NoContent();
+
+            case ("POST", "requests/vote"):
+                await _songRequests.VoteAsync(
+                    caller,
+                    request.ReadJson<SongRequestVoteRequest>(RemoteControlJson.Options));
+                return HttpResponse.NoContent();
+
             default:
                 return HttpResponse.Error(404, "invalid_request", "Unknown song-request endpoint.");
         }

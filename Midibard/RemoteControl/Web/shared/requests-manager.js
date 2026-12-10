@@ -9,7 +9,14 @@ const SETTING_FIELDS = [
     { key: "maxQueueSize", label: "Queue size", help: "Total pending requests.", min: 1, max: 500 },
     { key: "requestCooldownSeconds", label: "Wait between requests (s)", help: "How long one person waits before the next request. 0 = no wait.", min: 0, max: 3600 },
     { key: "songCooldownMinutes", label: "Replay cooldown (min)", help: "A song that just played can't be requested again for this long. 0 = off.", min: 0, max: 1440 },
-    { key: "maxSongMinutes", label: "Longest song (min)", help: "Songs longer than this can't be requested. 0 = no limit.", min: 0, max: 360, step: 0.5 }
+    { key: "maxSongMinutes", label: "Longest song (min)", help: "Songs longer than this can't be requested. 0 = no limit.", min: 0, max: 360, step: 0.5 },
+    { key: "votesToPlayNext", label: "Votes to play next", help: "With voting on: votes a request needs before it jumps ahead of the queue order.", min: 2, max: 50 }
+];
+
+const QUEUE_ORDERS = [
+    { value: "Arrival", label: "Arrival", help: "First come, first served." },
+    { value: "Fair", label: "Fair (one per person)", help: "One song per person per round: someone with five requests does not hold up everyone else." },
+    { value: "Random", label: "Random", help: "The next request is drawn at random." }
 ];
 
 function toForm(settings) {
@@ -96,6 +103,9 @@ export class RequestsManager extends Component {
             h("div", { class: "admin-status-main" },
                 h("span", { class: "status-pill status-" + status },
                     status === "open" ? "● Open" : status === "paused" ? "❚❚ Paused" : "○ Off"),
+                settings.enabled && settings.queuePaused
+                    ? h("span", { class: "status-pill status-paused", title: "Requests are kept but don't play." }, "❚❚ Queue paused")
+                    : null,
                 h("div", null,
                     h("h2", null, "Song requests"),
                     h("p", { class: "muted" },
@@ -119,9 +129,21 @@ export class RequestsManager extends Component {
                     ? h("button", {
                         type: "button",
                         disabled: busy,
+                        title: "Paused requests: the page stays online but nobody can add songs. The queue keeps playing.",
                         onClick: () => this.toggle("acceptingRequests", !settings.acceptingRequests,
                             settings.acceptingRequests ? "Requests paused." : "Requests resumed.")
-                    }, settings.acceptingRequests ? "Pause" : "Resume")
+                    }, settings.acceptingRequests ? "Pause requests" : "Resume requests")
+                    : null,
+                settings.enabled
+                    ? h("button", {
+                        type: "button",
+                        disabled: busy,
+                        title: settings.queuePaused
+                            ? "Requests are kept but don't play. Resume to play them again."
+                            : "Stop playing requests after the current song; new requests are still accepted.",
+                        onClick: () => this.toggle("queuePaused", !settings.queuePaused,
+                            settings.queuePaused ? "Queue resumed." : "Queue paused after the current song.")
+                    }, settings.queuePaused ? "Resume queue" : "Pause queue")
                     : null),
             h("div", { class: "admin-stats" },
                 h("div", null, h("b", null, queue.length), h("span", null, "in queue")),
@@ -145,30 +167,106 @@ export class RequestsManager extends Component {
                         onChange: event => this.toggle("autoPlayRequests", event.currentTarget.checked,
                             event.currentTarget.checked ? "New requests start on their own." : "Auto-play turned off.")
                     }),
-                    h("span", null, "Auto-play new requests")))
+                    h("span", null, "Auto-play new requests"))),
+            this.renderOrder(settings)
         );
+    }
+
+    renderOrder(settings) {
+        const busy = this.props.busy;
+        const order = QUEUE_ORDERS.find(item => item.value === settings.queueOrder) || QUEUE_ORDERS[0];
+        return h("div", { class: "admin-order" },
+            h("label", { class: "toggle-field", title: order.help + " Changing the order rearranges the pending requests." },
+                h("span", null, "Order"),
+                h("select", {
+                    value: order.value,
+                    disabled: busy,
+                    onChange: event => {
+                        const value = event.currentTarget.value;
+                        const label = QUEUE_ORDERS.find(item => item.value === value)?.label || value;
+                        this.toggle("queueOrder", value, "Queue order: " + label + ".");
+                    }
+                }, QUEUE_ORDERS.map(item => h("option", { key: item.value, value: item.value, title: item.help }, item.label)))),
+            order.value !== "Random"
+                ? h("button", {
+                    type: "button",
+                    disabled: busy,
+                    title: "Rearrange now: one song per person per round (pinned songs stay on top).",
+                    onClick: () => this.act("request-rebalance", "/rebalance", {}, "Queue rearranged.")
+                }, "Rebalance")
+                : null,
+            h("label", {
+                class: "toggle-field",
+                title: "People vote for the request that plays next (one vote each). The most voted request with at least "
+                    + settings.votesToPlayNext + " votes goes first; votes reset when a request starts."
+            },
+                h("input", {
+                    type: "checkbox",
+                    checked: !!settings.allowVoting,
+                    disabled: busy,
+                    onChange: event => this.toggle("allowVoting", event.currentTarget.checked,
+                        event.currentTarget.checked ? "Voting is on." : "Voting is off.")
+                }),
+                h("span", null, "Voting")));
+    }
+
+    renderRestored(requests) {
+        const restored = requests.restored;
+        if (!restored) return null;
+        const busy = this.props.busy;
+        const savedAt = new Date(restored.savedAt);
+        return h("section", { class: "info-banner restored-banner" },
+            h("p", null,
+                h("strong", null, "Queue restored from the last session: "),
+                restored.count + (restored.count === 1 ? " request" : " requests")
+                    + " (saved " + (isNaN(savedAt) ? restored.savedAt : savedAt.toLocaleString()) + "). It is paused."),
+            h("button", {
+                type: "button",
+                class: "primary",
+                disabled: busy,
+                onClick: () => this.act("request-keep", "/keep-restored", {}, "Queue resumed.")
+            }, "Continue this queue"),
+            h("button", {
+                type: "button",
+                disabled: busy,
+                onClick: () => this.act("request-reset", "/reset", {}, "Started a new queue.")
+            }, "Start a new queue"));
     }
 
     renderQueue(requests) {
         const queue = requests.queue || [];
         const { busy, canLoad } = this.props;
         const loadHint = canLoad ? null : "Stop the current song first (Next also plays requests first).";
+        const settings = requests.settings;
+        const voting = !!settings.allowVoting;
 
         return h("section", { class: "card admin-queue" },
             h("div", { class: "section-heading" },
                 h("div", null,
                     h("p", { class: "eyebrow" }, "QUEUE"),
                     h("h2", null, "Pending requests")),
-                h("button", {
-                    type: "button",
-                    class: "danger-button",
-                    disabled: busy || !queue.length,
-                    onClick: () => {
-                        if (window.confirm("Remove every pending request?")) {
-                            this.act("request-clear", "/clear", {}, "Queue cleared.");
+                h("div", { class: "row-actions" },
+                    h("button", {
+                        type: "button",
+                        class: "danger-button",
+                        disabled: busy,
+                        title: "Drop the pending requests, votes and every song and requester cooldown. Bans and settings stay.",
+                        onClick: () => {
+                            if (window.confirm("Start a new queue? Pending requests, votes and cooldowns are dropped.")) {
+                                this.act("request-reset", "/reset", {}, "Started a new queue.");
+                            }
                         }
-                    }
-                }, "Clear all")),
+                    }, "New queue"),
+                    h("button", {
+                        type: "button",
+                        class: "danger-button",
+                        disabled: busy || !queue.length,
+                        onClick: () => {
+                            if (window.confirm("Remove every pending request?")) {
+                                this.act("request-clear", "/clear", {}, "Queue cleared.");
+                            }
+                        }
+                    }, "Clear all"))),
             queue.length
                 ? h("div", { class: "admin-table-wrap" },
                     h("table", { class: "admin-table" },
@@ -178,10 +276,12 @@ export class RequestsManager extends Component {
                             h("th", null, "Requested by"),
                             h("th", { class: "hide-sm" }, "Address"),
                             h("th", { class: "hide-sm" }, "When"),
+                            voting ? h("th", null, "Votes") : null,
                             h("th", null, "Starts"),
                             h("th", { class: "action-column" }, ""))),
                         h("tbody", null, queue.map((item, index) => h("tr", { key: item.requestId },
-                            h("td", { class: "number-column" }, item.position),
+                            h("td", { class: "number-column", title: item.pinned ? "Pinned: plays next, before votes and the queue order" : null },
+                                item.pinned ? "📌" : item.position),
                             h("td", { class: "name-column" },
                                 h("strong", { title: item.name }, item.name),
                                 h("small", null, (item.artist || "-") + " · " + formatTime(item.durationMs))),
@@ -190,7 +290,11 @@ export class RequestsManager extends Component {
                                 h("small", { class: "requester-tag", title: "Same tag = same browser" }, "#" + item.requesterTag)),
                             h("td", { class: "hide-sm muted" }, item.clientAddress),
                             h("td", { class: "hide-sm muted" }, formatAgo(item.requestedAt, this.state.clock)),
-                            h("td", null, formatStartsIn(item.startsInMs)),
+                            voting ? h("td", null, item.votes || "-") : null,
+                            h("td", null,
+                                settings.queuePaused ? "paused"
+                                    : settings.queueOrder === "Random" && !item.pinned ? "random"
+                                        : formatStartsIn(item.startsInMs)),
                             h("td", { class: "action-column" },
                                 h("div", { class: "row-actions" },
                                     h("button", {
@@ -210,8 +314,8 @@ export class RequestsManager extends Component {
                                     }, "Load"),
                                     h("button", {
                                         type: "button",
-                                        title: "Play next",
-                                        disabled: busy || index === 0,
+                                        title: "Play next (pinned: before votes and the queue order)",
+                                        disabled: busy || item.pinned,
                                         onClick: () => this.act("request-move", "/move", { requestId: item.requestId, toIndex: 0 })
                                     }, "⤒"),
                                     h("button", {
@@ -292,6 +396,13 @@ export class RequestsManager extends Component {
                         onChange: event => this.updateForm("allowCancelOwnRequests", event.currentTarget.checked)
                     }),
                     h("span", null, "People can cancel their own requests")),
+                h("label", { class: "field checkbox-field", title: "Only among their own places in the queue: nobody passes anyone else." },
+                    h("input", {
+                        type: "checkbox",
+                        checked: !!form.allowReorderOwnRequests,
+                        onChange: event => this.updateForm("allowReorderOwnRequests", event.currentTarget.checked)
+                    }),
+                    h("span", null, "People can reorder their own requests")),
                 h("div", { class: "settings-actions" },
                     h("button", {
                         type: "button",
@@ -310,6 +421,7 @@ export class RequestsManager extends Component {
         }
 
         return h("div", { class: "requests-manager" },
+            this.renderRestored(requests),
             this.renderStatus(requests),
             h("div", { class: "admin-grid" },
                 h("div", { class: "admin-main" }, this.renderQueue(requests)),

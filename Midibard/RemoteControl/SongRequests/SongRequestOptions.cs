@@ -1,6 +1,21 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace MidiBard.RemoteControl;
+
+/// <summary>How new requests are placed and which one plays next.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SongRequestQueueOrder>))]
+public enum SongRequestQueueOrder
+{
+    /// <summary>First come, first served.</summary>
+    Arrival,
+
+    /// <summary>One song per person per round: someone with five requests does not hold up everyone else.</summary>
+    Fair,
+
+    /// <summary>The next request is drawn at random.</summary>
+    Random,
+}
 
 /// <summary>
 /// Persisted settings for the public song-request page.
@@ -11,12 +26,22 @@ public sealed class SongRequestOptions
     public const int MaxNameLength = 24;
     public const int MaxLocationLength = 120;
     public const int MaxLocationTemplateLength = 200;
+    public const int DefaultVotesToPlayNext = 2;
 
-    /// <summary>Serve the public /request page and its API (no token required).</summary>
+    /// <summary>
+    /// Song requests are on: the queue works in game, and the public /request page and its API
+    /// (no token required) are served while the Remote Control server runs.
+    /// </summary>
     public bool Enabled { get; set; }
 
     /// <summary>When false the page stays online but new requests are refused.</summary>
     public bool AcceptingRequests { get; set; } = true;
+
+    /// <summary>
+    /// When true the queue is not played: the song flow, Next and auto-play skip it (the playlist
+    /// continues, or playback stops with <see cref="RequestsOnly"/>). New requests are still accepted.
+    /// </summary>
+    public bool QueuePaused { get; set; }
 
     /// <summary>Pending requests one person (browser) may hold at once.</summary>
     public int MaxPendingPerRequester { get; set; } = 2;
@@ -38,6 +63,21 @@ public sealed class SongRequestOptions
 
     /// <summary>Let people cancel their own pending requests.</summary>
     public bool AllowCancelOwnRequests { get; set; } = true;
+
+    /// <summary>Let people change the order of their own pending requests (only among their own slots).</summary>
+    public bool AllowReorderOwnRequests { get; set; } = true;
+
+    /// <summary>How new requests are placed and which one plays next.</summary>
+    public SongRequestQueueOrder QueueOrder { get; set; } = SongRequestQueueOrder.Arrival;
+
+    /// <summary>
+    /// Let people vote for the request that plays next (one vote per person per round). The request with
+    /// the most votes, at least <see cref="VotesToPlayNext"/>, goes first; votes reset when a request starts.
+    /// </summary>
+    public bool AllowVoting { get; set; }
+
+    /// <summary>Votes a request needs before it jumps ahead of the queue order.</summary>
+    public int VotesToPlayNext { get; set; } = DefaultVotesToPlayNext;
 
     /// <summary>
     /// Play only queued requests: when the queue is empty, playback stops instead of
@@ -66,6 +106,7 @@ public sealed class SongRequestOptions
         {
             Enabled = Enabled,
             AcceptingRequests = AcceptingRequests,
+            QueuePaused = QueuePaused,
             MaxPendingPerRequester = Math.Clamp(MaxPendingPerRequester, 1, 50),
             MaxPendingPerAddress = Math.Clamp(MaxPendingPerAddress, 0, 200),
             MaxQueueSize = Math.Clamp(MaxQueueSize, 1, 500),
@@ -73,6 +114,10 @@ public sealed class SongRequestOptions
             SongCooldownMinutes = Math.Clamp(SongCooldownMinutes, 0, 24 * 60),
             MaxSongDurationSeconds = Math.Clamp(MaxSongDurationSeconds, 0, 6 * 3600),
             AllowCancelOwnRequests = AllowCancelOwnRequests,
+            AllowReorderOwnRequests = AllowReorderOwnRequests,
+            QueueOrder = Enum.IsDefined(QueueOrder) ? QueueOrder : SongRequestQueueOrder.Arrival,
+            AllowVoting = AllowVoting,
+            VotesToPlayNext = Math.Clamp(VotesToPlayNext, 2, 50),
             RequestsOnly = RequestsOnly,
             AutoPlayRequests = AutoPlayRequests,
             PerformanceLocation = Clip(PerformanceLocation, MaxLocationLength),

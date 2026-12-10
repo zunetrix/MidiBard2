@@ -280,7 +280,7 @@ class RequestPage extends Component {
                 PUBLIC_API + "/requests",
                 { songId: song.songId, nickname: this.state.nickname.trim() || null },
                 { requesterId: this.requesterId });
-            pushToast(this, "“" + item.name + "” added · #" + item.position + " · " + formatStartsIn(item.startsInMs), "success");
+            pushToast(this, "“" + item.name + "” added · #" + item.position + " · " + this.queueEta(this.state.state || {}, item), "success");
             await this.refreshNow();
         } catch (error) {
             this.setState({ error: error.message || String(error) });
@@ -294,6 +294,31 @@ class RequestPage extends Component {
         try {
             await postJson(PUBLIC_API + "/requests/cancel", { requestId: item.requestId }, { requesterId: this.requesterId });
             pushToast(this, "Removed “" + item.name + "”.");
+            await this.refreshNow();
+        } catch (error) {
+            this.setState({ error: error.message || String(error) });
+        } finally {
+            this.setState({ busyRequestId: null });
+        }
+    }
+
+    async moveOwnRequest(item, direction) {
+        this.setState({ busyRequestId: item.requestId, error: null });
+        try {
+            await postJson(PUBLIC_API + "/requests/move", { requestId: item.requestId, direction }, { requesterId: this.requesterId });
+            await this.refreshNow();
+        } catch (error) {
+            this.setState({ error: error.message || String(error) });
+        } finally {
+            this.setState({ busyRequestId: null });
+        }
+    }
+
+    async vote(item) {
+        this.setState({ busyRequestId: item.requestId, error: null });
+        try {
+            await postJson(PUBLIC_API + "/requests/vote", { requestId: item.requestId }, { requesterId: this.requesterId });
+            pushToast(this, item.votedByMe ? "Vote taken back." : "Voted for “" + item.name + "”.");
             await this.refreshNow();
         } catch (error) {
             this.setState({ error: error.message || String(error) });
@@ -403,19 +428,42 @@ class RequestPage extends Component {
         return Math.max(0, Math.ceil(seconds - elapsed));
     }
 
+    /** When a queued request should start, in words: paused and random queues have no estimate. */
+    queueEta(state, item) {
+        if (state.queuePaused) return "on hold";
+        if (state.queueOrder === "Random" && !item.pinned) return "random draw";
+        return formatStartsIn(item.startsInMs);
+    }
+
+    renderQueueRules(state) {
+        const limits = state.limits || {};
+        const notes = [];
+        if (state.queueOrder === "Fair") notes.push("Fair order: one song per person per round.");
+        if (state.queueOrder === "Random") notes.push("The next song is drawn at random.");
+        if (limits.allowVoting) {
+            notes.push("Vote for the song you want next (one vote each): the most voted song with at least "
+                + limits.votesToPlayNext + " votes plays next. Votes reset when a song starts.");
+        }
+        return notes.length ? h("p", { class: "muted small queue-rules" }, notes.join(" ")) : null;
+    }
+
     renderQueue(state) {
         const queue = state.queue || [];
         const limits = state.limits || {};
+        const canReorder = limits.allowReorderOwnRequests && state.queueOrder !== "Random";
+        const mineIds = queue.filter(item => item.mine).map(item => item.requestId);
         return h("section", { class: "card queue-card" },
             h("div", { class: "section-heading" },
                 h("div", null,
                     h("p", { class: "eyebrow" }, "UP NEXT"),
                     h("h2", null, "Request queue")),
                 h("span", { class: "queue-count" }, queue.length + " / " + limits.maxQueueSize)),
+            this.renderQueueRules(state),
             queue.length
                 ? h("ol", { class: "queue-list" },
                     queue.map(item => h("li", { key: item.requestId, class: "queue-item" + (item.mine ? " mine" : "") },
-                        h("span", { class: "queue-position" }, item.position),
+                        h("span", { class: "queue-position", title: item.pinned ? "Picked by the performer: plays next" : null },
+                            item.pinned ? "📌" : item.position),
                         h("div", { class: "queue-text" },
                             h("strong", { title: item.name }, item.name),
                             item.artist ? h("small", { title: item.artist }, item.artist) : null,
@@ -426,7 +474,34 @@ class RequestPage extends Component {
                                 "Requested by ",
                                 h("b", null, item.mine ? "you" : item.requestedBy))),
                         h("div", { class: "queue-meta" },
-                            h("span", { class: "queue-eta" }, formatStartsIn(item.startsInMs)),
+                            h("span", { class: "queue-eta" }, this.queueEta(state, item)),
+                            limits.allowVoting
+                                ? h("button", {
+                                    type: "button",
+                                    class: "vote-button" + (item.votedByMe ? " voted" : ""),
+                                    title: item.votedByMe ? "Take your vote back" : "Vote for this song to play next",
+                                    "aria-pressed": item.votedByMe ? "true" : "false",
+                                    disabled: this.state.busyRequestId === item.requestId,
+                                    onClick: () => this.vote(item)
+                                }, "▲ " + (item.votes || 0))
+                                : null,
+                            item.mine && canReorder && mineIds.length > 1
+                                ? h("span", { class: "own-move" },
+                                    h("button", {
+                                        type: "button",
+                                        class: "link-button",
+                                        title: "Play this one before your previous request",
+                                        disabled: this.state.busyRequestId === item.requestId || item.pinned || mineIds[0] === item.requestId,
+                                        onClick: () => this.moveOwnRequest(item, -1)
+                                    }, "↑"),
+                                    h("button", {
+                                        type: "button",
+                                        class: "link-button",
+                                        title: "Play this one after your next request",
+                                        disabled: this.state.busyRequestId === item.requestId || item.pinned || mineIds[mineIds.length - 1] === item.requestId,
+                                        onClick: () => this.moveOwnRequest(item, 1)
+                                    }, "↓"))
+                                : null,
                             item.mine && limits.allowCancelOwnRequests
                                 ? h("button", {
                                     type: "button",
@@ -495,6 +570,9 @@ class RequestPage extends Component {
                 h(ErrorBanner, { message: this.state.error, onDismiss: () => this.setState({ error: null }) }),
                 !state.accepting
                     ? h("div", { class: "info-banner" }, h("strong", null, "Requests are paused."), h("span", null, " You can still browse; requests reopen soon."))
+                    : null,
+                state.queuePaused
+                    ? h("div", { class: "info-banner" }, h("strong", null, "The queue is on hold."), h("span", null, " Requests are kept and play when the performer resumes the queue."))
                     : null,
 
                 state.location

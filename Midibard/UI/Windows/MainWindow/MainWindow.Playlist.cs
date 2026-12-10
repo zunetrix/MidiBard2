@@ -360,6 +360,19 @@ internal partial class MainWindow
         ImUi.ToolTip(requestsOn
             ? "Plays before the rest of the playlist, in the request queue order (/midibard requests)."
             : "Turn on song requests first (Settings > Remote Control > Song Requests).");
+
+        if (ImGui.MenuItem("Add to top of request queue", false, requestsOn))
+        {
+            var refusal = _songRequests.AddPlaylistSongByPerformer(songIndex, atTop: true);
+            if (refusal == null)
+                DalamudApi.ShowNotification("Added to the top of the request queue: it plays next.", NotificationType.Success);
+            else
+                DalamudApi.ShowNotification(refusal, NotificationType.Warning, 5000);
+        }
+
+        ImUi.ToolTip(requestsOn
+            ? "Plays next, before the other requests, votes and the queue order (a song already queued moves to the top)."
+            : "Turn on song requests first (Settings > Remote Control > Song Requests).");
     }
 
     private void DrawPlaylistDeleteButton(int songIndex)

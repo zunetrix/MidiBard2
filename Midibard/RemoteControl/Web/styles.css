@@ -1743,6 +1743,54 @@ select {
     padding: 0;
 }
 
+.queue-rules {
+    margin: -.2rem 0 .6rem;
+}
+
+.vote-button {
+    min-height: 0;
+    padding: .1rem .45rem;
+    font-size: .72rem;
+    border-radius: 999px;
+    color: #c9d1de;
+}
+
+.vote-button.voted {
+    color: #8ce9b3;
+    border-color: #357454;
+    background: #183626;
+}
+
+.own-move {
+    display: inline-flex;
+    gap: .35rem;
+}
+
+.admin-order {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .6rem;
+}
+
+.admin-order select {
+    width: auto;
+}
+
+.restored-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .6rem;
+    margin-bottom: .8rem;
+}
+
+.restored-banner p {
+    flex: 1 1 260px;
+    margin: 0;
+}
+
 .closed-card {
     max-width: 520px;
     margin: 10vh auto 0;

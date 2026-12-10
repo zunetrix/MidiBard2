@@ -553,6 +553,9 @@ public class RemoteControlServerTests
         public Task MoveSongRequestAsync(SongRequestMoveRequest request) => Task.CompletedTask;
 
         public Task ClearSongRequestsAsync(SongRequestClearRequest request) => Task.CompletedTask;
+        public Task ResetSongRequestsAsync(SongRequestResetRequest request) => Task.CompletedTask;
+        public Task RebalanceSongRequestsAsync(SongRequestRebalanceRequest request) => Task.CompletedTask;
+        public Task KeepRestoredSongRequestsAsync(SongRequestKeepRestoredRequest request) => Task.CompletedTask;
 
         public SongRequestLoadRequest? LoadedRequest { get; private set; }
 
@@ -620,6 +623,18 @@ public class RemoteControlServerTests
         }
 
         public Task CancelRequestAsync(SongRequestCaller caller, SongRequestCancelRequest request)
+        {
+            LastCaller = caller;
+            return Task.CompletedTask;
+        }
+
+        public Task MoveOwnRequestAsync(SongRequestCaller caller, SongRequestMoveOwnRequest request)
+        {
+            LastCaller = caller;
+            return Task.CompletedTask;
+        }
+
+        public Task VoteAsync(SongRequestCaller caller, SongRequestVoteRequest request)
         {
             LastCaller = caller;
             return Task.CompletedTask;

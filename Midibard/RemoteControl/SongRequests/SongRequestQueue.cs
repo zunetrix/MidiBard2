@@ -20,7 +20,8 @@ internal sealed record SongRequestEntry(
     string RequesterId,
     string RequesterName,
     string ClientAddress,
-    DateTime RequestedAtUtc);
+    DateTime RequestedAtUtc,
+    bool Pinned = false);
 
 internal enum SongRequestRejection
 {
@@ -38,6 +39,22 @@ internal enum SongRequestRejection
     SongTooLong,
 }
 
+internal enum SongRequestVoteResult
+{
+    Voted,
+    Unvoted,
+    NotFound,
+    Disabled,
+}
+
+/// <summary>Everything the queue keeps between sessions (see <see cref="SongRequestQueue.ExportState"/>).</summary>
+internal sealed record SongRequestQueueState(
+    long NextRequestId,
+    IReadOnlyList<SongRequestEntry> Entries,
+    SongRequestEntry? CurrentRequest,
+    IReadOnlyDictionary<int, DateTime> LastPlayedBySong,
+    IReadOnlyDictionary<string, long> VoteByRequester);
+
 internal sealed record SongRequestAddResult(
     SongRequestEntry? Entry,
     SongRequestRejection Rejection,
@@ -47,9 +64,20 @@ internal sealed record SongRequestAddResult(
 }
 
 /// <summary>
-/// In-memory queue of song requests made from the public request page.
+/// In-memory queue of song requests made from the public request page and in game.
 /// Thread-safe; holds no game state, so it can be unit tested on its own.
 /// </summary>
+/// <remarks>
+/// The stored list is the queue order. On top of it:
+/// <list type="bullet">
+/// <item>Pinned requests ("Play next" by the performer) sit at the top and always go first.</item>
+/// <item>With voting on, the request with the most votes (at least <c>VotesToPlayNext</c>) goes next;
+/// votes reset whenever a request leaves the queue to play.</item>
+/// <item><see cref="SongRequestQueueOrder.Fair"/> inserts new requests one per person per round;
+/// <see cref="SongRequestQueueOrder.Random"/> draws the next request at random.</item>
+/// </list>
+/// <see cref="Snapshot"/> returns the effective order (pinned, vote leader, the rest).
+/// </remarks>
 internal sealed class SongRequestQueue
 {
     // Protects the public endpoints from scripted flooding, independent of the
@@ -61,10 +89,22 @@ internal sealed class SongRequestQueue
     private readonly Dictionary<string, DateTime> _lastRequestByRequester = new(StringComparer.Ordinal);
     private readonly Dictionary<int, DateTime> _lastPlayedBySong = new();
     private readonly Dictionary<string, Queue<DateTime>> _actionsByAddress = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _voteByRequester = new(StringComparer.Ordinal);
+    private readonly Random _random;
+
+    private SongRequestQueueOrder _order = SongRequestQueueOrder.Arrival;
+    private bool _votingEnabled;
+    private int _votesToPlayNext = SongRequestOptions.DefaultVotesToPlayNext;
 
     private long _nextRequestId = 1;
     private long _version = 1;
+    private long _stateRevision;
     private TaskCompletionSource _changed = NewSignal();
+
+    public SongRequestQueue(Random? random = null)
+    {
+        _random = random ?? new Random();
+    }
 
     /// <summary>The request that was most recently taken from the queue for playback.</summary>
     public SongRequestEntry? CurrentRequest
@@ -87,6 +127,23 @@ internal sealed class SongRequestQueue
         }
     }
 
+    /// <summary>
+    /// Raised (inside the queue lock, on the thread that made the change) whenever something worth saving
+    /// changed: a request added, removed, moved or taken, a vote, a cooldown. Handlers must not block or
+    /// call back into the queue synchronously; schedule the work instead.
+    /// </summary>
+    public event Action? StateChanged;
+
+    /// <summary>Moves on whenever something worth saving changed (not on playback-only notifications).</summary>
+    public long StateRevision
+    {
+        get
+        {
+            lock (_sync)
+                return _stateRevision;
+        }
+    }
+
     public int Count
     {
         get
@@ -96,17 +153,87 @@ internal sealed class SongRequestQueue
         }
     }
 
+    public SongRequestQueueOrder Order
+    {
+        get
+        {
+            lock (_sync)
+                return _order;
+        }
+    }
+
+    public bool VotingEnabled
+    {
+        get
+        {
+            lock (_sync)
+                return _votingEnabled;
+        }
+    }
+
+    /// <summary>The pending requests in the order they will play (Random: the next one is drawn).</summary>
     public IReadOnlyList<SongRequestEntry> Snapshot()
     {
         lock (_sync)
-            return _entries.ToArray();
+            return EffectiveOrderLocked().ToArray();
+    }
+
+    /// <summary>Votes per pending request (requests without votes are left out).</summary>
+    public IReadOnlyDictionary<long, int> VoteCounts()
+    {
+        lock (_sync)
+            return VoteCountsLocked();
+    }
+
+    /// <summary>The request <paramref name="requesterId"/> voted for this round, if any.</summary>
+    public long? VoteOf(string requesterId)
+    {
+        lock (_sync)
+            return _voteByRequester.TryGetValue(requesterId, out var requestId) ? requestId : null;
+    }
+
+    /// <summary>
+    /// Applies the queue settings. Changing the order rearranges the pending requests
+    /// (Fair: one per person per round; Arrival and Random: request order). Turning voting off drops the votes.
+    /// </summary>
+    public void Configure(SongRequestQueueOrder order, bool votingEnabled, int votesToPlayNext)
+    {
+        lock (_sync)
+        {
+            var changed = false;
+            if (order != _order)
+            {
+                _order = order;
+                if (order == SongRequestQueueOrder.Fair)
+                    RebuildFairLocked();
+                else
+                    SortByArrivalLocked();
+                changed = true;
+            }
+
+            if (votingEnabled != _votingEnabled)
+            {
+                _votingEnabled = votingEnabled;
+                _voteByRequester.Clear();
+                changed = true;
+            }
+
+            if (votesToPlayNext != _votesToPlayNext)
+            {
+                _votesToPlayNext = votesToPlayNext;
+                changed = true;
+            }
+
+            if (changed)
+                BumpVersion();
+        }
     }
 
     /// <summary>Signals waiting long-polls that something visible changed.</summary>
     public void NotifyChanged()
     {
         lock (_sync)
-            BumpVersion();
+            BumpVersion(persist: false);
     }
 
     /// <summary>
@@ -218,7 +345,7 @@ internal sealed class SongRequestQueue
                 clientAddress,
                 nowUtc);
 
-            _entries.Add(entry);
+            InsertLocked(entry);
             _lastRequestByRequester[requesterId] = nowUtc;
             BumpVersion();
             return new SongRequestAddResult(entry, SongRequestRejection.None);
@@ -227,21 +354,32 @@ internal sealed class SongRequestQueue
 
     /// <summary>
     /// Adds a request made by the performer in game. The public limits (queue size,
-    /// cooldowns, per-person counts, pause) do not apply; only a song that is already
-    /// queued or playing is refused.
+    /// cooldowns, per-person counts, pause) do not apply; only a song that is playing is refused.
+    /// A song already queued is refused, unless <paramref name="atTop"/>: then it moves to the top.
+    /// With <paramref name="atTop"/> the request is pinned: it plays next, before votes and the queue order.
     /// </summary>
     public SongRequestAddResult AddByPerformer(
         SongRequestSong song,
         string performerName,
         int? currentSongId,
-        DateTime nowUtc)
+        DateTime nowUtc,
+        bool atTop = false)
     {
         lock (_sync)
         {
-            if (_entries.Any(entry => entry.Song.SongId == song.SongId))
-                return Reject(SongRequestRejection.AlreadyQueued);
             if (currentSongId == song.SongId)
                 return Reject(SongRequestRejection.CurrentlyPlaying);
+
+            var existing = _entries.FindIndex(entry => entry.Song.SongId == song.SongId);
+            if (existing >= 0)
+            {
+                if (!atTop)
+                    return Reject(SongRequestRejection.AlreadyQueued);
+
+                var pinned = PinLocked(existing);
+                BumpVersion();
+                return new SongRequestAddResult(pinned, SongRequestRejection.None);
+            }
 
             var entry = new SongRequestEntry(
                 _nextRequestId++,
@@ -249,9 +387,10 @@ internal sealed class SongRequestQueue
                 PerformerRequesterId,
                 performerName,
                 PerformerAddress,
-                nowUtc);
+                nowUtc,
+                Pinned: atTop);
 
-            _entries.Add(entry);
+            InsertLocked(entry);
             BumpVersion();
             return new SongRequestAddResult(entry, SongRequestRejection.None);
         }
@@ -281,6 +420,65 @@ internal sealed class SongRequestQueue
         }
     }
 
+    /// <summary>
+    /// Swaps a request with the requester's own previous (<paramref name="direction"/> &lt; 0) or next one,
+    /// so people choose which of their songs comes first without passing anyone else.
+    /// False when it is not theirs, has no own neighbour that way, or one of the two is pinned.
+    /// </summary>
+    public bool MoveOwn(long requestId, string requesterId, int direction)
+    {
+        lock (_sync)
+        {
+            MaterializeEffectiveOrderLocked();
+            var index = _entries.FindIndex(entry =>
+                entry.RequestId == requestId && entry.RequesterId == requesterId);
+            if (index < 0 || direction == 0)
+                return false;
+
+            var step = direction < 0 ? -1 : 1;
+            var other = index + step;
+            while (other >= 0 && other < _entries.Count && _entries[other].RequesterId != requesterId)
+                other += step;
+
+            if (other < 0 || other >= _entries.Count || _entries[index].Pinned || _entries[other].Pinned)
+                return false;
+
+            (_entries[index], _entries[other]) = (_entries[other], _entries[index]);
+            BumpVersion();
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// One vote per person per round: votes for <paramref name="requestId"/>, moves the person's vote
+    /// there, or takes it back when it already was there.
+    /// </summary>
+    public SongRequestVoteResult Vote(long requestId, string requesterId)
+    {
+        lock (_sync)
+        {
+            if (!_votingEnabled)
+                return SongRequestVoteResult.Disabled;
+            if (!_entries.Any(entry => entry.RequestId == requestId))
+                return SongRequestVoteResult.NotFound;
+
+            SongRequestVoteResult result;
+            if (_voteByRequester.TryGetValue(requesterId, out var current) && current == requestId)
+            {
+                _voteByRequester.Remove(requesterId);
+                result = SongRequestVoteResult.Unvoted;
+            }
+            else
+            {
+                _voteByRequester[requesterId] = requestId;
+                result = SongRequestVoteResult.Voted;
+            }
+
+            BumpVersion();
+            return result;
+        }
+    }
+
     public bool Remove(long requestId)
     {
         lock (_sync)
@@ -295,21 +493,50 @@ internal sealed class SongRequestQueue
         }
     }
 
+    /// <summary>
+    /// Moves one request to <paramref name="toIndex"/> of the effective order. Index 0 pins it
+    /// ("Play next"); any other position unpins it.
+    /// </summary>
     public bool Move(long requestId, int toIndex)
     {
         lock (_sync)
         {
+            MaterializeEffectiveOrderLocked();
             var index = _entries.FindIndex(entry => entry.RequestId == requestId);
             if (index < 0)
                 return false;
 
-            toIndex = Math.Clamp(toIndex, 0, _entries.Count - 1);
-            if (toIndex == index)
+            if (toIndex <= 0)
+            {
+                PinLocked(index);
+                BumpVersion();
                 return true;
+            }
 
-            var entry = _entries[index];
+            toIndex = Math.Clamp(toIndex, 0, _entries.Count - 1);
+            var entry = _entries[index] with { Pinned = false };
             _entries.RemoveAt(index);
             _entries.Insert(toIndex, entry);
+            BumpVersion();
+            return true;
+        }
+    }
+
+    /// <summary>Pins a request at the top: it plays next, before votes and the queue order.</summary>
+    public bool PinToTop(long requestId) => Move(requestId, 0);
+
+    /// <summary>
+    /// Rearranges the pending requests one per person per round (pinned requests stay on top).
+    /// Not in <see cref="SongRequestQueueOrder.Random"/>, where the order is not used.
+    /// </summary>
+    public bool RebalanceFairly()
+    {
+        lock (_sync)
+        {
+            if (_order == SongRequestQueueOrder.Random)
+                return false;
+
+            RebuildFairLocked();
             BumpVersion();
             return true;
         }
@@ -330,8 +557,26 @@ internal sealed class SongRequestQueue
     }
 
     /// <summary>
-    /// Takes the first request whose song is still available. Requests for songs that
-    /// are no longer in the active playlist are dropped on the way.
+    /// Starts a new queue: drops the pending requests, the votes, the current request and every
+    /// song and requester cooldown. Request IDs keep counting so pages never confuse old and new requests.
+    /// </summary>
+    public void Reset()
+    {
+        lock (_sync)
+        {
+            _entries.Clear();
+            _voteByRequester.Clear();
+            _currentRequest = null;
+            _lastPlayedBySong.Clear();
+            _lastRequestByRequester.Clear();
+            BumpVersion();
+        }
+    }
+
+    /// <summary>
+    /// Takes the next request whose song is still available: the pinned one, else the vote leader,
+    /// else the first one (Random: one drawn at random). Requests for songs that are no longer in the
+    /// active playlist are dropped on the way. Votes reset once a request is taken.
     /// </summary>
     public SongRequestEntry? TryDequeue(Func<int, bool> songIsAvailable)
     {
@@ -342,14 +587,16 @@ internal sealed class SongRequestQueue
             {
                 while (_entries.Count > 0)
                 {
-                    var entry = _entries[0];
-                    _entries.RemoveAt(0);
+                    var index = NextIndexLocked();
+                    var entry = _entries[index];
+                    _entries.RemoveAt(index);
                     changed = true;
 
                     if (!songIsAvailable(entry.Song.SongId))
                         continue;
 
                     _currentRequest = entry;
+                    _voteByRequester.Clear();
                     return entry;
                 }
 
@@ -365,7 +612,7 @@ internal sealed class SongRequestQueue
 
     /// <summary>
     /// Takes one specific request (the performer chose it), regardless of its position.
-    /// Returns null when it is gone or its song is no longer available.
+    /// Returns null when it is gone or its song is no longer available. Votes reset.
     /// </summary>
     public SongRequestEntry? TryTake(long requestId, Func<int, bool> songIsAvailable)
     {
@@ -381,6 +628,7 @@ internal sealed class SongRequestQueue
 
             _entries.RemoveAt(index);
             _currentRequest = entry;
+            _voteByRequester.Clear();
             BumpVersion();
             return entry;
         }
@@ -483,6 +731,221 @@ internal sealed class SongRequestQueue
             return RequesterCooldownRemainingLocked(requesterId, options, nowUtc);
     }
 
+    // Persistence
+
+    /// <summary>What to save so the queue survives a restart (requester cooldowns and rate limits are left out).</summary>
+    public SongRequestQueueState ExportState()
+    {
+        lock (_sync)
+        {
+            return new SongRequestQueueState(
+                _nextRequestId,
+                _entries.ToArray(),
+                _currentRequest,
+                new Dictionary<int, DateTime>(_lastPlayedBySong),
+                new Dictionary<string, long>(_voteByRequester, StringComparer.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// Replaces the queue with a saved one. Requests that arrived before the load and do not clash
+    /// with a saved one (same ID or song) are kept after the saved ones.
+    /// </summary>
+    public void ImportState(SongRequestQueueState state)
+    {
+        lock (_sync)
+        {
+            var saved = state.Entries.ToList();
+            var savedIds = saved.Select(entry => entry.RequestId).ToHashSet();
+            var savedSongs = saved.Select(entry => entry.Song.SongId).ToHashSet();
+            var arrived = _entries
+                .Where(entry => !savedIds.Contains(entry.RequestId) && !savedSongs.Contains(entry.Song.SongId))
+                .ToArray();
+
+            _entries.Clear();
+            _entries.AddRange(saved);
+            _entries.AddRange(arrived);
+
+            _currentRequest ??= state.CurrentRequest;
+
+            foreach (var (songId, playedAt) in state.LastPlayedBySong)
+            {
+                if (!_lastPlayedBySong.TryGetValue(songId, out var known) || known < playedAt)
+                    _lastPlayedBySong[songId] = playedAt;
+            }
+
+            if (_votingEnabled)
+            {
+                foreach (var (requesterId, requestId) in state.VoteByRequester)
+                    _voteByRequester.TryAdd(requesterId, requestId);
+            }
+
+            var maxId = _entries.Count > 0 ? _entries.Max(entry => entry.RequestId) : 0;
+            _nextRequestId = Math.Max(Math.Max(_nextRequestId, state.NextRequestId), maxId + 1);
+            BumpVersion();
+        }
+    }
+
+    // Ordering
+
+    // Pinned requests first, then the vote leader, then the rest in stored order.
+    private List<SongRequestEntry> EffectiveOrderLocked()
+    {
+        var result = new List<SongRequestEntry>(_entries);
+        var leader = VoteLeaderLocked();
+        if (leader < 0)
+            return result;
+
+        var pinnedCount = LeadingPinnedCountLocked();
+        if (leader < pinnedCount)
+            return result;
+
+        var entry = result[leader];
+        result.RemoveAt(leader);
+        result.Insert(pinnedCount, entry);
+        return result;
+    }
+
+    // Stores the effective order, so a position the performer or a requester sees is the one changed.
+    private void MaterializeEffectiveOrderLocked()
+    {
+        var effective = EffectiveOrderLocked();
+        _entries.Clear();
+        _entries.AddRange(effective);
+    }
+
+    private int NextIndexLocked()
+    {
+        if (_entries[0].Pinned)
+            return 0;
+
+        var leader = VoteLeaderLocked();
+        if (leader >= 0)
+            return leader;
+
+        return _order == SongRequestQueueOrder.Random ? _random.Next(_entries.Count) : 0;
+    }
+
+    // The request with the most votes when it reached the threshold; ties go to the earlier one. -1 when none.
+    private int VoteLeaderLocked()
+    {
+        if (!_votingEnabled || _voteByRequester.Count == 0)
+            return -1;
+
+        var counts = VoteCountsLocked();
+        var best = -1;
+        var bestVotes = 0;
+        for (var index = 0; index < _entries.Count; index++)
+        {
+            if (!counts.TryGetValue(_entries[index].RequestId, out var votes))
+                continue;
+            if (votes >= _votesToPlayNext && votes > bestVotes)
+            {
+                best = index;
+                bestVotes = votes;
+            }
+        }
+
+        return best;
+    }
+
+    private Dictionary<long, int> VoteCountsLocked()
+    {
+        var counts = new Dictionary<long, int>();
+        foreach (var requestId in _voteByRequester.Values)
+            counts[requestId] = counts.GetValueOrDefault(requestId) + 1;
+        return counts;
+    }
+
+    private int LeadingPinnedCountLocked()
+    {
+        var count = 0;
+        while (count < _entries.Count && _entries[count].Pinned)
+            count++;
+        return count;
+    }
+
+    private SongRequestEntry PinLocked(int index)
+    {
+        var entry = _entries[index] with { Pinned = true };
+        _entries.RemoveAt(index);
+        _entries.Insert(0, entry);
+        return entry;
+    }
+
+    private void InsertLocked(SongRequestEntry entry)
+    {
+        if (entry.Pinned)
+            _entries.Insert(0, entry);
+        else if (_order == SongRequestQueueOrder.Fair)
+            _entries.Insert(FairInsertIndexLocked(entry.RequesterId), entry);
+        else
+            _entries.Add(entry);
+    }
+
+    // The round of the n-th pending request of a person: n, plus one when the song playing now is theirs
+    // (they were just served). Songs added in game are always round 0.
+    private int FairRound(string requesterId, int ordinal)
+    {
+        if (requesterId == PerformerRequesterId)
+            return 0;
+        return ordinal + (_currentRequest?.RequesterId == requesterId ? 1 : 0);
+    }
+
+    // After the last request whose round is not later than the new one's.
+    private int FairInsertIndexLocked(string requesterId)
+    {
+        var ordinals = new Dictionary<string, int>(StringComparer.Ordinal);
+        var newRound = FairRound(requesterId, _entries.Count(entry => entry.RequesterId == requesterId));
+        var index = LeadingPinnedCountLocked();
+
+        for (var i = 0; i < _entries.Count; i++)
+        {
+            var entry = _entries[i];
+            var ordinal = ordinals.GetValueOrDefault(entry.RequesterId);
+            ordinals[entry.RequesterId] = ordinal + 1;
+            if (entry.Pinned)
+                continue;
+
+            if (FairRound(entry.RequesterId, ordinal) <= newRound)
+                index = i + 1;
+        }
+
+        return index;
+    }
+
+    // Pinned first; then by round, keeping each person's own order and, within a round, the current order.
+    private void RebuildFairLocked()
+    {
+        var ordinals = new Dictionary<string, int>(StringComparer.Ordinal);
+        var ranked = _entries
+            .Select((entry, index) =>
+            {
+                var ordinal = ordinals.GetValueOrDefault(entry.RequesterId);
+                ordinals[entry.RequesterId] = ordinal + 1;
+                return (entry, index, round: FairRound(entry.RequesterId, ordinal));
+            })
+            .OrderBy(item => item.entry.Pinned ? 0 : 1)
+            .ThenBy(item => item.entry.Pinned ? 0 : item.round)
+            .ThenBy(item => item.index)
+            .Select(item => item.entry)
+            .ToArray();
+
+        _entries.Clear();
+        _entries.AddRange(ranked);
+    }
+
+    private void SortByArrivalLocked()
+    {
+        var sorted = _entries
+            .OrderBy(entry => entry.Pinned ? 0 : 1)
+            .ThenBy(entry => entry.Pinned ? 0 : entry.RequestId)
+            .ToArray();
+
+        _entries.Clear();
+        _entries.AddRange(sorted);
+    }
+
     private TimeSpan SongCooldownRemainingLocked(int songId, SongRequestOptions options, DateTime nowUtc)
     {
         if (options.SongCooldownMinutes <= 0 ||
@@ -521,12 +984,36 @@ internal sealed class SongRequestQueue
         }
     }
 
-    private void BumpVersion()
+    // persist: false for notifications that change nothing worth saving (playback events).
+    private void BumpVersion(bool persist = true)
     {
+        if (persist)
+        {
+            _stateRevision++;
+            PurgeVotesLocked();
+            StateChanged?.Invoke();
+        }
+
         _version++;
         var previous = _changed;
         _changed = NewSignal();
         previous.TrySetResult();
+    }
+
+    // Votes for requests that left the queue are given back.
+    private void PurgeVotesLocked()
+    {
+        if (_voteByRequester.Count == 0)
+            return;
+
+        var pending = _entries.Select(entry => entry.RequestId).ToHashSet();
+        foreach (var requesterId in _voteByRequester
+                     .Where(pair => !pending.Contains(pair.Value))
+                     .Select(pair => pair.Key)
+                     .ToArray())
+        {
+            _voteByRequester.Remove(requesterId);
+        }
     }
 
     private static TaskCompletionSource NewSignal()

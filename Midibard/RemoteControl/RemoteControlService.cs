@@ -376,6 +376,15 @@ internal sealed partial class RemoteControlService : IRemoteControlApi, IRemoteC
     public Task ClearSongRequestsAsync(SongRequestClearRequest request)
         => _songRequests.ClearAsync();
 
+    public Task ResetSongRequestsAsync(SongRequestResetRequest request)
+        => _songRequests.ResetAsync();
+
+    public Task RebalanceSongRequestsAsync(SongRequestRebalanceRequest request)
+        => _songRequests.RebalanceAsync();
+
+    public Task KeepRestoredSongRequestsAsync(SongRequestKeepRestoredRequest request)
+        => _songRequests.KeepRestoredAsync();
+
     public Task<LoadPlaybackResponse> LoadSongRequestAsync(SongRequestLoadRequest request)
     {
         return DalamudApi.Framework.Run(async () =>

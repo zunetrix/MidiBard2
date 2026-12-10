@@ -76,13 +76,26 @@ internal sealed partial class SongRequestsWindow
         var totalMs = queue.Sum(item => item.DurationMs);
         var people = queue.Select(item => item.RequesterTag).Distinct().Count();
 
+        DrawQueueOrderControls();
+
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted($"{queue.Count} in queue");
         ImGui.SameLine();
         ImUi.TextMuted($"· {FormatDuration(totalMs)} queued · {people} {(people == 1 ? "person" : "people")}");
 
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
         var clearWidth = ImUi.GetIconButtonWidth(FontAwesomeIcon.TrashAlt);
-        ImGui.SameLine(ImGui.GetContentRegionMax().X - clearWidth);
+        var newWidth = ImUi.GetIconButtonWidth(FontAwesomeIcon.Redo);
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - clearWidth - newWidth - spacing);
+        if (ImUi.GuardIconButton(FontAwesomeIcon.Redo, "##SongRequestsNewQueue",
+                tooltip: "Start a new queue: drop the pending requests, votes and every song and requester cooldown.\nBans and settings stay.",
+                tone: ImUiTone.Danger))
+        {
+            _requests.StartNewQueue();
+            _message.ShowSuccess("Started a new request queue.");
+        }
+
+        ImGui.SameLine();
         using (ImRaii.Disabled(queue.Count == 0))
         {
             if (ImUi.GuardIconButton(FontAwesomeIcon.TrashAlt, "##SongRequestsClearAll", tooltip: "Remove every pending request", tone: ImUiTone.Danger))
@@ -92,13 +105,59 @@ internal sealed partial class SongRequestsWindow
         }
     }
 
+    private static readonly string[] QueueOrderLabels = { "Arrival", "Fair (one per person)", "Random" };
+
+    private static readonly string[] QueueOrderTooltips =
+    {
+        "First come, first served.",
+        "One song per person per round: someone with five requests does not hold up everyone else.\nThe rest of their songs come after everyone had one.",
+        "The next request is drawn at random.",
+    };
+
+    // Queue order and voting: switched any time; a new order rearranges the pending requests.
+    private void DrawQueueOrderControls()
+    {
+        var options = Options;
+
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Order");
+        ImGui.SameLine();
+        var order = options.QueueOrder;
+        ImGui.SetNextItemWidth(170 * ImGuiHelpers.GlobalScale);
+        if (ImUi.EnumCombo("##SongRequestsQueueOrder", ref order, toolTips: QueueOrderTooltips, labelsOverride: QueueOrderLabels))
+            _requests.UpdateOptions(o => o.QueueOrder = order);
+        ImUi.ToolTip(QueueOrderTooltips[(int)options.QueueOrder] +
+                     "\n\nChanging the order rearranges the pending requests (Arrival and Random: request order).");
+
+        if (options.QueueOrder != SongRequestQueueOrder.Random)
+        {
+            ImGui.SameLine();
+            if (ImUi.IconButton(FontAwesomeIcon.Random, "##SongRequestsRebalance",
+                    "Rearrange now: one song per person per round (pinned songs stay on top)."))
+            {
+                _requests.Queue.RebalanceFairly();
+            }
+        }
+
+        ImGui.SameLine();
+        ImGui.TextDisabled("|");
+        ImGui.SameLine();
+        var voting = options.AllowVoting;
+        if (ImGui.Checkbox("Voting##SongRequestsVoting", ref voting))
+            _requests.UpdateOptions(o => o.AllowVoting = voting);
+        ImUi.ToolTip(
+            $"People vote for the request that plays next (one vote each). The most voted request with at least {options.VotesToPlayNext} votes goes first;\n" +
+            "votes reset when a request starts. Songs you pin (Play next) still go before it. The vote threshold is in Settings.");
+    }
+
     private void DrawQueueTable(SongRequestAdminStateResponse state)
     {
         var queue = state.Queue;
         var loadBlocker = _loadBlocker;
 
         var height = ImGui.GetContentRegionAvail().Y;
-        using var table = ImRaii.Table("##SongRequestsQueue", 6,
+        var voting = Options.AllowVoting;
+        using var table = ImRaii.Table("##SongRequestsQueue", voting ? 7 : 6,
             ImGuiTableFlags.RowBg | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoSavedSettings |
             ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.ScrollY,
             new Vector2(-1, Math.Max(height, ImGui.GetFrameHeight() * 3)));
@@ -110,6 +169,8 @@ internal sealed partial class SongRequestsWindow
         ImGui.TableSetupColumn("Song", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("Requested by", ImGuiTableColumnFlags.WidthFixed);
         ImGui.TableSetupColumn("When", ImGuiTableColumnFlags.WidthFixed);
+        if (voting)
+            ImGui.TableSetupColumn("Votes", ImGuiTableColumnFlags.WidthFixed);
         ImGui.TableSetupColumn("Starts", ImGuiTableColumnFlags.WidthFixed);
         ImGui.TableSetupColumn("##actions", ImGuiTableColumnFlags.WidthFixed);
         ImGui.TableHeadersRow();
@@ -121,7 +182,15 @@ internal sealed partial class SongRequestsWindow
 
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted($"{item.Position:000}");
+            if (item.Pinned)
+            {
+                ImUi.TextIcon(FontAwesomeIcon.Thumbtack, ImUi.ToneColor(ImUiTone.Info));
+                ImUi.ToolTip("Pinned: plays next, before votes and the queue order.");
+            }
+            else
+            {
+                ImGui.TextUnformatted($"{item.Position:000}");
+            }
 
             ImGui.TableNextColumn();
             DrawQueueSong(item, index, queue.Count);
@@ -136,8 +205,22 @@ internal sealed partial class SongRequestsWindow
             ImGui.TableNextColumn();
             ImUi.TextMuted(FormatAgo(item.RequestedAt));
 
+            if (voting)
+            {
+                ImGui.TableNextColumn();
+                if (item.Votes > 0)
+                    ImGui.TextUnformatted(item.Votes.ToString(CultureInfo.InvariantCulture));
+                else
+                    ImUi.TextMuted("-");
+            }
+
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(FormatStartsIn(item.StartsInMs));
+            if (Options.QueuePaused)
+                ImUi.TextMuted("paused");
+            else if (Options.QueueOrder == SongRequestQueueOrder.Random && !item.Pinned)
+                ImUi.TextMuted("random");
+            else
+                ImGui.TextUnformatted(FormatStartsIn(item.StartsInMs));
             ImUi.ToolTip("Estimate: what is left of the current song, the songs before it and the gap between songs.");
 
             ImGui.TableNextColumn();
@@ -153,7 +236,8 @@ internal sealed partial class SongRequestsWindow
         ImGui.Selectable("##song", false, ImGuiSelectableFlags.AllowItemOverlap,
             new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetTextLineHeight()));
         ImUi.ToolTip($"{item.Name}\n{(string.IsNullOrWhiteSpace(item.Artist) ? "-" : item.Artist)} · {FormatDuration(item.DurationMs)}" +
-                     "\n\n(Drag to reorder - right click for more options)");
+                     "\n\n(Drag to reorder - right click for more options)" +
+                     (item.Votes > 0 ? $"\n{item.Votes} {(item.Votes == 1 ? "vote" : "votes")}" : string.Empty));
 
         if (ImGui.BeginDragDropSource())
         {
@@ -216,8 +300,10 @@ internal sealed partial class SongRequestsWindow
 
         ImGui.Separator();
 
-        if (ImGui.MenuItem("Play next", false, index > 0))
-            _requests.Queue.Move(item.RequestId, 0);
+        if (ImGui.MenuItem("Play next (pin)", false, !item.Pinned))
+            _requests.Queue.PinToTop(item.RequestId);
+        if (item.Pinned && ImGui.MenuItem("Unpin"))
+            _requests.Queue.Move(item.RequestId, Math.Max(index, 1));
         if (ImGui.MenuItem("Move up", false, index > 0))
             _requests.Queue.Move(item.RequestId, index - 1);
         if (ImGui.MenuItem("Move down", false, index < count - 1))
@@ -258,10 +344,10 @@ internal sealed partial class SongRequestsWindow
         }
 
         ImGui.SameLine();
-        using (ImRaii.Disabled(index == 0))
+        using (ImRaii.Disabled(item.Pinned))
         {
-            if (ImUi.IconButton(FontAwesomeIcon.AngleDoubleUp, "##next", "Play next"))
-                _requests.Queue.Move(item.RequestId, 0);
+            if (ImUi.IconButton(FontAwesomeIcon.AngleDoubleUp, "##next", "Play next (pinned: before votes and the queue order)"))
+                _requests.Queue.PinToTop(item.RequestId);
         }
 
         ImGui.SameLine();

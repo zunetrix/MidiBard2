@@ -70,7 +70,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
     private void TryAutoStart(bool logRefusal)
     {
         var options = Options;
-        if (!options.Enabled || !options.AutoPlayRequests || Queue.Count == 0)
+        if (!options.Enabled || !options.AutoPlayRequests || options.QueuePaused || Queue.Count == 0)
             return;
 
         if (Interlocked.Exchange(ref _autoStarting, 1) == 1)
@@ -151,11 +151,11 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
 
     /// <summary>
     /// Takes the next pending request and returns its index in the active playlist,
-    /// or null when no request is pending (or requests are disabled).
+    /// or null when no request is pending (or requests are disabled, or the queue is paused).
     /// </summary>
     public int? TryTakeNextRequestIndex()
     {
-        if (!Options.Enabled || Queue.Count == 0)
+        if (!Options.Enabled || Options.QueuePaused || Queue.Count == 0)
             return null;
 
         var playlist = _navigator.CurrentPlaylist;
@@ -383,6 +383,47 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         return Task.CompletedTask;
     }
 
+    public Task MoveOwnRequestAsync(SongRequestCaller caller, SongRequestMoveOwnRequest request)
+    {
+        RequireEnabled();
+        var requesterId = RequireRequesterId(caller);
+        if (!Options.AllowReorderOwnRequests)
+            throw new RemoteControlException(403, "reorder_disabled", "Reordering requests is turned off by the performer.");
+        if (Queue.Order == SongRequestQueueOrder.Random)
+            throw new RemoteControlException(409, "invalid_state", "The next song is drawn at random, so the order does not matter.");
+
+        if (!Queue.TryRegisterAction(caller.ClientAddress, DateTime.UtcNow))
+            throw Rejected(new SongRequestAddResult(null, SongRequestRejection.RateLimited, 60));
+
+        if (!Queue.MoveOwn(request.RequestId, requesterId, request.Direction))
+        {
+            throw new RemoteControlException(
+                409,
+                "cannot_move",
+                "That request can't move that way (only among your own requests).");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task VoteAsync(SongRequestCaller caller, SongRequestVoteRequest request)
+    {
+        RequireEnabled();
+        var requesterId = RequireRequesterId(caller);
+        if (IsBanned(caller.ClientAddress, requesterId))
+            throw new RemoteControlException(403, "requester_banned", "You can't vote here.");
+
+        if (!Queue.TryRegisterAction(caller.ClientAddress, DateTime.UtcNow))
+            throw Rejected(new SongRequestAddResult(null, SongRequestRejection.RateLimited, 60));
+
+        return Queue.Vote(request.RequestId, requesterId) switch
+        {
+            SongRequestVoteResult.Disabled => throw new RemoteControlException(403, "voting_disabled", "Voting is turned off by the performer."),
+            SongRequestVoteResult.NotFound => throw new RemoteControlException(404, "request_not_found", "That request has already been played."),
+            _ => Task.CompletedTask,
+        };
+    }
+
     // Admin API (token)
     public async Task<SongRequestAdminStateResponse> GetAdminStateAsync(long? sinceVersion, int timeoutMs)
     {
@@ -406,8 +447,9 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         {
             _config.SongRequests = settings.Normalized();
             _config.SaveInBackground();
+            ApplyQueueOptions();
             Queue.NotifyChanged();
-            // Turning auto-play on with requests already waiting starts the first one.
+            // Turning auto-play on (or resuming the queue) with requests already waiting starts the first one.
             TryAutoStart();
             return BuildAdminState();
         });
@@ -433,13 +475,25 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         return Task.CompletedTask;
     }
 
+    public Task ResetAsync() => DalamudApi.Framework.RunOnFrameworkThread(StartNewQueue);
+
+    public Task RebalanceAsync()
+    {
+        if (!Queue.RebalanceFairly())
+            throw new RemoteControlException(409, "invalid_state", "The order does not matter in random mode.");
+        return Task.CompletedTask;
+    }
+
+    public Task KeepRestoredAsync() => DalamudApi.Framework.RunOnFrameworkThread(KeepRestoredQueue);
+
     // In-game management (framework thread)
 
     /// <summary>
     /// Adds the song at <paramref name="playlistIndex"/> of the active playlist to the queue,
-    /// as the performer (playlist context menu). Returns null when added, otherwise why not.
+    /// as the performer (playlist context menu). With <paramref name="atTop"/> it plays next (pinned; a song
+    /// already queued moves to the top). Returns null when added, otherwise why not.
     /// </summary>
-    public string? AddPlaylistSongByPerformer(int playlistIndex)
+    public string? AddPlaylistSongByPerformer(int playlistIndex, bool atTop = false)
     {
         if (!Options.Enabled)
             return "Song requests are turned off (Settings > Remote Control).";
@@ -456,7 +510,8 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
             new SongRequestSong(song.Id, DisplayName(song), song.Artist ?? string.Empty, DurationMs(song.Duration)),
             PerformerName,
             CurrentSongId(),
-            DateTime.UtcNow);
+            DateTime.UtcNow,
+            atTop);
 
         if (!result.Accepted)
             return Rejected(result).Message;
@@ -478,8 +533,16 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         change(options);
         _config.SongRequests = options.Normalized();
         _config.SaveInBackground();
+        ApplyQueueOptions();
         Queue.NotifyChanged();
         TryAutoStart();
+    }
+
+    // Order and voting live in the options; the queue applies them (a new order rearranges it).
+    private void ApplyQueueOptions()
+    {
+        var options = Options;
+        Queue.Configure(options.QueueOrder, options.AllowVoting, options.VotesToPlayNext);
     }
 
     /// <summary>Songs of the active playlist that cannot be requested yet because they played recently.</summary>
@@ -603,9 +666,11 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         var now = DateTime.UtcNow;
         var queue = Queue.Snapshot();
         var startsIn = StartsInByRequest(queue);
+        var votes = Queue.VoteCounts();
+        var myVote = requesterId == null ? null : Queue.VoteOf(requesterId);
 
         var items = options.Enabled
-            ? queue.Select((entry, index) => ToPublicItem(entry, index, requesterId, startsIn)).ToArray()
+            ? queue.Select((entry, index) => ToPublicItem(entry, index, requesterId, startsIn, votes, myVote)).ToArray()
             : Array.Empty<SongRequestQueueItemResponse>();
 
         var cooldowns = options.Enabled
@@ -621,7 +686,8 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
             requesterId == null ? 0 : queue.Count(entry => entry.RequesterId == requesterId),
             requesterId == null
                 ? 0
-                : (int)Math.Ceiling(Queue.RequesterCooldownRemaining(requesterId, options, now).TotalSeconds));
+                : (int)Math.Ceiling(Queue.RequesterCooldownRemaining(requesterId, options, now).TotalSeconds),
+            myVote);
 
         return new SongRequestPublicStateResponse(
             version,
@@ -638,10 +704,15 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
                 options.RequestCooldownSeconds,
                 options.SongCooldownMinutes,
                 options.MaxSongDurationSeconds,
-                options.AllowCancelOwnRequests),
+                options.AllowCancelOwnRequests,
+                options.AllowReorderOwnRequests,
+                options.AllowVoting,
+                options.VotesToPlayNext),
             you,
             // Only sent when the performer chose to show it; otherwise it never leaves this machine.
-            options.Enabled && options.ShowLocationOnPage ? options.PerformanceLocation : null);
+            options.Enabled && options.ShowLocationOnPage ? options.PerformanceLocation : null,
+            options.Enabled && options.QueuePaused,
+            options.QueueOrder);
     }
 
     private SongRequestAdminStateResponse BuildAdminState()
@@ -652,6 +723,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         var version = Queue.Version;
         var queue = Queue.Snapshot();
         var startsIn = StartsInByRequest(queue);
+        var votes = Queue.VoteCounts();
 
         var items = queue
             .Select((entry, index) => new SongRequestAdminQueueItemResponse(
@@ -665,7 +737,9 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
                 SongRequestQueue.RequesterTag(entry.RequesterId),
                 entry.ClientAddress,
                 entry.RequestedAtUtc.ToString("O"),
-                startsIn.GetValueOrDefault(entry.RequestId)))
+                startsIn.GetValueOrDefault(entry.RequestId),
+                votes.GetValueOrDefault(entry.RequestId),
+                entry.Pinned))
             .ToArray();
 
         var tunnelUrl = _tunnel.PublicUrl;
@@ -678,7 +752,8 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
             items,
             new SongRequestLinksResponse(
                 $"http://localhost:{_config.RemoteControlPort}{SongRequestRoutes.PublicPage}",
-                tunnelUrl == null ? null : tunnelUrl + SongRequestRoutes.PublicPage));
+                tunnelUrl == null ? null : tunnelUrl + SongRequestRoutes.PublicPage),
+            Restored);
     }
 
     private SongRequestNowPlayingResponse? BuildNowPlaying(string? requesterId)
@@ -736,7 +811,9 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         SongRequestEntry entry,
         int index,
         string? requesterId,
-        IReadOnlyDictionary<long, long> startsIn)
+        IReadOnlyDictionary<long, long> startsIn,
+        IReadOnlyDictionary<long, int>? votes = null,
+        long? myVote = null)
     {
         return new SongRequestQueueItemResponse(
             entry.RequestId,
@@ -747,7 +824,10 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
             entry.Song.DurationMs,
             entry.RequesterName,
             requesterId != null && entry.RequesterId == requesterId,
-            startsIn.GetValueOrDefault(entry.RequestId));
+            startsIn.GetValueOrDefault(entry.RequestId),
+            votes?.GetValueOrDefault(entry.RequestId) ?? 0,
+            myVote == entry.RequestId,
+            entry.Pinned);
     }
 
     private void DropUnavailable(PlaylistModel? playlist)

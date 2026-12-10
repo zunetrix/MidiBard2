@@ -395,7 +395,7 @@ internal static class RemoteControlApiContract
             RemoteControlEndpointDefinition.Post<SongRequestMoveRequest>(
                 "/api/v1/requests/move",
                 "moveSongRequest",
-                "Move one request to a zero-based position in the queue.",
+                "Move one request to a zero-based position in the queue; position 0 pins it (plays next, before votes and the queue order).",
                 (api, request) => api.MoveSongRequestAsync(request),
                 404),
 
@@ -404,6 +404,25 @@ internal static class RemoteControlApiContract
                 "clearSongRequests",
                 "Remove every pending request.",
                 (api, request) => api.ClearSongRequestsAsync(request)),
+
+            RemoteControlEndpointDefinition.Post<SongRequestResetRequest>(
+                "/api/v1/requests/reset",
+                "resetSongRequests",
+                "Start a new queue: drop the pending requests, votes and song/requester cooldowns (bans and settings stay).",
+                (api, request) => api.ResetSongRequestsAsync(request)),
+
+            RemoteControlEndpointDefinition.Post<SongRequestRebalanceRequest>(
+                "/api/v1/requests/rebalance",
+                "rebalanceSongRequests",
+                "Rearrange the pending requests one per person per round (pinned requests stay on top).",
+                (api, request) => api.RebalanceSongRequestsAsync(request),
+                409),
+
+            RemoteControlEndpointDefinition.Post<SongRequestKeepRestoredRequest>(
+                "/api/v1/requests/keep-restored",
+                "keepRestoredSongRequests",
+                "Keep the queue restored from the last session and resume it.",
+                (api, request) => api.KeepRestoredSongRequestsAsync(request)),
 
             RemoteControlEndpointDefinition.Post<SongRequestLoadRequest, LoadPlaybackResponse>(
                 "/api/v1/requests/load",

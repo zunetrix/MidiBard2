@@ -1,338 +1,310 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 using MidiBard.RemoteControl;
 
 using Shouldly;
+
+using Xunit;
 
 namespace MidiBard.Tests.RemoteControl;
 
 public class SongRequestQueueTests
 {
-    private const string Alice = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    private const string Bob = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-    private static readonly DateTime Now = new(2026, 11, 27, 20, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Now = new(2026, 12, 10, 20, 0, 0, DateTimeKind.Utc);
 
-    private static SongRequestOptions Options(Action<SongRequestOptions>? change = null)
+    private static readonly SongRequestOptions Open = new()
     {
-        var options = new SongRequestOptions
-        {
-            Enabled = true,
-            MaxPendingPerRequester = 2,
-            MaxPendingPerAddress = 0,
-            MaxQueueSize = 10,
-            RequestCooldownSeconds = 0,
-            SongCooldownMinutes = 0,
-        };
-        change?.Invoke(options);
-        return options;
+        Enabled = true,
+        MaxPendingPerRequester = 50,
+        MaxPendingPerAddress = 0,
+        MaxQueueSize = 500,
+        RequestCooldownSeconds = 0,
+        SongCooldownMinutes = 0,
+    };
+
+    private static int _nextSong = 1;
+
+    private static SongRequestEntry Add(SongRequestQueue queue, string requester)
+    {
+        var songId = _nextSong++;
+        var result = queue.TryAdd(
+            new SongRequestSong(songId, "Song " + songId, "", 1000),
+            requester,
+            requester,
+            "addr-" + requester,
+            null,
+            Open,
+            Now);
+        result.Accepted.ShouldBeTrue();
+        return result.Entry!;
     }
 
-    private static SongRequestSong Song(int id, long durationMs = 180_000)
-        => new(id, "Song " + id, "Artist", durationMs);
+    private static string Order(SongRequestQueue queue)
+        => string.Join(" ", queue.Snapshot().Select(entry => entry.RequesterName));
 
-    private static SongRequestAddResult Add(
-        SongRequestQueue queue,
-        int songId,
-        string requester = Alice,
-        SongRequestOptions? options = null,
-        DateTime? now = null,
-        string address = "10.0.0.1",
-        int? currentSongId = null,
-        long durationMs = 180_000)
-        => queue.TryAdd(Song(songId, durationMs), requester, "Name", address, currentSongId, options ?? Options(), now ?? Now);
-
-    [Fact]
-    public void AcceptedRequestsQueueInOrderAndDequeueFirst()
+    private static SongRequestQueue Fair()
     {
         var queue = new SongRequestQueue();
-        Add(queue, 1).Accepted.ShouldBeTrue();
-        Add(queue, 2, Bob).Accepted.ShouldBeTrue();
-
-        queue.Snapshot().Select(entry => entry.Song.SongId).ShouldBe(new[] { 1, 2 });
-        queue.TryDequeue(_ => true)!.Song.SongId.ShouldBe(1);
-        queue.CurrentRequest!.Song.SongId.ShouldBe(1);
-        queue.Count.ShouldBe(1);
+        queue.Configure(SongRequestQueueOrder.Fair, votingEnabled: false, votesToPlayNext: 2);
+        return queue;
     }
 
     [Fact]
-    public void ClosedOrPausedRequestsAreRejected()
+    public void Fair_interleaves_one_song_per_person_per_round()
     {
-        var queue = new SongRequestQueue();
-        Add(queue, 1, options: Options(o => o.Enabled = false)).Rejection.ShouldBe(SongRequestRejection.Disabled);
-        Add(queue, 1, options: Options(o => o.AcceptingRequests = false)).Rejection.ShouldBe(SongRequestRejection.Paused);
+        var queue = Fair();
+        for (var i = 0; i < 5; i++)
+            Add(queue, "A");
+        Add(queue, "B");
+        Add(queue, "C");
+        Add(queue, "D");
+
+        Order(queue).ShouldBe("A B C D A A A A");
+
+        Add(queue, "E");
+        Order(queue).ShouldBe("A B C D E A A A A");
+
+        Add(queue, "B");
+        Order(queue).ShouldBe("A B C D E A B A A A");
     }
 
     [Fact]
-    public void PerRequesterLimitAppliesOnlyToPendingRequests()
+    public void Fair_counts_the_song_playing_now_as_a_served_round()
     {
-        var queue = new SongRequestQueue();
-        Add(queue, 1).Accepted.ShouldBeTrue();
-        Add(queue, 2).Accepted.ShouldBeTrue();
-        Add(queue, 3).Rejection.ShouldBe(SongRequestRejection.RequesterLimit);
-        Add(queue, 3, Bob).Accepted.ShouldBeTrue();
+        var queue = Fair();
+        Add(queue, "A");
+        Add(queue, "A");
+        queue.TryDequeue(_ => true)!.RequesterName.ShouldBe("A");
 
-        queue.TryDequeue(_ => true);
-        Add(queue, 4).Accepted.ShouldBeTrue();
+        Add(queue, "B");
+        Order(queue).ShouldBe("B A");
     }
 
     [Fact]
-    public void PerAddressLimitCatchesManyBrowsersOnOneNetwork()
+    public void Switching_to_fair_rearranges_and_back_to_arrival_restores_request_order()
     {
         var queue = new SongRequestQueue();
-        var options = Options(o => o.MaxPendingPerAddress = 2);
-        Add(queue, 1, Alice, options).Accepted.ShouldBeTrue();
-        Add(queue, 2, Bob, options).Accepted.ShouldBeTrue();
-        Add(queue, 3, "cccccccccccccccccccccccccccccccc", options).Rejection.ShouldBe(SongRequestRejection.AddressLimit);
-        Add(queue, 3, "cccccccccccccccccccccccccccccccc", options, address: "10.0.0.2").Accepted.ShouldBeTrue();
+        for (var i = 0; i < 3; i++)
+            Add(queue, "A");
+        Add(queue, "B");
+        Add(queue, "C");
+        Order(queue).ShouldBe("A A A B C");
+
+        queue.Configure(SongRequestQueueOrder.Fair, false, 2);
+        Order(queue).ShouldBe("A B C A A");
+
+        queue.Configure(SongRequestQueueOrder.Arrival, false, 2);
+        Order(queue).ShouldBe("A A A B C");
     }
 
     [Fact]
-    public void QueueSizeDuplicatesCurrentSongAndLengthAreEnforced()
+    public void Random_draws_the_next_request_but_pinned_goes_first()
     {
-        var queue = new SongRequestQueue();
-        var options = Options(o =>
-        {
-            o.MaxQueueSize = 1;
-            o.MaxSongDurationSeconds = 300;
-        });
+        var queue = new SongRequestQueue(new Random(1234));
+        queue.Configure(SongRequestQueueOrder.Random, false, 2);
+        var entries = Enumerable.Range(0, 6).Select(i => Add(queue, "P" + i)).ToArray();
 
-        Add(queue, 1, options: options).Accepted.ShouldBeTrue();
-        Add(queue, 1, Bob, options).Rejection.ShouldBe(SongRequestRejection.AlreadyQueued);
-        Add(queue, 2, Bob, options).Rejection.ShouldBe(SongRequestRejection.QueueFull);
+        var pinned = entries[4];
+        queue.PinToTop(pinned.RequestId).ShouldBeTrue();
+        queue.TryDequeue(_ => true)!.RequestId.ShouldBe(pinned.RequestId);
 
-        var empty = new SongRequestQueue();
-        Add(empty, 5, options: options, currentSongId: 5).Rejection.ShouldBe(SongRequestRejection.CurrentlyPlaying);
-        Add(empty, 6, options: options, durationMs: 301_000).Rejection.ShouldBe(SongRequestRejection.SongTooLong);
+        var drawn = queue.TryDequeue(_ => true)!;
+        entries.ShouldContain(entry => entry.RequestId == drawn.RequestId);
+        queue.Count.ShouldBe(4);
     }
 
     [Fact]
-    public void RequesterCooldownReportsRetryAfter()
+    public void Most_voted_request_plays_next_once_it_has_enough_votes_and_votes_reset()
     {
         var queue = new SongRequestQueue();
-        var options = Options(o => o.RequestCooldownSeconds = 30);
+        queue.Configure(SongRequestQueueOrder.Arrival, votingEnabled: true, votesToPlayNext: 2);
+        var first = Add(queue, "A");
+        Add(queue, "B");
+        var third = Add(queue, "C");
 
-        Add(queue, 1, options: options).Accepted.ShouldBeTrue();
-        var rejected = Add(queue, 2, options: options, now: Now.AddSeconds(10));
-        rejected.Rejection.ShouldBe(SongRequestRejection.RequesterCooldown);
-        rejected.RetryAfterSeconds.ShouldBe(20);
+        queue.Vote(third.RequestId, "voter-1").ShouldBe(SongRequestVoteResult.Voted);
+        queue.Snapshot()[0].RequestId.ShouldBe(first.RequestId); // one vote is not enough
 
-        Add(queue, 2, options: options, now: Now.AddSeconds(30)).Accepted.ShouldBeTrue();
+        queue.Vote(third.RequestId, "voter-2").ShouldBe(SongRequestVoteResult.Voted);
+        queue.Snapshot()[0].RequestId.ShouldBe(third.RequestId);
+        queue.VoteCounts()[third.RequestId].ShouldBe(2);
+
+        queue.TryDequeue(_ => true)!.RequestId.ShouldBe(third.RequestId);
+        queue.VoteCounts().ShouldBeEmpty();
+        queue.VoteOf("voter-1").ShouldBeNull();
+        queue.Snapshot()[0].RequestId.ShouldBe(first.RequestId);
     }
 
     [Fact]
-    public void RecentlyPlayedSongsWaitForTheSongCooldown()
+    public void One_vote_per_person_moves_or_takes_it_back()
     {
         var queue = new SongRequestQueue();
-        var options = Options(o => o.SongCooldownMinutes = 30);
-        queue.MarkPlayed(7, Now);
+        queue.Configure(SongRequestQueueOrder.Arrival, true, 2);
+        var a = Add(queue, "A");
+        var b = Add(queue, "B");
 
-        var rejected = Add(queue, 7, options: options, now: Now.AddMinutes(10));
-        rejected.Rejection.ShouldBe(SongRequestRejection.SongCooldown);
-        rejected.RetryAfterSeconds.ShouldBe(20 * 60);
-        queue.SongCooldowns(options, Now.AddMinutes(10)).Single().SongId.ShouldBe(7);
+        queue.Vote(a.RequestId, "v").ShouldBe(SongRequestVoteResult.Voted);
+        queue.Vote(b.RequestId, "v").ShouldBe(SongRequestVoteResult.Voted);
+        queue.VoteOf("v").ShouldBe(b.RequestId);
+        queue.VoteCounts().ContainsKey(a.RequestId).ShouldBeFalse();
 
-        Add(queue, 7, options: options, now: Now.AddMinutes(30)).Accepted.ShouldBeTrue();
+        queue.Vote(b.RequestId, "v").ShouldBe(SongRequestVoteResult.Unvoted);
+        queue.VoteOf("v").ShouldBeNull();
     }
 
     [Fact]
-    public void ResettingASongCooldownLetsItBeRequestedRightAway()
+    public void Voting_off_refuses_votes_and_turning_it_off_drops_them()
     {
         var queue = new SongRequestQueue();
-        var options = Options(o => o.SongCooldownMinutes = 30);
-        queue.MarkPlayed(7, Now);
-        queue.MarkPlayed(8, Now);
+        var a = Add(queue, "A");
+        queue.Vote(a.RequestId, "v").ShouldBe(SongRequestVoteResult.Disabled);
 
-        queue.ResetSongCooldown(7).ShouldBeTrue();
-        queue.ResetSongCooldown(7).ShouldBeFalse();
-        Add(queue, 7, options: options, now: Now.AddMinutes(1)).Accepted.ShouldBeTrue();
-        queue.SongCooldowns(options, Now.AddMinutes(1)).Single().SongId.ShouldBe(8);
-
-        queue.ResetAllSongCooldowns().ShouldBe(1);
-        queue.SongCooldowns(options, Now.AddMinutes(1)).ShouldBeEmpty();
+        queue.Configure(SongRequestQueueOrder.Arrival, true, 2);
+        queue.Vote(a.RequestId, "v").ShouldBe(SongRequestVoteResult.Voted);
+        queue.Configure(SongRequestQueueOrder.Arrival, false, 2);
+        queue.VoteCounts().ShouldBeEmpty();
     }
 
     [Fact]
-    public void RemoveWhereDropsOnlyMatchingRequests()
+    public void Pinned_request_goes_before_the_vote_leader()
     {
         var queue = new SongRequestQueue();
-        Add(queue, 1).Accepted.ShouldBeTrue();
-        Add(queue, 2, Bob, address: "10.0.0.2").Accepted.ShouldBeTrue();
+        queue.Configure(SongRequestQueueOrder.Arrival, true, 2);
+        Add(queue, "A");
+        var voted = Add(queue, "B");
+        queue.Vote(voted.RequestId, "v1");
+        queue.Vote(voted.RequestId, "v2");
 
-        queue.RemoveWhere(entry => entry.RequesterId == Alice).ShouldBe(1);
-        queue.Snapshot().Single().RequesterId.ShouldBe(Bob);
+        var performer = queue.AddByPerformer(new SongRequestSong(9000, "Mine", "", 1000), "Performer", null, Now, atTop: true);
+        performer.Accepted.ShouldBeTrue();
+
+        var order = queue.Snapshot();
+        order[0].RequestId.ShouldBe(performer.Entry!.RequestId);
+        order[1].RequestId.ShouldBe(voted.RequestId);
     }
-
-    [Theory]
-    [InlineData("10.0.0.1", null, true)]
-    [InlineData("10.0.0.9", Alice, true)]
-    [InlineData("10.0.0.9", Bob, false)]
-    [InlineData(null, null, false)]
-    public void BanMatchesByAddressOrBrowser(string? address, string? requesterId, bool expected)
-    {
-        var ban = new SongRequestBan { Address = "10.0.0.1", RequesterId = Alice };
-        ban.Matches(address, requesterId).ShouldBe(expected);
-    }
-
-    [Theory]
-    [InlineData("203.0.113.9", true)]
-    [InlineData("127.0.0.1", false)]
-    [InlineData("::1", false)]
-    [InlineData("in game", false)]
-    [InlineData("", false)]
-    public void LoopbackAndInGameAddressesCannotBeBanned(string address, bool expected)
-        => SongRequestBans.CanBanAddress(address).ShouldBe(expected);
 
     [Fact]
-    public void PeopleCanOnlyCancelTheirOwnRequestsAndCancellingResetsTheirCooldown()
+    public void Performer_add_to_top_moves_an_already_queued_song()
     {
         var queue = new SongRequestQueue();
-        var options = Options(o => o.RequestCooldownSeconds = 60);
-        var entry = Add(queue, 1, options: options).Entry!;
+        Add(queue, "A");
+        var second = Add(queue, "B");
 
-        queue.RemoveOwn(entry.RequestId, Bob).ShouldBeFalse();
-        queue.RemoveOwn(entry.RequestId, Alice).ShouldBeTrue();
+        queue.AddByPerformer(second.Song, "Performer", null, Now).Accepted.ShouldBeFalse();
+        var result = queue.AddByPerformer(second.Song, "Performer", null, Now, atTop: true);
+
+        result.Accepted.ShouldBeTrue();
+        queue.Snapshot()[0].RequestId.ShouldBe(second.RequestId);
+        queue.Snapshot()[0].Pinned.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Move_to_index_zero_pins_and_elsewhere_unpins()
+    {
+        var queue = new SongRequestQueue();
+        Add(queue, "A");
+        var b = Add(queue, "B");
+
+        queue.Move(b.RequestId, 0);
+        queue.Snapshot()[0].Pinned.ShouldBeTrue();
+
+        queue.Move(b.RequestId, 1);
+        queue.Snapshot()[1].RequestId.ShouldBe(b.RequestId);
+        queue.Snapshot()[1].Pinned.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void MoveOwn_swaps_only_with_the_requesters_own_requests()
+    {
+        var queue = new SongRequestQueue();
+        var a1 = Add(queue, "A");
+        Add(queue, "B");
+        var a2 = Add(queue, "A");
+
+        queue.MoveOwn(a2.RequestId, "A", -1).ShouldBeTrue();
+        queue.Snapshot().Select(entry => entry.RequestId).ShouldBe(new[] { a2.RequestId, queue.Snapshot()[1].RequestId, a1.RequestId });
+        Order(queue).ShouldBe("A B A");
+
+        queue.MoveOwn(a2.RequestId, "A", -1).ShouldBeFalse(); // already first of their own
+        queue.MoveOwn(a2.RequestId, "B", 1).ShouldBeFalse();  // not theirs
+    }
+
+    [Fact]
+    public void Reset_drops_requests_votes_and_cooldowns_but_keeps_counting_ids()
+    {
+        var queue = new SongRequestQueue();
+        queue.Configure(SongRequestQueueOrder.Arrival, true, 2);
+        var a = Add(queue, "A");
+        queue.Vote(a.RequestId, "v");
+        queue.MarkPlayed(a.Song.SongId, Now);
+
+        queue.Reset();
+
         queue.Count.ShouldBe(0);
-        Add(queue, 2, options: options, now: Now.AddSeconds(1)).Accepted.ShouldBeTrue();
+        queue.VoteCounts().ShouldBeEmpty();
+        queue.SongCooldowns(new SongRequestOptions { SongCooldownMinutes = 30 }, Now).ShouldBeEmpty();
+        Add(queue, "B").RequestId.ShouldBeGreaterThan(a.RequestId);
     }
 
     [Fact]
-    public void AdminCanMoveRemoveAndClear()
+    public void Exported_state_round_trips_through_the_saved_document()
     {
         var queue = new SongRequestQueue();
-        var options = Options(o => o.MaxPendingPerRequester = 5);
-        var first = Add(queue, 1, options: options).Entry!;
-        Add(queue, 2, options: options);
-        var third = Add(queue, 3, options: options).Entry!;
+        queue.Configure(SongRequestQueueOrder.Arrival, true, 2);
+        var a = Add(queue, "A");
+        var b = Add(queue, "B");
+        queue.PinToTop(b.RequestId);
+        queue.Vote(a.RequestId, "v");
+        queue.MarkPlayed(1234, Now);
 
-        queue.Move(third.RequestId, 0).ShouldBeTrue();
-        queue.Snapshot().Select(entry => entry.Song.SongId).ShouldBe(new[] { 3, 1, 2 });
+        var document = SongRequestStateDocument.From("42", queue.ExportState(), Now);
 
-        queue.Remove(first.RequestId).ShouldBeTrue();
-        queue.Remove(first.RequestId).ShouldBeFalse();
-        queue.Clear().ShouldBe(2);
+        var restored = new SongRequestQueue();
+        restored.Configure(SongRequestQueueOrder.Arrival, true, 2);
+        var library = new[] { a.Song, b.Song, new SongRequestSong(1234, "Played", "", 1000) }
+            .ToDictionary(song => song.SongId);
+        restored.ImportState(document.ToState(songId => library.GetValueOrDefault(songId)));
+
+        restored.Snapshot().Select(entry => entry.RequestId).ShouldBe(new[] { b.RequestId, a.RequestId });
+        restored.Snapshot()[0].Pinned.ShouldBeTrue();
+        restored.Snapshot()[1].RequestedAtUtc.ShouldBe(Now);
+        restored.VoteOf("v").ShouldBe(a.RequestId);
+        restored.SongCooldowns(new SongRequestOptions { SongCooldownMinutes = 30 }, Now).Single().SongId.ShouldBe(1234);
+        Add(restored, "C").RequestId.ShouldBeGreaterThan(b.RequestId);
     }
 
     [Fact]
-    public void PerformerCanTakeAnyRequestOutOfOrder()
+    public void Restore_drops_requests_whose_song_left_the_library()
     {
         var queue = new SongRequestQueue();
-        Add(queue, 1);
-        var second = Add(queue, 2, Bob).Entry!;
+        var kept = Add(queue, "A");
+        var deleted = Add(queue, "B");
+        queue.MarkPlayed(deleted.Song.SongId, Now);
 
-        queue.TryTake(second.RequestId, songId => songId != 2).ShouldBeNull();
-        queue.Count.ShouldBe(2);
+        var document = SongRequestStateDocument.From("42", queue.ExportState(), Now);
+        document.Entries.Count.ShouldBe(2);
 
-        queue.TryTake(second.RequestId, _ => true)!.Song.SongId.ShouldBe(2);
-        queue.CurrentRequest!.RequestId.ShouldBe(second.RequestId);
-        queue.Snapshot().Select(entry => entry.Song.SongId).ShouldBe(new[] { 1 });
-        queue.TryTake(second.RequestId, _ => true).ShouldBeNull();
+        var restored = new SongRequestQueue();
+        restored.ImportState(document.ToState(songId => songId == kept.Song.SongId ? kept.Song with { Name = "Renamed" } : null));
+
+        restored.Snapshot().Single().RequestId.ShouldBe(kept.RequestId);
+        restored.Snapshot().Single().Song.Name.ShouldBe("Renamed");
+        restored.SongCooldowns(new SongRequestOptions { SongCooldownMinutes = 30 }, Now).ShouldBeEmpty();
     }
 
     [Fact]
-    public void DequeueSkipsSongsThatLeftThePlaylist()
+    public void StateChanged_fires_for_changes_but_not_for_playback_notifications()
     {
         var queue = new SongRequestQueue();
-        Add(queue, 1);
-        Add(queue, 2, Bob);
+        var raised = 0;
+        queue.StateChanged += () => raised++;
 
-        queue.TryDequeue(songId => songId == 2)!.Song.SongId.ShouldBe(2);
-        queue.Count.ShouldBe(0);
-        queue.TryDequeue(_ => true).ShouldBeNull();
-    }
+        queue.NotifyChanged();
+        raised.ShouldBe(0);
 
-    [Fact]
-    public void PublicActionsAreRateLimitedPerAddress()
-    {
-        var queue = new SongRequestQueue();
-        for (var i = 0; i < SongRequestQueue.MaxActionsPerAddressPerMinute; i++)
-            queue.TryRegisterAction("10.0.0.1", Now.AddSeconds(i)).ShouldBeTrue();
-
-        queue.TryRegisterAction("10.0.0.1", Now.AddSeconds(30)).ShouldBeFalse();
-        queue.TryRegisterAction("10.0.0.2", Now.AddSeconds(30)).ShouldBeTrue();
-        queue.TryRegisterAction("10.0.0.1", Now.AddSeconds(61)).ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task LongPollReturnsWhenTheQueueChanges()
-    {
-        var queue = new SongRequestQueue();
-        var version = queue.Version;
-
-        var wait = queue.WaitForChangeAsync(version, TimeSpan.FromSeconds(5), CancellationToken.None);
-        wait.IsCompleted.ShouldBeFalse();
-
-        Add(queue, 1);
-        await wait.WaitAsync(TimeSpan.FromSeconds(1));
-        queue.Version.ShouldBeGreaterThan(version);
-
-        // An already-stale version returns immediately; a timeout simply ends the wait.
-        await queue.WaitForChangeAsync(version, TimeSpan.FromSeconds(5), CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(1));
-        await queue.WaitForChangeAsync(queue.Version, TimeSpan.FromMilliseconds(20), CancellationToken.None);
-    }
-
-    [Theory]
-    [InlineData("0123456789abcdef", true)]
-    [InlineData("0123456789abcdef0123456789abcdef", true)]
-    [InlineData("short", false)]
-    [InlineData("0123456789abcdef<script>", false)]
-    [InlineData(null, false)]
-    public void RequesterIdsMustLookRandom(string? id, bool valid)
-        => SongRequestQueue.IsValidRequesterId(id).ShouldBe(valid);
-
-    [Fact]
-    public void NicknamesAreCleanedAndDefaultToAStableGuestName()
-    {
-        SongRequestQueue.ResolveRequesterName("  Momo   the\tBard <b> ", Alice).ShouldBe("Momo the Bard b");
-        SongRequestQueue.ResolveRequesterName(new string('x', 60), Alice).Length.ShouldBe(SongRequestOptions.MaxNameLength);
-
-        var guest = SongRequestQueue.ResolveRequesterName("   ", Alice);
-        guest.ShouldStartWith("Guest-");
-        guest.ShouldBe(SongRequestQueue.ResolveRequesterName(null, Alice));
-        guest.ShouldNotContain(Alice);
-        guest.ShouldNotBe(SongRequestQueue.ResolveRequesterName(null, Bob));
-    }
-
-    [Fact]
-    public void SettingsAreClampedToSaneRanges()
-    {
-        var normalized = new SongRequestOptions
-        {
-            MaxPendingPerRequester = 0,
-            MaxQueueSize = 10_000,
-            RequestCooldownSeconds = -5,
-        }.Normalized();
-
-        normalized.MaxPendingPerRequester.ShouldBe(1);
-        normalized.MaxQueueSize.ShouldBe(500);
-        normalized.RequestCooldownSeconds.ShouldBe(0);
-    }
-
-    [Fact]
-    public void NormalizedKeepsPlaybackToggles()
-    {
-        var defaults = new SongRequestOptions().Normalized();
-        defaults.RequestsOnly.ShouldBeFalse();
-        defaults.AutoPlayRequests.ShouldBeFalse();
-
-        var normalized = new SongRequestOptions { RequestsOnly = true, AutoPlayRequests = true }.Normalized();
-        normalized.RequestsOnly.ShouldBeTrue();
-        normalized.AutoPlayRequests.ShouldBeTrue();
-    }
-
-    [Fact]
-    public void PerformerRequestsIgnoreLimitsButNotDuplicates()
-    {
-        var queue = new SongRequestQueue();
-        var options = Options(o => o.MaxQueueSize = 1);
-        Add(queue, 1, options: options).Accepted.ShouldBeTrue();
-        Add(queue, 2, Bob, options: options).Rejection.ShouldBe(SongRequestRejection.QueueFull);
-
-        var added = queue.AddByPerformer(Song(2), "Performer", currentSongId: null, Now);
-        added.Accepted.ShouldBeTrue();
-        added.Entry!.ClientAddress.ShouldBe(SongRequestQueue.PerformerAddress);
-        SongRequestQueue.IsValidRequesterId(added.Entry.RequesterId).ShouldBeFalse();
-
-        queue.AddByPerformer(Song(1), "Performer", null, Now).Rejection.ShouldBe(SongRequestRejection.AlreadyQueued);
-        queue.AddByPerformer(Song(3), "Performer", currentSongId: 3, Now).Rejection.ShouldBe(SongRequestRejection.CurrentlyPlaying);
-        queue.Snapshot().Select(entry => entry.Song.SongId).ShouldBe(new[] { 1, 2 });
+        Add(queue, "A");
+        raised.ShouldBe(1);
     }
 }

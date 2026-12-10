@@ -30,7 +30,9 @@ internal sealed record SongRequestPublicStateResponse(
     IReadOnlyList<SongRequestCooldownResponse> SongCooldowns,
     SongRequestLimitsResponse Limits,
     SongRequestRequesterResponse You,
-    string? Location = null);
+    string? Location = null,
+    bool QueuePaused = false,
+    SongRequestQueueOrder QueueOrder = SongRequestQueueOrder.Arrival);
 
 internal sealed record SongRequestNowPlayingResponse(
     int? SongId,
@@ -51,7 +53,10 @@ internal sealed record SongRequestQueueItemResponse(
     long DurationMs,
     string RequestedBy,
     bool Mine,
-    long StartsInMs);
+    long StartsInMs,
+    int Votes = 0,
+    bool VotedByMe = false,
+    bool Pinned = false);
 
 internal sealed record SongRequestCooldownResponse(
     int SongId,
@@ -69,18 +74,28 @@ internal sealed record SongRequestLimitsResponse(
     int RequestCooldownSeconds,
     int SongCooldownMinutes,
     int MaxSongDurationSeconds,
-    bool AllowCancelOwnRequests);
+    bool AllowCancelOwnRequests,
+    bool AllowReorderOwnRequests = false,
+    bool AllowVoting = false,
+    int VotesToPlayNext = SongRequestOptions.DefaultVotesToPlayNext);
 
 internal sealed record SongRequestRequesterResponse(
     string DefaultName,
     int Pending,
-    int CooldownSeconds);
+    int CooldownSeconds,
+    long? VotedRequestId = null);
 
 internal sealed record SongRequestCreateRequest(
     int SongId,
     string? Nickname);
 
 internal sealed record SongRequestCancelRequest(long RequestId);
+
+/// <summary>Swap one of your requests with your previous (-1) or next (+1) one.</summary>
+internal sealed record SongRequestMoveOwnRequest(long RequestId, int Direction);
+
+/// <summary>Vote for a request (again on the same one takes the vote back).</summary>
+internal sealed record SongRequestVoteRequest(long RequestId);
 
 /// <summary>Identity of the caller on the public page.</summary>
 internal sealed record SongRequestCaller(
@@ -104,6 +119,14 @@ internal interface ISongRequestPublicApi
     Task CancelRequestAsync(
         SongRequestCaller caller,
         SongRequestCancelRequest request);
+
+    Task MoveOwnRequestAsync(
+        SongRequestCaller caller,
+        SongRequestMoveOwnRequest request);
+
+    Task VoteAsync(
+        SongRequestCaller caller,
+        SongRequestVoteRequest request);
 }
 
 // Request management (controller "Song requests" tab, token)
@@ -113,7 +136,13 @@ internal sealed record SongRequestAdminStateResponse(
     string? PlaylistName,
     SongRequestNowPlayingResponse? NowPlaying,
     IReadOnlyList<SongRequestAdminQueueItemResponse> Queue,
-    SongRequestLinksResponse Links);
+    SongRequestLinksResponse Links,
+    SongRequestRestoredResponse? Restored = null);
+
+/// <summary>A queue restored from the last session, waiting for the performer to keep it or start a new one.</summary>
+internal sealed record SongRequestRestoredResponse(
+    int Count,
+    string SavedAt);
 
 internal sealed record SongRequestAdminQueueItemResponse(
     long RequestId,
@@ -126,7 +155,9 @@ internal sealed record SongRequestAdminQueueItemResponse(
     string RequesterTag,
     string ClientAddress,
     string RequestedAt,
-    long StartsInMs);
+    long StartsInMs,
+    int Votes = 0,
+    bool Pinned = false);
 
 internal sealed record SongRequestLinksResponse(
     string LocalUrl,
@@ -139,6 +170,15 @@ internal sealed record SongRequestMoveRequest(
     int ToIndex);
 
 internal sealed record SongRequestClearRequest();
+
+/// <summary>Start a new queue: pending requests, votes and cooldowns are dropped.</summary>
+internal sealed record SongRequestResetRequest();
+
+/// <summary>Rearrange the pending requests one per person per round.</summary>
+internal sealed record SongRequestRebalanceRequest();
+
+/// <summary>Keep the queue restored from the last session and resume it.</summary>
+internal sealed record SongRequestKeepRestoredRequest();
 
 /// <summary>Load one queued request now; with Play, also start solo playback.</summary>
 internal sealed record SongRequestLoadRequest(

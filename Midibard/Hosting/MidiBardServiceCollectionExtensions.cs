@@ -67,7 +67,7 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddIpcHandler<SettingsIpcHandler>();
         services.AddIpcHandler<DatabaseIpcHandler>();
         services.AddIpcHandler<LyricsIpcHandler>();
-        services.AddSingleton<PartyWatcher>();
+        services.AddPartyService();
         services.AddSingleton<ChatWatcher>();
         services.AddSingleton<InputDeviceManager>();
         services.AddSingleton<PerformanceEvents>();

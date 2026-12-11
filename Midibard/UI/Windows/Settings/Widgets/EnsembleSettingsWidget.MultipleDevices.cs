@@ -6,7 +6,6 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Resources;
 
 namespace MidiBard;
@@ -58,7 +57,7 @@ internal sealed partial class EnsembleSettingsWidget
             defaultOpen: false, style: ImUiCardStyle.Outlined);
         if (!card.Open) return;
 
-        var inParty = DalamudApi.PartyList.IsInParty();
+        var inParty = Plugin.Party.Current.IsInParty;
         ImUi.TextMuted(inParty ? Language.pmd_commands_help : Language.pmd_commands_not_in_party);
         ImGuiHelpers.ScaledDummy(0, 2);
 

@@ -8,7 +8,6 @@ using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Interaction;
 using Melanchall.DryWetMidi.Multimedia;
 
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Extensions.DryWetMidi;
 using MidiBard.Extensions.Time;
 using MidiBard.Ipc;
@@ -193,7 +192,7 @@ internal sealed class BardPlayback : IDisposable
         Speed = playSpeed;
         MoveToTime(currenttime);
 
-        if (DalamudApi.PartyList.IsPartyLeader())
+        if (Plugin.Party.Current.IsLocalLeader)
             _ipc.PlaybackSpeed(playSpeed);
     }
 
@@ -349,7 +348,7 @@ internal sealed class BardPlayback : IDisposable
         }
 
         // Not in party: solo play, no ensemble config needed
-        if (!DalamudApi.PartyList.IsInParty())
+        if (!Plugin.Party.Current.IsInParty)
         {
             DalamudApi.PluginLog.Debug($"[LoadPlayback] not in party, skipping ensemble config");
             return null;

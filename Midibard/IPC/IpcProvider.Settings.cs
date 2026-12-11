@@ -1,4 +1,3 @@
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Managers;
 
 namespace MidiBard.Ipc;
@@ -18,7 +17,7 @@ internal partial class IpcProvider
     public void SyncAllSettings()
     {
         _config.Save();
-        if (!DalamudApi.PartyList.IsPartyLeader()) return;
+        if (!Plugin.Party.Current.IsLocalLeader) return;
         var message = IpcMessage.Create(
             IpcMessageType.SyncAllSettings,
             _config.JsonSerialize(),

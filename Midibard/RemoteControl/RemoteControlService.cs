@@ -10,7 +10,6 @@ using Melanchall.DryWetMidi.Interaction;
 using MidiBard.Control;
 using MidiBard.Control.MidiControl;
 using MidiBard.Control.SongFlow;
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Ipc;
 using MidiBard.Managers;
 using MidiBard.Structs;
@@ -23,6 +22,7 @@ namespace MidiBard.RemoteControl;
 [AutoConstruct]
 internal sealed partial class RemoteControlService : IRemoteControlApi, IRemoteControlWebAssetProvider
 {
+    private readonly IPartyService _party;
     private const int MaxEventPollTimeoutMs = 30000;
 
     private readonly ConcurrentDictionary<int, Task<WebAsset?>>
@@ -309,8 +309,8 @@ internal sealed partial class RemoteControlService : IRemoteControlApi, IRemoteC
             if (snapshot.State != RemotePlaybackState.Ready)
                 throw InvalidState("Ensemble ready-check requires a loaded, ready playback.");
 
-            if (!DalamudApi.PartyList.IsInParty() ||
-                !DalamudApi.PartyList.IsPartyLeader() ||
+            if (!_party.Current.IsInParty ||
+                !_party.Current.IsLocalLeader ||
                 !_config.MonitorOnEnsemble ||
                 !_config.SyncClients)
             {
@@ -490,13 +490,8 @@ internal sealed partial class RemoteControlService : IRemoteControlApi, IRemoteC
                 "Ensemble visualization requires a loaded playback.");
         }
 
-        var partyNames = DalamudApi.PartyList
-            .Select(member => member.GetPartyMemberData())
-            .ToDictionary(
-                member => member.Cid,
-                member => string.IsNullOrEmpty(member.World)
-                    ? member.Name
-                    : $"{member.Name}·{member.World}");
+        var partyNames = _party.Current.Members
+            .ToDictionary(member => member.ContentId, member => member.NameAndWorld);
 
         var parts = DistinctEnsembleParts(
             config.Tracks
@@ -616,8 +611,8 @@ internal sealed partial class RemoteControlService : IRemoteControlApi, IRemoteC
                 ToWirePlayMode((PlayMode)_config.PlayMode),
                 nowPlaying),
             new EnsembleStatusResponse(
-                DalamudApi.PartyList.IsInParty(),
-                DalamudApi.PartyList.IsPartyLeader(),
+                _party.Current.IsInParty,
+                _party.Current.IsLocalLeader,
                 ensembleRunning,
                 _config.MonitorOnEnsemble,
                 _config.SyncClients),
@@ -651,8 +646,8 @@ internal sealed partial class RemoteControlService : IRemoteControlApi, IRemoteC
             ToControlState(snapshot.State),
             snapshot.PlaybackId.HasValue && snapshot.FileName != null,
             AgentPerformanceMetronome.IsEnsembleModeRunning,
-            DalamudApi.PartyList.IsInParty(),
-            DalamudApi.PartyList.IsPartyLeader(),
+            _party.Current.IsInParty,
+            _party.Current.IsLocalLeader,
             _config.MonitorOnEnsemble,
             _config.SyncClients);
     }

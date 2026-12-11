@@ -8,7 +8,6 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility.Raii;
 
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Resources;
 using MidiBard.Structs;
 
@@ -88,7 +87,7 @@ internal partial class PlaylistWindow
                     ClearFiltersAndSort();
             }
 
-            if (DalamudApi.PartyList.IsPartyLeader())
+            if (Plugin.Party.Current.IsLocalLeader)
             {
                 ImGui.SameLine();
                 DrawEnsembleButton();

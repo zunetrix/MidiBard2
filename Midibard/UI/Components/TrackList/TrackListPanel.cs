@@ -8,7 +8,6 @@ using Dalamud.Interface.Utility.Raii;
 
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Ipc;
 using MidiBard.Managers;
 using MidiBard.Resources;
@@ -36,6 +35,7 @@ internal sealed partial class TrackListPanel
     private readonly Configuration _config;
     private readonly PlaybackSession _session;
     private readonly WindowManager _windows;
+    private readonly IPartyService _party;
 
     public TrackListPanel(
         Configuration config,
@@ -46,8 +46,10 @@ internal sealed partial class TrackListPanel
         MidiFileConfigManager midiFileConfigManager,
         EnsembleManager ensembleManager,
         EnsembleController ensemble,
-        Control.SongFlow.SongFlowCoordinator songFlow)
+        Control.SongFlow.SongFlowCoordinator songFlow,
+        IPartyService party)
     {
+        _party = party;
         _config = config;
         _session = session;
         _windows = windows;
@@ -60,7 +62,7 @@ internal sealed partial class TrackListPanel
     }
 
     /// <summary>Ensemble assignment is the party leader's job; everyone else picks the tracks they play.</summary>
-    public static bool CanAssignEnsemble => DalamudApi.PartyList.IsPartyLeader();
+    public static bool CanAssignEnsemble => Plugin.Party.Current.IsLocalLeader;
 
     /// <summary>
     /// The party leader picked the solo list: they play alone while in a party. Session only, so the

@@ -30,7 +30,8 @@ internal sealed partial class TrackListPanel
     private List<(ulong Cid, string Name, string World)>? _orderedPartyList;
     private string[]? _partyNamesList;
     private string[]? _partyOptions;
-    private ulong[] _lastRawPartyCids = Array.Empty<ulong>();
+    // a new snapshot is published only when the party changed
+    private PartySnapshot? _lastParty;
     private bool _lastShowConfigured = false;
     private int _lastConfigHash = 0;
 
@@ -54,14 +55,14 @@ internal sealed partial class TrackListPanel
         int configHash = hc.ToHashCode();
 
         if (_partyNamesList != null &&
-            _lastRawPartyCids.SequenceEqual(PartyWatcher.PartyMemberCIDs) &&
+            ReferenceEquals(_lastParty, _party.Current) &&
             _lastShowConfigured == _config.ShowAllConfiguredMembersInTrackAssign &&
             _lastConfigHash == configHash)
         {
             return;
         }
 
-        _lastRawPartyCids = PartyWatcher.PartyMemberCIDs;
+        _lastParty = _party.Current;
         _lastShowConfigured = _config.ShowAllConfiguredMembersInTrackAssign;
         _lastConfigHash = configHash;
 

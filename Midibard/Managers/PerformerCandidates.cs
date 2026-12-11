@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 
-using MidiBard.Extensions.Dalamud.Party;
 
 namespace MidiBard.Managers;
 
@@ -22,10 +21,10 @@ internal static class PerformerCandidates
 {
     public static List<PerformerCandidate> Get(Configuration config, bool includeConfigured)
     {
-        var partyCids = PartyWatcher.PartyMemberCIDs.ToHashSet();
-        var list = DalamudApi.PartyList
-            .Select(p => p.GetPartyMemberData())
-            .Select(m => new PerformerCandidate(m.Cid, m.Name, m.World, true))
+        var party = Plugin.Party.Current;
+        var partyCids = party.MemberCids.ToHashSet();
+        var list = party.Members
+            .Select(m => new PerformerCandidate(m.ContentId, m.Name, m.HomeWorld, true))
             .ToList();
 
         if (includeConfigured)

@@ -9,7 +9,6 @@ using Melanchall.DryWetMidi.Interaction;
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl.PlaybackInstance;
 using MidiBard.Control.SongFlow;
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Managers;
 using MidiBard.RemoteControl;
 using MidiBard.Util.Lyrics;
@@ -33,6 +32,7 @@ internal sealed class SongLoader
     private readonly RemotePlaybackLifecycle _lifecycle;
     // PlaylistManager loads songs through this class
     private readonly Lazy<PlaylistManager> _playlistManager;
+    private readonly IPartyService _party;
 
     public SongLoader(
         Configuration config,
@@ -44,8 +44,10 @@ internal sealed class SongLoader
         InstrumentSwitcher instrumentSwitcher,
         LyricsPlayer lyrics,
         RemotePlaybackLifecycle lifecycle,
-        Lazy<PlaylistManager> playlistManager)
+        Lazy<PlaylistManager> playlistManager,
+        IPartyService party)
     {
+        _party = party;
         _config = config;
         _database = database;
         _session = session;
@@ -75,7 +77,7 @@ internal sealed class SongLoader
         var songName = _playlistManager.Value.GetPostSongName(_navigator.CurrentSongIndex);
         // var totalDuration = playback.GetDuration<MetricTimeSpan>();
         // var totalDurationFormated = $"{totalDuration.Hours}:{totalDuration.Minutes:00}:{totalDuration.Seconds:00}";
-        if (!DalamudApi.PartyList.IsInParty() || DalamudApi.PartyList.IsPartyLeader())
+        if (!_party.Current.IsInParty || _party.Current.IsLocalLeader)
             _ = NowPlayingFileService.WriteAsync(_config.NowPlayingFilePath, songName);
     }
 

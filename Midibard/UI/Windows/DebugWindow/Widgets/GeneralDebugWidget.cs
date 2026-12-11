@@ -6,7 +6,6 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Utility.Raii;
 
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Managers;
 
 namespace MidiBard;
@@ -30,10 +29,11 @@ public sealed class GeneralDebugWidget : Widget
         using var indent = ImRaii.PushIndent(10f);
 
         // Status bar / Overview
-        var isInParty = PartyWatcher.IsInParty;
-        var isLeader = PartyWatcher.IsPartyLeader;
-        var cachedLeaderCid = PartyWatcher.CachedPartyLeaderCID;
-        var cachedCids = PartyWatcher.PartyMemberCIDs;
+        var party = Plugin.Party.Current;
+        var isInParty = party.IsInParty;
+        var isLeader = party.IsLocalLeader;
+        var cachedLeaderCid = party.LeaderContentId;
+        var cachedCids = party.MemberCids;
         var partyListCount = DalamudApi.PartyList.Length;
 
         ImGui.Text("Party Status:");
@@ -52,13 +52,13 @@ public sealed class GeneralDebugWidget : Widget
             ImGui.TextColored(new Vector4(0.8f, 0.8f, 0.8f, 1f), "Member");
 
         ImGui.Text($"Cached Leader CID: {cachedLeaderCid:X16} ({cachedLeaderCid})");
-        ImGui.Text($"PartyList Length: {partyListCount} | PartyWatcher Cache Count: {cachedCids.Length}");
+        ImGui.Text($"PartyList Length: {partyListCount} | PartyService Count: {cachedCids.Count}{(party.IsCrossWorld ? " (cross-world)" : "")} | PartyId: {party.PartyId}");
 
         ImGui.SameLine();
-        if (ImGui.Button("Force Refresh Cache##PartyWatcher"))
+        if (ImGui.Button("Force Refresh Cache##PartyService"))
         {
-            PartyWatcher.RequestRefresh();
-            DalamudApi.ShowNotification("PartyWatcher refresh requested", NotificationType.Info, 5000);
+            Plugin.Party.RequestRefresh();
+            DalamudApi.ShowNotification("Party refresh requested", NotificationType.Info, 5000);
         }
 
         ImGui.Spacing();
@@ -102,7 +102,7 @@ public sealed class GeneralDebugWidget : Widget
 
                     // Column 1: Name & World
                     ImGui.TableNextColumn();
-                    var nameAndWorld = member.GetNameAndWorld();
+                    var nameAndWorld = $"{member.Name}·{member.World.ValueNullable?.Name}";
                     ImGui.Text(string.IsNullOrEmpty(nameAndWorld) ? "???" : nameAndWorld);
 
                     // Column 2: ContentId
@@ -128,7 +128,7 @@ public sealed class GeneralDebugWidget : Widget
 
                     // Column 5: Is Leader
                     ImGui.TableNextColumn();
-                    if (member.IsPartyLeader())
+                    if (member.ContentId == cachedLeaderCid)
                         ImGui.TextColored(new Vector4(1f, 0.85f, 0.2f, 1f), "★");
                     else
                         ImGui.TextDisabled("-");
@@ -145,12 +145,12 @@ public sealed class GeneralDebugWidget : Widget
         }
 
         // Raw CIDs in cache
-        if (cachedCids.Length > 0)
+        if (cachedCids.Count > 0)
         {
             ImGui.Spacing();
             if (ImGui.TreeNode("Raw PartyMemberCIDs in Cache"))
             {
-                for (int i = 0; i < cachedCids.Length; i++)
+                for (int i = 0; i < cachedCids.Count; i++)
                 {
                     var cid = cachedCids[i];
                     ImGui.BulletText($"[{i}] {cid} (0x{cid:X16})");

@@ -17,6 +17,7 @@ namespace MidiBard.Managers;
 [AutoConstruct]
 internal partial class MidiFileConfigManager
 {
+    private readonly IPartyService _party;
     private readonly Configuration _config;
     private readonly PlaybackSession _playbackSession;
     private readonly IpcProvider _ipcProvider;
@@ -146,7 +147,7 @@ internal partial class MidiFileConfigManager
         var trackMapping = defaultPerformer?.TrackMappingDict ?? new();
         Cids = new ulong[100];
 
-        foreach (var cid in PartyWatcher.PartyMemberCIDs)
+        foreach (var cid in _party.Current.MemberCids)
         {
             if (cid > 0 && trackMapping.TryGetValue(cid, out var trackIndices))
             {
@@ -515,12 +516,12 @@ internal partial class MidiFileConfigManager
     // Returns the active CID for a member: primary if in party, else first linked member in party, else 0.
     private static ulong ResolveMemberCid(EnsembleMemberConfig member)
     {
-        if (PartyWatcher.PartyMemberCIDs.Contains(member.Cid))
+        if (Plugin.Party.Current.MemberCids.Contains(member.Cid))
             return member.Cid;
 
         return member.LinkedEnsembleMembers
             .Select(lm => lm.Cid)
-            .FirstOrDefault(cid => PartyWatcher.PartyMemberCIDs.Contains(cid));
+            .FirstOrDefault(cid => Plugin.Party.Current.MemberCids.Contains(cid));
     }
 
     private string EnsureValidFolder(ref string folder)
@@ -653,7 +654,7 @@ internal partial class MidiFileConfigManager
 
         // scan for those in the party but not in config anymore, remove them from Default Performer
         List<ulong> toRemove = new List<ulong>();
-        foreach (var cid in PartyWatcher.PartyMemberCIDs)
+        foreach (var cid in _party.Current.MemberCids)
         {
             if (!existingCidInConfig.Contains(cid))
             {

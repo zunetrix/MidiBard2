@@ -1,6 +1,5 @@
 using System;
 
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Managers;
 
 namespace MidiBard.Ipc;
@@ -9,7 +8,7 @@ internal partial class IpcProvider
 {
     public void LoadPlayback(int index, bool includeSelf = false)
     {
-        if (!DalamudApi.PartyList.IsPartyLeader() || _config.playOnMultipleDevices) return;
+        if (!Plugin.Party.Current.IsLocalLeader || _config.playOnMultipleDevices) return;
 
         var message = IpcMessage.Create(IpcMessageType.LoadPlaybackIndex, index).Serialize();
         BroadCast(message, includeSelf);
@@ -23,7 +22,7 @@ internal partial class IpcProvider
 
     public void UpdateInstrument(bool takeout)
     {
-        if (!DalamudApi.PartyList.IsPartyLeader() || _config.playOnMultipleDevices) return;
+        if (!Plugin.Party.Current.IsLocalLeader || _config.playOnMultipleDevices) return;
 
         var message = IpcMessage.Create(IpcMessageType.SetInstrument, takeout).Serialize();
         BroadCast(message, includeSelf: true);
@@ -31,7 +30,7 @@ internal partial class IpcProvider
 
     public void PlaybackSpeed(float playbackSpeed)
     {
-        if (!DalamudApi.PartyList.IsPartyLeader()) return;
+        if (!Plugin.Party.Current.IsLocalLeader) return;
 
         var message = IpcMessage.Create(IpcMessageType.PlaybackSpeed, playbackSpeed).Serialize();
         BroadCast(message);
@@ -51,7 +50,7 @@ internal partial class IpcProvider
 
     public void SendDownloadedSong(string filename, byte[] mididata)
     {
-        if (!DalamudApi.PartyList.IsPartyLeader() || _config.playOnMultipleDevices) return;
+        if (!Plugin.Party.Current.IsLocalLeader || _config.playOnMultipleDevices) return;
 
         var message = IpcMessage.Create(IpcMessageType.SendDownloadedSong, mididata).Serialize();
         BroadCast(message);

@@ -2,7 +2,6 @@ using System.Threading.Tasks;
 
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Ipc;
 using MidiBard.Structs;
 
@@ -20,6 +19,7 @@ namespace MidiBard.Managers;
 [AutoConstruct]
 internal sealed partial class EnsembleController
 {
+    private readonly IPartyService _party;
     private readonly Configuration _config;
     private readonly PlaybackSession _session;
     private readonly IpcProvider _ipc;
@@ -87,7 +87,7 @@ internal sealed partial class EnsembleController
         if (_config.playOnMultipleDevices)
         {
             // only the leader closes the party (the chat echo closes this client too), like the IPC broadcast
-            if (DalamudApi.PartyList.IsPartyLeader() && ChatWatcher.SendClose(_config))
+            if (_party.Current.IsLocalLeader && ChatWatcher.SendClose(_config))
                 return;
 
             _instrumentSwitcher.SwitchToContinue(0);

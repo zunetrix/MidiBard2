@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using Dalamud.Interface.ImGuiNotification;
 
 using MidiBard.Control.MidiControl;
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Ipc;
 
 namespace MidiBard.OnlineLibrary;
@@ -23,6 +22,7 @@ namespace MidiBard.OnlineLibrary;
 [AutoConstruct]
 internal sealed partial class OnlineLibraryService : IDisposable
 {
+    private readonly IPartyService _party;
     private readonly Configuration _config;
     private readonly IpcProvider _ipcProvider;
     private readonly SongLoader _songLoader;
@@ -52,7 +52,7 @@ internal sealed partial class OnlineLibraryService : IDisposable
         await DalamudApi.Framework.RunOnFrameworkThread(() =>
         {
             if (ct.IsCancellationRequested) return;
-            if (DalamudApi.PartyList.IsPartyLeader())
+            if (_party.Current.IsLocalLeader)
                 _ipcProvider.SendDownloadedSong(midi.FileName, midi.Data);
             _ = _songLoader.LoadAsync(midi.FileName, new MemoryStream(midi.Data));
         }).ConfigureAwait(false);

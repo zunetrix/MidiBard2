@@ -11,7 +11,6 @@ using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Ipc;
 using MidiBard.Managers;
 using MidiBard.Resources;
@@ -505,7 +504,7 @@ internal sealed partial class EnsembleSettingsWidget : Widget
                 names.TryAdd(linked.Cid, linked.Name);
         }
 
-        foreach (var partyMember in DalamudApi.PartyList.Select(p => p.GetPartyMemberData()))
+        foreach (var partyMember in Plugin.Party.Current.Members.Select(m => (Cid: m.ContentId, m.Name, World: m.HomeWorld)))
         {
             if (partyMember.Cid != 0)
                 names.TryAdd(partyMember.Cid, $"{partyMember.Name}@{partyMember.World}");
@@ -665,7 +664,7 @@ internal sealed partial class EnsembleSettingsWidget : Widget
 
         using (ImRaii.PushIndent())
         {
-            var partyMembers = DalamudApi.PartyList.Select(p => p.GetPartyMemberData()).ToList();
+            var partyMembers = Plugin.Party.Current.Members.Select(m => (Cid: m.ContentId, m.Name, World: m.HomeWorld)).ToList();
             ImGui.Text(Language.setting_ensemble_display_order);
             ImUi.HelpMarker("""
             The order used to show bards in the ensemble panel (Drag to reorder)

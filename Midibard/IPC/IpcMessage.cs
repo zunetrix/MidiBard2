@@ -20,7 +20,7 @@ internal class IpcMessage : IIpcMessage<IpcMessageType>
     {
         MessageType = messageType;
         BroadcasterId = (long)DalamudApi.PlayerState.ContentId;
-        PartyId = DalamudApi.PartyList.PartyId;
+        PartyId = Plugin.Party.Current.PartyId;
         // ProcessId = processId;
         TimeStamp = DateTime.Now;
         Data = data;

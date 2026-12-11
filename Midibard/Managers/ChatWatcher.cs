@@ -6,7 +6,6 @@ using Dalamud.Game.Text;
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
 using MidiBard.Control.SongFlow;
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Ipc;
 using MidiBard.Managers;
 using MidiBard.OnlineLibrary;
@@ -20,6 +19,7 @@ namespace MidiBard;
 [AutoConstruct]
 internal sealed partial class ChatWatcher : IDisposable
 {
+    private readonly IPartyService _party;
     private readonly Configuration _config;
     private readonly PlaybackSession _session;
     private readonly SongFlowCoordinator _songFlow;
@@ -76,7 +76,7 @@ internal sealed partial class ChatWatcher : IDisposable
     /// </summary>
     internal static void SendPartyCommand(string command)
     {
-        if (string.IsNullOrWhiteSpace(command) || !DalamudApi.PartyList.IsInParty())
+        if (string.IsNullOrWhiteSpace(command) || !Plugin.Party.Current.IsInParty)
             return;
 
         Chat.SendMessage($"/p {command.Trim()}");
@@ -84,7 +84,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendPlayOnMultipleDevices(bool isOn)
     {
-        if (DalamudApi.PartyList.Length < 2)
+        if (!_party.Current.IsInParty)
         {
             return;
         }
@@ -109,7 +109,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendUseChatPlaylistSync(bool isOn)
     {
-        if (!_config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2)
+        if (!_config.playOnMultipleDevices || !_party.Current.IsInParty)
         {
             return;
         }
@@ -136,7 +136,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendSwitchTo(int songIndex)
     {
-        if (!_config.playOnMultipleDevices || !DalamudApi.PartyList.IsInParty())
+        if (!_config.playOnMultipleDevices || !_party.Current.IsInParty)
         {
             return;
         }
@@ -146,7 +146,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     private void HandleSwitchTo(string[] args)
     {
-        if (!_config.playOnMultipleDevices || !DalamudApi.PartyList.IsInParty() || args.Length < 1)
+        if (!_config.playOnMultipleDevices || !_party.Current.IsInParty || args.Length < 1)
             return;
 
         if (int.TryParse(args[0], out int songIndex))
@@ -171,7 +171,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     private void HandleStartEnsemble(string[] args)
     {
-        if (!_config.playOnMultipleDevices || !DalamudApi.PartyList.IsPartyLeader())
+        if (!_config.playOnMultipleDevices || !_party.Current.IsLocalLeader)
             return;
 
         _ensemble.BeginReadyCheck();
@@ -243,7 +243,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendRemoveSong(int songIndex)
     {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || !DalamudApi.PartyList.IsPartyLeader())
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsLocalLeader)
         {
             return;
         }
@@ -253,7 +253,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     private void HandleRemoveSong(string[] args)
     {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || args.Length < 1)
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || args.Length < 1)
             return;
 
         if (int.TryParse(args[0], out int songIndex))
@@ -266,7 +266,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendChangeSongOrder(int songIndex, int targetIndex)
     {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || !DalamudApi.PartyList.IsPartyLeader())
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsLocalLeader)
         {
             return;
         }
@@ -276,7 +276,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     private void HandleChangeSongOrder(string[] args)
     {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || args.Length < 2)
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || args.Length < 2)
             return;
 
         if (int.TryParse(args[0], out int fromIndex) && int.TryParse(args[1], out int toIndex))
@@ -289,7 +289,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendChangeSpeed(float speed)
     {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || !DalamudApi.PartyList.IsPartyLeader())
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsLocalLeader)
         {
             return;
         }
@@ -299,7 +299,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     private void HandleChangeSpeed(string[] args)
     {
-        if (!_config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2 || args.Length < 1)
+        if (!_config.playOnMultipleDevices || !_party.Current.IsInParty || args.Length < 1)
             return;
 
         if (float.TryParse(args[0].Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out float speed))
@@ -312,7 +312,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendSetGlobalTranspose(int transpose)
     {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || DalamudApi.PartyList.Length < 2 || !DalamudApi.PartyList.IsPartyLeader())
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsLocalLeader)
         {
             return;
         }
@@ -322,7 +322,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     private void HandleSetGlobalTranspose(string[] args)
     {
-        if (!_config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2 || args.Length < 1)
+        if (!_config.playOnMultipleDevices || !_party.Current.IsInParty || args.Length < 1)
             return;
 
         if (int.TryParse(args[0], out int transpose))
@@ -336,7 +336,7 @@ internal sealed partial class ChatWatcher : IDisposable
     /// <summary>Sends "/p close" to the party; returns false when nothing was sent (PMD off or no party).</summary>
     internal static bool SendClose(Configuration config)
     {
-        if (!config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2)
+        if (!config.playOnMultipleDevices || !Plugin.Party.Current.IsInParty)
         {
             return false;
         }
@@ -354,7 +354,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendReloadPlaylist()
     {
-        if (DalamudApi.PartyList.Length < 2)
+        if (!_party.Current.IsInParty)
         {
             return;
         }
@@ -371,7 +371,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendUpdateDefaultPerformer()
     {
-        if (DalamudApi.PartyList.Length < 2)
+        if (!_party.Current.IsInParty)
         {
             return;
         }
@@ -388,7 +388,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal static void SendUpdateInstrument()
     {
-        if (DalamudApi.PartyList.Length < 2)
+        if (!Plugin.Party.Current.IsInParty)
         {
             return;
         }
@@ -413,7 +413,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendDownloadSong(string url)
     {
-        if (!DalamudApi.PartyList.IsPartyLeader() || !_config.playOnMultipleDevices || DalamudApi.PartyList.Length < 2)
+        if (!_party.Current.IsLocalLeader || !_config.playOnMultipleDevices || !_party.Current.IsInParty)
             return;
         Chat.SendMessage($"/p downloadsong {url}");
     }
@@ -439,7 +439,7 @@ internal sealed partial class ChatWatcher : IDisposable
     // Uses character name instead of EntityId to avoid exposing internal IDs in party chat.
     internal void SendArmSync()
     {
-        if (!_config.UseHeartbeatSync || !DalamudApi.PartyList.IsInParty())
+        if (!_config.UseHeartbeatSync || !_party.Current.IsInParty)
             return;
 
         var localPlayer = DalamudApi.ObjectTable.LocalPlayer;

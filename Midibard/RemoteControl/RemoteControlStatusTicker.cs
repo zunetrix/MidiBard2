@@ -1,7 +1,6 @@
 using Dalamud.Plugin.Services;
 
 using MidiBard.Control;
-using MidiBard.Extensions.Dalamud.Party;
 
 namespace MidiBard.RemoteControl;
 
@@ -15,9 +14,11 @@ internal sealed class RemoteControlStatusTicker : IFrameworkTickable
     private readonly RemoteControlStatusMonitor _monitor;
 
     private readonly PlaylistNavigator _navigator;
+    private readonly IPartyService _party;
 
-    public RemoteControlStatusTicker(Configuration config, RemoteControlStatusMonitor monitor, PlaylistNavigator navigator)
+    public RemoteControlStatusTicker(Configuration config, RemoteControlStatusMonitor monitor, PlaylistNavigator navigator, IPartyService party)
     {
+        _party = party;
         _config = config;
         _navigator = navigator;
         _monitor = monitor;
@@ -32,8 +33,8 @@ internal sealed class RemoteControlStatusTicker : IFrameworkTickable
         _monitor.Observe(new RemoteControlStatusFingerprint(
             player.PlayerLoaded,
             player.ClassJobId,
-            DalamudApi.PartyList.IsInParty(),
-            DalamudApi.PartyList.IsPartyLeader(),
+            _party.Current.IsInParty,
+            _party.Current.IsLocalLeader,
             config.MonitorOnEnsemble,
             config.SyncClients,
             config.PlayMode,

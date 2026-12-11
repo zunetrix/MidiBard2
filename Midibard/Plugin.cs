@@ -30,7 +30,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
     public static string Name => "MidiBard 2";
     internal static readonly Version Version = typeof(Plugin).Assembly.GetName().Version;
 
-    internal static PartyWatcher PartyWatcher;
+    /// <summary>The party snapshot for static helpers; services take <see cref="IPartyService"/> in their constructor.</summary>
+    internal static IPartyService Party { get; private set; }
 
     private readonly Configuration _config;
 
@@ -151,7 +152,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
         _ipcProvider = Resolve<IpcProvider>();
         // Listeners
-        PartyWatcher = Resolve<PartyWatcher>();
+        Party = Resolve<IPartyService>();
         Resolve<InputDeviceManager>();
         Resolve<PerformanceEvents>();
         Resolve<PlaylistNavigator>();

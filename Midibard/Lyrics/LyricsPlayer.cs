@@ -6,7 +6,6 @@ using System.Text;
 using Dalamud.Plugin.Services;
 
 using MidiBard.Control.MidiControl;
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Managers;
 
 namespace MidiBard.Util.Lyrics;
@@ -48,9 +47,11 @@ internal sealed class LyricsPlayer : IDisposable
     private TimeSpan _ensembleLag = TimeSpan.Zero;
     private bool _isEnsemble;
     private bool _songTitlePosted;
+    private readonly IPartyService _party;
 
-    public LyricsPlayer(Configuration config, PlaybackSession session)
+    public LyricsPlayer(Configuration config, PlaybackSession session, IPartyService party)
     {
+        _party = party;
         _config = config;
         _session = session;
         CurrentLyrics = new Lyrics();
@@ -224,8 +225,9 @@ internal sealed class LyricsPlayer : IDisposable
             if (!_config.playLyrics || (from >= dueLines && _songTitlePosted)) return;
 
             var chatCommand = _config.LyricsChatTarget.ToChatCommand();
-            var isInParty = DalamudApi.PartyList.IsInParty();
-            var isPartyLeader = isInParty && DalamudApi.PartyList.IsPartyLeader();
+            var party = _party.Current;
+            var isInParty = party.IsInParty;
+            var isPartyLeader = party.IsLocalLeader;
             var postsUnnamedLines = !isInParty || isPartyLeader;
             // playing alone (no ensemble, out of a party or the leader on the solo track list): this
             // character sings every part, so the performer names do not filter the lines
@@ -247,7 +249,7 @@ internal sealed class LyricsPlayer : IDisposable
                 var (performers, lyric) = LyricLine.Split(lyrics.LrcLines[i].Text);
                 var shouldPost = performers.Length > 0 && !postsEveryLine
                     ? LyricLine.ShouldPost(performers, DalamudApi.PlayerState.CharacterName, DalamudApi.PlayerState.ContentId,
-                        _config.EnsembleMemberConfigs, isInParty ? PartyWatcher.PartyMemberCIDs : Array.Empty<ulong>())
+                        _config.EnsembleMemberConfigs, isInParty ? party.MemberCids : Array.Empty<ulong>())
                     : postsUnnamedLines;
 
                 DalamudApi.PluginLog.Debug($"Lyric ({i}) Performers: [{string.Join(", ", performers)}], Lyric: {lyric}, post: {shouldPost}");

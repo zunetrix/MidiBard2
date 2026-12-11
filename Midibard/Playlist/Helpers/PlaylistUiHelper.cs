@@ -3,7 +3,6 @@ using System.Linq;
 using System.Threading.Tasks;
 
 using MidiBard.Control.MidiControl;
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Ipc;
 
 namespace MidiBard.Playlist.Helpers;
@@ -168,7 +167,7 @@ internal class PlaylistUiHelper
     /// </summary>
     public void SendSongToChat(int songIndex, Playlist? currentPlaylist)
     {
-        if (DalamudApi.PartyList.IsInParty() && !DalamudApi.PartyList.IsPartyLeader())
+        if (Plugin.Party.Current.IsInParty && !Plugin.Party.Current.IsLocalLeader)
             return;
 
         if (currentPlaylist == null || !currentPlaylist.IsValidSongIndex(songIndex))

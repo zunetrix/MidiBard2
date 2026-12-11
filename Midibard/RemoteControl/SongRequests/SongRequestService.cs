@@ -9,7 +9,6 @@ using Melanchall.DryWetMidi.Interaction;
 using MidiBard.Control;
 using MidiBard.Control.MidiControl;
 using MidiBard.Control.SongFlow;
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Playlist;
 using MidiBard.Structs;
 
@@ -27,6 +26,7 @@ namespace MidiBard.RemoteControl;
 [AutoConstruct]
 internal sealed partial class SongRequestService : ISongRequestPublicApi
 {
+    private readonly IPartyService _party;
     private const int MaxLongPollMs = 25000;
 
     private readonly Configuration _config;
@@ -151,7 +151,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         if (_songFlow.IsBetweenSongs)
             return "moving to the next song";
         // In a party only the leader picks songs; members follow its loads.
-        if (DalamudApi.PartyList.IsInParty() && !DalamudApi.PartyList.IsPartyLeader())
+        if (_party.Current.IsInParty && !_party.Current.IsLocalLeader)
             return "not the party leader";
 
         // Paused or loaded-and-waiting means the performer is in control.

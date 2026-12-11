@@ -6,7 +6,6 @@ using Melanchall.DryWetMidi.Interaction;
 
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Managers;
 using MidiBard.RemoteControl;
 using MidiBard.Structs;
@@ -33,6 +32,7 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
     // Lazy: both depend on SongFlowCoordinator, which depends on this host
     private readonly Lazy<SongRequestService> _songRequests;
     private readonly Lazy<ChatWatcher> _chatWatcher;
+    private readonly IPartyService _party;
 
     public PluginSongFlowHost(
         Configuration config,
@@ -45,8 +45,10 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
         SongPlayer songPlayer,
         InstrumentSwitcher instrumentSwitcher,
         Lazy<SongRequestService> songRequests,
-        Lazy<ChatWatcher> chatWatcher)
+        Lazy<ChatWatcher> chatWatcher,
+        IPartyService party)
     {
+        _party = party;
         _config = config;
         _playlistManager = playlistManager;
         _songPlayer = songPlayer;
@@ -62,9 +64,9 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
 
     public bool IsEnsembleRunning => AgentPerformanceMetronome.IsEnsembleModeRunning;
 
-    public bool IsInParty => DalamudApi.PartyList.IsInParty();
+    public bool IsInParty => _party.Current.IsInParty;
 
-    public bool IsPartyLeader => DalamudApi.PartyList.IsPartyLeader();
+    public bool IsPartyLeader => _party.Current.IsLocalLeader;
 
     public TimeSpan EnsembleElapsed => _timing.Elapsed;
 
@@ -122,7 +124,7 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
 
     public int PreviousIndex(int songIndex) => _navigator.StepIndex(songIndex, (PlayMode)_config.PlayMode, false);
 
-    public bool UsesChatPlaylistSync => UseChatPlaylistSync(_config.playOnMultipleDevices, DalamudApi.PartyList.Length);
+    public bool UsesChatPlaylistSync => UseChatPlaylistSync(_config.playOnMultipleDevices, _party.Current.Count);
 
     internal static bool UseChatPlaylistSync(bool playOnMultipleDevices, int partyMemberCount)
         => playOnMultipleDevices && partyMemberCount > 1;
@@ -170,8 +172,8 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
             RemoteControlService.ToControlState(snapshot.State),
             snapshot.PlaybackId.HasValue && snapshot.FileName != null,
             AgentPerformanceMetronome.IsEnsembleModeRunning,
-            DalamudApi.PartyList.IsInParty(),
-            DalamudApi.PartyList.IsPartyLeader(),
+            _party.Current.IsInParty,
+            _party.Current.IsLocalLeader,
             _config.MonitorOnEnsemble,
             _config.SyncClients);
         return (availability.CanStartEnsemble, availability.CanPlay);

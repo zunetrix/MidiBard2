@@ -8,7 +8,6 @@ using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Extensions.Time;
 using MidiBard.Playlist;
 using MidiBard.Resources;
@@ -101,8 +100,8 @@ internal partial class MainWindow
 
             bool lockMultipleDevicesOptions = Config.playOnMultipleDevices
                                         && Config.useChatPlaylistSync
-                                        && DalamudApi.PartyList.IsInParty()
-                                        && !DalamudApi.PartyList.IsPartyLeader();
+                                        && Plugin.Party.Current.IsInParty
+                                        && !Plugin.Party.Current.IsLocalLeader;
 
             var clipper = new ImGuiListClipper();
             clipper.Begin(itemCount);

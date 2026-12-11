@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using MidiBard.Control;
 using MidiBard.Control.MidiControl;
 using MidiBard.Control.SongFlow;
-using MidiBard.Extensions.Dalamud.Party;
 using MidiBard.Extensions.DryWetMidi;
 using MidiBard.Ipc;
 using MidiBard.Playlist;
@@ -55,6 +54,7 @@ internal class PlaylistManager
     private readonly Lazy<SongFlowCoordinator> _songFlow;
     private readonly Lazy<ChatWatcher> _chatWatcher;
     private readonly Lazy<SongRequestService> _songRequests;
+    private readonly IPartyService _party;
 
     public PlaylistManager(
         Configuration config,
@@ -66,8 +66,10 @@ internal class PlaylistManager
         Lazy<SongPlayer> songPlayer,
         Lazy<SongFlowCoordinator> songFlow,
         Lazy<ChatWatcher> chatWatcher,
-        Lazy<SongRequestService> songRequests)
+        Lazy<SongRequestService> songRequests,
+        IPartyService party)
     {
+        _party = party;
         _config = config;
         _songRequests = songRequests;
         _ipc = ipc;
@@ -600,7 +602,7 @@ internal class PlaylistManager
         if (!_navigator.IsValidSongIndex(songIndex))
             return;
 
-        var pmdUseChatPlaylistSync = !(CurrentPlaylist?.IsTemp == true) && _config.playOnMultipleDevices && _config.useChatPlaylistSync && DalamudApi.PartyList.Length > 1;
+        var pmdUseChatPlaylistSync = !(CurrentPlaylist?.IsTemp == true) && _config.playOnMultipleDevices && _config.useChatPlaylistSync && _party.Current.IsInParty;
         if (pmdUseChatPlaylistSync)
         {
             _chatWatcher.Value.SendRemoveSong(songIndex);
@@ -654,7 +656,7 @@ internal class PlaylistManager
         if (songIndex == targetIndex)
             return;
 
-        var pmdUseChatPlaylistSync = !(CurrentPlaylist?.IsTemp == true) && _config.playOnMultipleDevices && _config.useChatPlaylistSync && DalamudApi.PartyList.Length > 1;
+        var pmdUseChatPlaylistSync = !(CurrentPlaylist?.IsTemp == true) && _config.playOnMultipleDevices && _config.useChatPlaylistSync && _party.Current.IsInParty;
         if (pmdUseChatPlaylistSync)
         {
             _chatWatcher.Value.SendChangeSongOrder(songIndex, targetIndex);
@@ -734,8 +736,8 @@ internal class PlaylistManager
 
     private bool ShouldPersistCurrentSongCompletion(int songIndex, double progress)
     {
-        var isInParty = DalamudApi.PartyList.IsInParty();
-        var isPartyLeader = DalamudApi.PartyList.IsPartyLeader();
+        var isInParty = _party.Current.IsInParty;
+        var isPartyLeader = _party.Current.IsLocalLeader;
         var actualEnsembleModeRunning = AgentPerformanceMetronome.IsEnsembleModeRunning;
         var shouldPersist = PlaybackCompletionPersistencePolicy.ShouldPersist(
             isInParty,

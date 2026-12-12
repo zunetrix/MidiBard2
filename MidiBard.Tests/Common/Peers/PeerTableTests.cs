@@ -39,7 +39,7 @@ public class PeerTableTests
     public void UnansweredPingMakesStaleThenRemoves()
     {
         var table = TableWithRemote(out var remote);
-        table.PingSent(1, "", T0);
+        table.PingSent("", T0);
         Get(table, remote).PingPending.ShouldBeTrue();
         table.NeedsSweep.ShouldBeTrue();
 
@@ -56,34 +56,22 @@ public class PeerTableTests
     }
 
     [Fact]
-    public void PongMeasuresRoundTripAndClearsThePing()
+    public void PongClearsThePing()
     {
         var table = TableWithRemote(out var remote);
-        table.PingSent(7, "", T0);
+        table.PingSent("", T0);
 
-        table.Pong(remote, 7, Presence(remote, 2), T0.AddMilliseconds(40));
+        table.Pong(remote, Presence(remote, 2), T0.AddMilliseconds(40));
 
-        var peer = Get(table, remote);
-        peer.PingPending.ShouldBeFalse();
-        peer.RoundTrip.ShouldBe(TimeSpan.FromMilliseconds(40));
-    }
-
-    [Fact]
-    public void PongForAnOlderPingHasNoRoundTrip()
-    {
-        var table = TableWithRemote(out var remote);
-        table.PingSent(2, "", T0);
-
-        table.Pong(remote, 1, Presence(remote, 2), T0.AddMilliseconds(40));
-
-        Get(table, remote).RoundTrip.ShouldBeNull();
+        Get(table, remote).PingPending.ShouldBeFalse();
+        table.NeedsSweep.ShouldBeFalse();
     }
 
     [Fact]
     public void StaleComesBackOnAnyMessage()
     {
         var table = TableWithRemote(out var remote);
-        table.PingSent(1, "", T0);
+        table.PingSent("", T0);
         table.Sweep(T0.AddSeconds(10), TimeSpan.Zero);
         Get(table, remote).Status.ShouldBe(PeerStatus.Stale);
 
@@ -97,7 +85,7 @@ public class PeerTableTests
         var table = TableWithRemote(out var remote);
         table.Record("other", Presence("other", 3), T0);
 
-        table.PingSent(1, "other", T0);
+        table.PingSent("other", T0);
 
         Get(table, remote).PingPending.ShouldBeFalse();
         Get(table, "other").PingPending.ShouldBeTrue();
@@ -121,7 +109,7 @@ public class PeerTableTests
     public void LocalIsNeverStaleNorCleared()
     {
         var table = TableWithRemote(out _);
-        table.PingSent(1, "", T0);
+        table.PingSent("", T0);
         table.Sweep(T0.AddMinutes(5), TimeSpan.FromSeconds(1));
         table.ClearRemote();
 

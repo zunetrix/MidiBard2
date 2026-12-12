@@ -84,4 +84,17 @@ public class PartySnapshotTests
         change.Left.Count.ShouldBe(2);
         change.Joined.ShouldBeEmpty();
     }
+
+    [Fact]
+    public void SameAsComparesMembersAndLeader()
+    {
+        var a = Party(1, Member(1, "A", leader: true), Member(2, "B"));
+
+        a.SameAs(Party(1, Member(1, "A", leader: true), Member(2, "B"))).ShouldBeTrue();
+        a.SameAs(Party(1, Member(1, "A"), Member(2, "B", leader: true))).ShouldBeFalse();
+        a.SameAs(Party(1, Member(1, "A", leader: true), Member(3, "C"))).ShouldBeFalse();
+        a.SameAs(Party(2, Member(1, "A", leader: true), Member(2, "B"))).ShouldBeFalse();
+        a.SameAs(PartySnapshot.Empty).ShouldBeFalse();
+        PartySnapshot.Empty.SameAs(new PartySnapshot([], 0, 0, 0, false)).ShouldBeTrue();
+    }
 }

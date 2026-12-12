@@ -310,7 +310,7 @@ internal sealed partial class RemoteControlService : IRemoteControlApi, IRemoteC
                 throw InvalidState("Ensemble ready-check requires a loaded, ready playback.");
 
             if (!_party.Current.IsInParty ||
-                !_party.Current.IsLocalLeader ||
+                !_party.Current.IsPartyLeader ||
                 !_config.MonitorOnEnsemble ||
                 !_config.SyncClients)
             {
@@ -612,7 +612,7 @@ internal sealed partial class RemoteControlService : IRemoteControlApi, IRemoteC
                 nowPlaying),
             new EnsembleStatusResponse(
                 _party.Current.IsInParty,
-                _party.Current.IsLocalLeader,
+                _party.Current.IsPartyLeader,
                 ensembleRunning,
                 _config.MonitorOnEnsemble,
                 _config.SyncClients),
@@ -647,7 +647,7 @@ internal sealed partial class RemoteControlService : IRemoteControlApi, IRemoteC
             snapshot.PlaybackId.HasValue && snapshot.FileName != null,
             AgentPerformanceMetronome.IsEnsembleModeRunning,
             _party.Current.IsInParty,
-            _party.Current.IsLocalLeader,
+            _party.Current.IsPartyLeader,
             _config.MonitorOnEnsemble,
             _config.SyncClients);
     }

@@ -87,7 +87,7 @@ internal sealed partial class EnsembleController
         if (_config.playOnMultipleDevices)
         {
             // only the leader closes the party (the chat echo closes this client too), like the IPC broadcast
-            if (_party.Current.IsLocalLeader && ChatWatcher.SendClose(_config))
+            if (_party.Current.IsPartyLeader && ChatWatcher.SendClose(_config))
                 return;
 
             _instrumentSwitcher.SwitchToContinue(0);

@@ -737,7 +737,7 @@ internal class PlaylistManager
     private bool ShouldPersistCurrentSongCompletion(int songIndex, double progress)
     {
         var isInParty = _party.Current.IsInParty;
-        var isPartyLeader = _party.Current.IsLocalLeader;
+        var isPartyLeader = _party.Current.IsPartyLeader;
         var actualEnsembleModeRunning = AgentPerformanceMetronome.IsEnsembleModeRunning;
         var shouldPersist = PlaybackCompletionPersistencePolicy.ShouldPersist(
             isInParty,

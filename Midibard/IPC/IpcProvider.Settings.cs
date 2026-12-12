@@ -17,7 +17,7 @@ internal partial class IpcProvider
     public void SyncAllSettings()
     {
         _config.Save();
-        if (!Plugin.Party.Current.IsLocalLeader) return;
+        if (!Plugin.Party.Current.IsPartyLeader) return;
         var message = IpcMessage.Create(
             IpcMessageType.SyncAllSettings,
             _config.JsonSerialize(),

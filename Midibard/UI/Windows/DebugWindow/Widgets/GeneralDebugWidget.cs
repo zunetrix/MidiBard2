@@ -31,7 +31,7 @@ public sealed class GeneralDebugWidget : Widget
         // Status bar / Overview
         var party = Plugin.Party.Current;
         var isInParty = party.IsInParty;
-        var isLeader = party.IsLocalLeader;
+        var isLeader = party.IsPartyLeader;
         var cachedLeaderCid = party.LeaderContentId;
         var cachedCids = party.MemberCids;
         var partyListCount = DalamudApi.PartyList.Length;

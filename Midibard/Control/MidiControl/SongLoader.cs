@@ -77,7 +77,7 @@ internal sealed class SongLoader
         var songName = _playlistManager.Value.GetPostSongName(_navigator.CurrentSongIndex);
         // var totalDuration = playback.GetDuration<MetricTimeSpan>();
         // var totalDurationFormated = $"{totalDuration.Hours}:{totalDuration.Minutes:00}:{totalDuration.Seconds:00}";
-        if (!_party.Current.IsInParty || _party.Current.IsLocalLeader)
+        if (!_party.Current.IsInParty || _party.Current.IsPartyLeader)
             _ = NowPlayingFileService.WriteAsync(_config.NowPlayingFilePath, songName);
     }
 

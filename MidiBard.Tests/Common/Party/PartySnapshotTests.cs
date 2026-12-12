@@ -17,7 +17,7 @@ public class PartySnapshotTests
     public void EmptyIsNotAParty()
     {
         PartySnapshot.Empty.IsInParty.ShouldBeFalse();
-        PartySnapshot.Empty.IsLocalLeader.ShouldBeFalse();
+        PartySnapshot.Empty.IsPartyLeader.ShouldBeFalse();
         PartySnapshot.Empty.Leader.ShouldBeNull();
         PartySnapshot.Empty.Contains(0).ShouldBeFalse();
     }
@@ -27,16 +27,16 @@ public class PartySnapshotTests
     {
         var party = Party(1, Member(1, "Solo", leader: true));
         party.IsInParty.ShouldBeFalse();
-        party.IsLocalLeader.ShouldBeFalse();
+        party.IsPartyLeader.ShouldBeFalse();
     }
 
     [Fact]
-    public void LocalLeaderAndLookups()
+    public void PartyLeaderAndLookups()
     {
         var party = Party(1, Member(1, "Leader", leader: true), Member(2, "Bard"));
 
         party.IsInParty.ShouldBeTrue();
-        party.IsLocalLeader.ShouldBeTrue();
+        party.IsPartyLeader.ShouldBeTrue();
         party.MemberCids.ShouldBe([1UL, 2UL]);
         party.Contains(2).ShouldBeTrue();
         party.Contains(3).ShouldBeFalse();
@@ -48,10 +48,10 @@ public class PartySnapshotTests
     }
 
     [Fact]
-    public void MemberIsNotLocalLeader()
+    public void MemberIsNotPartyLeader()
     {
         var party = Party(2, Member(1, "Leader", leader: true), Member(2, "Bard"));
-        party.IsLocalLeader.ShouldBeFalse();
+        party.IsPartyLeader.ShouldBeFalse();
         party.Leader!.Value.ContentId.ShouldBe(1UL);
     }
 

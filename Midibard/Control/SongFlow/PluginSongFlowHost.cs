@@ -66,7 +66,7 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
 
     public bool IsInParty => _party.Current.IsInParty;
 
-    public bool IsPartyLeader => _party.Current.IsLocalLeader;
+    public bool IsPartyLeader => _party.Current.IsPartyLeader;
 
     public TimeSpan EnsembleElapsed => _timing.Elapsed;
 
@@ -173,7 +173,7 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
             snapshot.PlaybackId.HasValue && snapshot.FileName != null,
             AgentPerformanceMetronome.IsEnsembleModeRunning,
             _party.Current.IsInParty,
-            _party.Current.IsLocalLeader,
+            _party.Current.IsPartyLeader,
             _config.MonitorOnEnsemble,
             _config.SyncClients);
         return (availability.CanStartEnsemble, availability.CanPlay);

@@ -171,7 +171,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     private void HandleStartEnsemble(string[] args)
     {
-        if (!_config.playOnMultipleDevices || !_party.Current.IsLocalLeader)
+        if (!_config.playOnMultipleDevices || !_party.Current.IsPartyLeader)
             return;
 
         _ensemble.BeginReadyCheck();
@@ -243,7 +243,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendRemoveSong(int songIndex)
     {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsLocalLeader)
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsPartyLeader)
         {
             return;
         }
@@ -266,7 +266,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendChangeSongOrder(int songIndex, int targetIndex)
     {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsLocalLeader)
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsPartyLeader)
         {
             return;
         }
@@ -289,7 +289,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendChangeSpeed(float speed)
     {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsLocalLeader)
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsPartyLeader)
         {
             return;
         }
@@ -312,7 +312,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendSetGlobalTranspose(int transpose)
     {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsLocalLeader)
+        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsPartyLeader)
         {
             return;
         }
@@ -413,7 +413,7 @@ internal sealed partial class ChatWatcher : IDisposable
 
     internal void SendDownloadSong(string url)
     {
-        if (!_party.Current.IsLocalLeader || !_config.playOnMultipleDevices || !_party.Current.IsInParty)
+        if (!_party.Current.IsPartyLeader || !_config.playOnMultipleDevices || !_party.Current.IsInParty)
             return;
         Chat.SendMessage($"/p downloadsong {url}");
     }

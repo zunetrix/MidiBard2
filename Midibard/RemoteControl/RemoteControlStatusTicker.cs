@@ -34,7 +34,7 @@ internal sealed class RemoteControlStatusTicker : IFrameworkTickable
             player.PlayerLoaded,
             player.ClassJobId,
             _party.Current.IsInParty,
-            _party.Current.IsLocalLeader,
+            _party.Current.IsPartyLeader,
             config.MonitorOnEnsemble,
             config.SyncClients,
             config.PlayMode,

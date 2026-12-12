@@ -87,7 +87,7 @@ internal partial class PlaylistWindow
                     ClearFiltersAndSort();
             }
 
-            if (Plugin.Party.Current.IsLocalLeader)
+            if (Plugin.Party.Current.IsPartyLeader)
             {
                 ImGui.SameLine();
                 DrawEnsembleButton();

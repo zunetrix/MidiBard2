@@ -192,7 +192,7 @@ internal sealed class BardPlayback : IDisposable
         Speed = playSpeed;
         MoveToTime(currenttime);
 
-        if (Plugin.Party.Current.IsLocalLeader)
+        if (Plugin.Party.Current.IsPartyLeader)
             _ipc.PlaybackSpeed(playSpeed);
     }
 

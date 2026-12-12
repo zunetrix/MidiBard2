@@ -8,7 +8,7 @@ internal partial class IpcProvider
 {
     public void LoadPlayback(int index, bool includeSelf = false)
     {
-        if (!Plugin.Party.Current.IsLocalLeader || _config.playOnMultipleDevices) return;
+        if (!Plugin.Party.Current.IsPartyLeader || _config.playOnMultipleDevices) return;
 
         var message = IpcMessage.Create(IpcMessageType.LoadPlaybackIndex, index).Serialize();
         BroadCast(message, includeSelf);
@@ -22,7 +22,7 @@ internal partial class IpcProvider
 
     public void UpdateInstrument(bool takeout)
     {
-        if (!Plugin.Party.Current.IsLocalLeader || _config.playOnMultipleDevices) return;
+        if (!Plugin.Party.Current.IsPartyLeader || _config.playOnMultipleDevices) return;
 
         var message = IpcMessage.Create(IpcMessageType.SetInstrument, takeout).Serialize();
         BroadCast(message, includeSelf: true);
@@ -30,7 +30,7 @@ internal partial class IpcProvider
 
     public void PlaybackSpeed(float playbackSpeed)
     {
-        if (!Plugin.Party.Current.IsLocalLeader) return;
+        if (!Plugin.Party.Current.IsPartyLeader) return;
 
         var message = IpcMessage.Create(IpcMessageType.PlaybackSpeed, playbackSpeed).Serialize();
         BroadCast(message);
@@ -50,7 +50,7 @@ internal partial class IpcProvider
 
     public void SendDownloadedSong(string filename, byte[] mididata)
     {
-        if (!Plugin.Party.Current.IsLocalLeader || _config.playOnMultipleDevices) return;
+        if (!Plugin.Party.Current.IsPartyLeader || _config.playOnMultipleDevices) return;
 
         var message = IpcMessage.Create(IpcMessageType.SendDownloadedSong, mididata).Serialize();
         BroadCast(message);

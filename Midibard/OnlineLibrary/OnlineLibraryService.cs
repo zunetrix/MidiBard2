@@ -52,7 +52,7 @@ internal sealed partial class OnlineLibraryService : IDisposable
         await DalamudApi.Framework.RunOnFrameworkThread(() =>
         {
             if (ct.IsCancellationRequested) return;
-            if (_party.Current.IsLocalLeader)
+            if (_party.Current.IsPartyLeader)
                 _ipcProvider.SendDownloadedSong(midi.FileName, midi.Data);
             _ = _songLoader.LoadAsync(midi.FileName, new MemoryStream(midi.Data));
         }).ConfigureAwait(false);

@@ -101,7 +101,7 @@ internal partial class MainWindow
             bool lockMultipleDevicesOptions = Config.playOnMultipleDevices
                                         && Config.useChatPlaylistSync
                                         && Plugin.Party.Current.IsInParty
-                                        && !Plugin.Party.Current.IsLocalLeader;
+                                        && !Plugin.Party.Current.IsPartyLeader;
 
             var clipper = new ImGuiListClipper();
             clipper.Begin(itemCount);

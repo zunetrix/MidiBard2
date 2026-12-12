@@ -62,7 +62,7 @@ internal sealed partial class TrackListPanel
     }
 
     /// <summary>Ensemble assignment is the party leader's job; everyone else picks the tracks they play.</summary>
-    public static bool CanAssignEnsemble => Plugin.Party.Current.IsLocalLeader;
+    public static bool CanAssignEnsemble => Plugin.Party.Current.IsPartyLeader;
 
     /// <summary>
     /// The party leader picked the solo list: they play alone while in a party. Session only, so the

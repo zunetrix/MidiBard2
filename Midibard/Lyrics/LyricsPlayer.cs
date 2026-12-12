@@ -227,7 +227,7 @@ internal sealed class LyricsPlayer : IDisposable
             var chatCommand = _config.LyricsChatTarget.ToChatCommand();
             var party = _party.Current;
             var isInParty = party.IsInParty;
-            var isPartyLeader = party.IsLocalLeader;
+            var isPartyLeader = party.IsPartyLeader;
             var postsUnnamedLines = !isInParty || isPartyLeader;
             // playing alone (no ensemble, out of a party or the leader on the solo track list): this
             // character sings every part, so the performer names do not filter the lines

@@ -151,7 +151,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         if (_songFlow.IsBetweenSongs)
             return "moving to the next song";
         // In a party only the leader picks songs; members follow its loads.
-        if (_party.Current.IsInParty && !_party.Current.IsLocalLeader)
+        if (_party.Current.IsInParty && !_party.Current.IsPartyLeader)
             return "not the party leader";
 
         // Paused or loaded-and-waiting means the performer is in control.

@@ -167,7 +167,7 @@ internal class PlaylistUiHelper
     /// </summary>
     public void SendSongToChat(int songIndex, Playlist? currentPlaylist)
     {
-        if (Plugin.Party.Current.IsInParty && !Plugin.Party.Current.IsLocalLeader)
+        if (Plugin.Party.Current.IsInParty && !Plugin.Party.Current.IsPartyLeader)
             return;
 
         if (currentPlaylist == null || !currentPlaylist.IsValidSongIndex(songIndex))

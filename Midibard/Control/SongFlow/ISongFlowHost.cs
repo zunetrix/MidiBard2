@@ -23,15 +23,12 @@ internal interface ISongFlowHost
 
     // Song requests
 
-    /// <summary>Song requests are on (they play before every play mode).</summary>
-    bool SongRequestsEnabled { get; }
+    /// <summary>Song requests are on and the queue is not paused: pending requests play before every play mode.</summary>
+    bool SongRequestQueueRunning { get; }
 
     bool SongRequestsOnly { get; }
 
-    /// <summary>Song requests are on with auto-play: a request may start after a <see cref="PlayMode.Single"/> song.</summary>
-    bool SongRequestsAutoPlay { get; }
-
-    /// <summary>Takes the next song request off the queue: its playlist index, or null.</summary>
+    /// <summary>Takes the next song request off the queue: its playlist index, or null (none, or the queue is paused).</summary>
     int? TakeNextSongRequest();
 
     /// <summary>The index play-mode navigation continues from, given the current one (see SongRequestService).</summary>

@@ -14,6 +14,11 @@ internal sealed partial class SongRequestsWindow
     // Settings tab: request limits, then the performance location and iframe embedding of the public page.
     private void DrawSettingsTab()
     {
+        using (ImUi.Card("Playback", FontAwesomeIcon.Play))
+            DrawPlaybackSettings();
+
+        ImGuiHelpers.ScaledDummy(0, 2);
+
         using (ImUi.Card("Request limits", FontAwesomeIcon.SlidersH))
             DrawRequestLimits();
 
@@ -33,6 +38,21 @@ internal sealed partial class SongRequestsWindow
         {
             if (embed.Open)
                 DrawEmbedOrigins();
+        }
+    }
+
+    // How requests play: requests-only and the queue pause (same switches as the window header).
+    private void DrawPlaybackSettings()
+    {
+        var options = Options;
+        using (ImRaii.Disabled(!options.Enabled))
+        {
+            DrawRequestsOnlyCheckbox("SongRequestsSettingsOnly");
+
+            var paused = options.QueuePaused;
+            if (ImGui.Checkbox("Pause the queue (play requests by hand)##SongRequestsSettingsPaused", ref paused))
+                _requests.UpdateOptions(o => o.QueuePaused = paused);
+            ImUi.HelpMarker(QueuePauseHelp);
         }
     }
 

@@ -31,7 +31,7 @@ internal sealed record SongRequestPublicStateResponse(
     SongRequestLimitsResponse Limits,
     SongRequestRequesterResponse You,
     string? Location = null,
-    bool QueuePaused = false,
+    bool ShowStartTimes = true,
     SongRequestQueueOrder QueueOrder = SongRequestQueueOrder.Arrival);
 
 internal sealed record SongRequestNowPlayingResponse(

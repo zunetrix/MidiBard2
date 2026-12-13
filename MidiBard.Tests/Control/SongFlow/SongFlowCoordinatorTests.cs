@@ -113,7 +113,7 @@ public class SongFlowCoordinatorTests
 
         // A request arriving now sees the plugin between songs and leaves it to this flow.
         _flow.IsBetweenSongs.ShouldBeTrue();
-        _host.SongRequestsEnabled = true;
+        _host.SongRequestQueueRunning = true;
         _host.NextRequest = 2;
 
         _time.Advance(TimeSpan.FromSeconds(3));
@@ -123,29 +123,27 @@ public class SongFlowCoordinatorTests
     }
 
     [Fact]
-    public async Task Solo_Single_WithoutAutoPlay_StopsAndLeavesTheRequestQueued()
+    public async Task Solo_Single_WithAPausedQueue_Stops()
     {
         _config.PlayMode = (int)PlayMode.Single;
         _config.SecondsBetweenTracks = 0;
-        _host.SongRequestsEnabled = true;
         _host.SongRequestsOnly = true;
-        _host.NextRequest = 2;
+        // A paused queue gives no request (SongRequestService.TryTakeNextRequestIndex).
+        _host.NextRequest = null;
 
         await _flow.OnPlaybackFinished(PlaybackId);
 
         _host.SongChanges.ShouldBeEmpty();
         _host.Replays.ShouldBe(0);
-        _host.NextRequest.ShouldBe(2); // not taken off the queue
         _flow.State.ShouldBe(SongFlowState.Idle);
     }
 
     [Fact]
-    public async Task Solo_Single_WithAutoPlay_PlaysTheNextRequest()
+    public async Task Solo_Single_WithARunningQueue_PlaysTheNextRequest()
     {
         _config.PlayMode = (int)PlayMode.Single;
         _config.SecondsBetweenTracks = 0;
-        _host.SongRequestsEnabled = true;
-        _host.SongRequestsAutoPlay = true;
+        _host.SongRequestQueueRunning = true;
         _host.NextRequest = 2;
 
         await _flow.OnPlaybackFinished(PlaybackId);
@@ -327,7 +325,7 @@ public class SongFlowCoordinatorTests
     {
         await FinishEnsembleSongAsNonLeaderAsync();
         _host.IsPartyLeader = true;
-        _host.SongRequestsEnabled = true;
+        _host.SongRequestQueueRunning = true;
         _host.NextRequest = 2;
 
         var advance = _flow.OnEnsembleEnded();
@@ -366,6 +364,42 @@ public class SongFlowCoordinatorTests
 
         _flow.State.ShouldBe(SongFlowState.Idle);
         _host.EnsembleLoads.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task EnsembleAdvance_WithoutEnsemblePlayMode_PlaysARequestButNotThePlaylist()
+    {
+        _config.EnableEnsemblePlayMode = false;
+        _host.SongRequestQueueRunning = true;
+        await FinishEnsembleSongAsNonLeaderAsync();
+        _host.IsPartyLeader = true;
+        _host.NextRequest = 2;
+
+        var advance = _flow.OnEnsembleEnded();
+        await WaitUntil(() => _waits.EnsembleGap.IsWaiting);
+        _time.Advance(TimeSpan.FromSeconds(3));
+        await advance;
+
+        _host.EnsembleLoads.ShouldBe([2]);
+    }
+
+    [Fact]
+    public async Task EnsembleAdvance_WithoutEnsemblePlayMode_AndAnEmptyQueue_Stops()
+    {
+        // ListRepeat would continue the playlist; without ensemble play mode the ensemble plays the song once.
+        _config.EnableEnsemblePlayMode = false;
+        _host.SongRequestQueueRunning = true;
+        await FinishEnsembleSongAsNonLeaderAsync();
+        _host.IsPartyLeader = true;
+
+        var advance = _flow.OnEnsembleEnded();
+        await WaitUntil(() => _waits.EnsembleGap.IsWaiting);
+        _time.Advance(TimeSpan.FromSeconds(3));
+        await advance;
+
+        _host.EnsembleLoads.ShouldBeEmpty();
+        _host.ReadyChecks.ShouldBe(0);
+        _flow.State.ShouldBe(SongFlowState.Idle);
     }
 
     // ==================== User commands ====================
@@ -585,9 +619,8 @@ public class SongFlowCoordinatorTests
         public bool IsInParty { get; set; }
         public bool IsPartyLeader { get; set; }
         public TimeSpan EnsembleElapsed => TimeSpan.Zero;
-        public bool SongRequestsEnabled { get; set; }
+        public bool SongRequestQueueRunning { get; set; }
         public bool SongRequestsOnly { get; set; }
-        public bool SongRequestsAutoPlay { get; set; }
         public int? NextRequest { get; set; }
         public bool CompletePlaybackResult { get; set; } = true;
         public bool TryCompleteEarlyResult { get; set; }

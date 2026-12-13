@@ -11,6 +11,20 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.191", "2026-12-13",
+            Added:
+            [
+                "Song requests: \"Play only requests\" moved to the Settings tab, next to \"Pause the queue\", with an explanation of what a paused queue does.",
+            ],
+            Changed:
+            [
+                "Song requests: Pause queue is the switch between automatic and manual requests. Running, requests start on their own and play after every song; paused, nothing starts on its own and you load requests by hand. The request page no longer shows the pause, it only hides the start times.",
+                "Ensemble: without ensemble play mode the song plays once and stops, whatever the play mode; song requests still play next while the queue runs.",
+            ],
+            Removed:
+            [
+                "Song requests: the Auto-play option (replaced by Pause queue).",
+            ]),
         new("1.15.0.190", "2026-12-13",
             Added: [],
             Changed:

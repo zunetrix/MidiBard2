@@ -19,6 +19,14 @@ const QUEUE_ORDERS = [
     { value: "Random", label: "Random", help: "The next request is drawn at random." }
 ];
 
+const QUEUE_PAUSE_HELP =
+    "Queue running: a request starts on its own when nothing is playing and plays after the current song, "
+    + "in every play mode (even Single). Next also takes the next request.\n\n"
+    + "Queue paused: nothing starts on its own. After a song the play mode decides (or playback stops with "
+    + "\u201cPlay only requests\u201d), and Next follows the playlist. Play songs outside the queue, or load a request "
+    + "by hand with its play button.\n\n"
+    + "New requests are still accepted. The public page shows no pause, it only hides the start times.";
+
 function toForm(settings) {
     return {
         ...settings,
@@ -138,9 +146,7 @@ export class RequestsManager extends Component {
                     ? h("button", {
                         type: "button",
                         disabled: busy,
-                        title: settings.queuePaused
-                            ? "Requests are kept but don't play. Resume to play them again."
-                            : "Stop playing requests after the current song; new requests are still accepted.",
+                        title: QUEUE_PAUSE_HELP,
                         onClick: () => this.toggle("queuePaused", !settings.queuePaused,
                             settings.queuePaused ? "Queue resumed." : "Queue paused after the current song.")
                     }, settings.queuePaused ? "Resume queue" : "Pause queue")
@@ -150,7 +156,7 @@ export class RequestsManager extends Component {
                 h("div", null, h("b", null, formatTime(totalMs)), h("span", null, "queued time")),
                 h("div", null, h("b", null, people), h("span", null, people === 1 ? "person" : "people"))),
             h("div", { class: "admin-playback-toggles" },
-                h("label", { class: "toggle-field", title: "When the queue is empty, stop instead of continuing the playlist." },
+                h("label", { class: "toggle-field", title: "When the queue is empty or paused, stop after each song instead of continuing the playlist." },
                     h("input", {
                         type: "checkbox",
                         checked: !!settings.requestsOnly,
@@ -158,16 +164,13 @@ export class RequestsManager extends Component {
                         onChange: event => this.toggle("requestsOnly", event.currentTarget.checked,
                             event.currentTarget.checked ? "Only requests will play." : "The playlist continues after requests.")
                     }),
-                    h("span", null, "Play only requests")),
-                h("label", { class: "toggle-field", title: "When a request arrives and nothing is playing, load and start it on its own (ensemble when you lead the party, otherwise solo)." },
-                    h("input", {
-                        type: "checkbox",
-                        checked: !!settings.autoPlayRequests,
-                        disabled: busy,
-                        onChange: event => this.toggle("autoPlayRequests", event.currentTarget.checked,
-                            event.currentTarget.checked ? "New requests start on their own." : "Auto-play turned off.")
-                    }),
-                    h("span", null, "Auto-play new requests"))),
+                    h("span", null, "Play only requests"))),
+            settings.enabled
+                ? h("p", { class: "muted" },
+                    settings.queuePaused
+                        ? "Queue paused: nothing plays on its own and Next follows the playlist. Load requests with ▶ in the queue. The public page shows no pause, only no start times."
+                        : "Queue running: requests start on their own when nothing plays, and play after the current song in every play mode.")
+                : null,
             this.renderOrder(settings)
         );
     }

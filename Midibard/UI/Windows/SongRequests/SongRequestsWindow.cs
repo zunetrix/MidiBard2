@@ -223,30 +223,28 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
             }
 
             ImUi.ToolTip(options.QueuePaused
-                ? "The queue is paused: requests are kept but don't play. Resume to play them again."
-                : "Stop playing requests after the current song (it finishes normally).\n" +
-                  "New requests are still accepted; the playlist continues, or playback stops with \"Play only requests\".");
+                ? "The queue is paused: requests are kept but nothing plays on its own.\n" +
+                  "Resume to let the queue play by itself again."
+                : "Pause the queue to play requests by hand. The current song finishes normally.");
+            ImUi.HelpMarker(QueuePauseHelp);
         }
+    }
 
-        ImGui.SameLine();
-        ImGui.TextDisabled("|");
-        ImGui.SameLine();
+    internal const string QueuePauseHelp =
+        "Queue running: a request starts on its own when nothing is playing and plays after the current song,\n" +
+        "in every play mode (even Single). Next also takes the next request.\n\n" +
+        "Queue paused: nothing starts on its own. After a song the play mode decides (or playback stops with\n" +
+        "\"Play only requests\"), and Next follows the playlist. Play songs outside the queue, or load a request\n" +
+        "by hand with its play button in the queue.\n\n" +
+        "New requests are still accepted while paused. The public page shows no pause, it only hides the start times.\n" +
+        "In an ensemble the play mode applies only with ensemble play mode on; otherwise the song plays once.";
 
-        using (ImRaii.Disabled(!options.Enabled))
-        {
-            var requestsOnly = options.RequestsOnly;
-            if (ImGui.Checkbox("Play only requests##SongRequestsWindowOnly", ref requestsOnly))
-                _requests.UpdateOptions(o => o.RequestsOnly = requestsOnly);
-            ImUi.ToolTip("When the queue is empty, stop instead of continuing the playlist.");
-
-            ImGui.SameLine();
-            var autoPlay = options.AutoPlayRequests;
-            if (ImGui.Checkbox("Auto-play##SongRequestsWindowAutoPlay", ref autoPlay))
-                _requests.UpdateOptions(o => o.AutoPlayRequests = autoPlay);
-            ImUi.ToolTip(
-                "When a request arrives and nothing is playing, load and start it on its own.\n" +
-                "Starts an ensemble ready check when you lead a synchronized party, otherwise plays solo.");
-        }
+    private void DrawRequestsOnlyCheckbox(string id)
+    {
+        var requestsOnly = Options.RequestsOnly;
+        if (ImGui.Checkbox($"Play only requests##{id}", ref requestsOnly))
+            _requests.UpdateOptions(o => o.RequestsOnly = requestsOnly);
+        ImUi.ToolTip("When the queue is empty or paused, stop after each song instead of continuing the playlist.");
     }
 
     // A queue restored from the last session: it stays paused until the performer keeps it or starts a new one.

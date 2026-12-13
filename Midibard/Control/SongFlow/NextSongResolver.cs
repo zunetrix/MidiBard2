@@ -37,24 +37,23 @@ internal readonly record struct NextSongDecision(NextSongAction Action, int Inde
 internal static class NextSongResolver
 {
     /// <summary>
-    /// Whether a song that just ended may hand over to a pending song request.
-    /// <see cref="PlayMode.Single"/> means "stop after this song", so it only does when auto-play is on
-    /// (auto-play would start the request right after the stop anyway, so the gap is kept the same).
-    /// Every other play mode keeps playing, and a pending request goes before its next song.
+    /// The play mode that applies after a song ends. An ensemble follows the play mode only with
+    /// ensemble play mode on; otherwise it plays the song once and stops (<see cref="PlayMode.Single"/>).
+    /// Song requests are not affected: a running queue plays before any play mode.
     /// </summary>
-    public static bool TakesSongRequests(PlayMode playMode, bool autoPlayRequests)
-        => playMode != PlayMode.Single || autoPlayRequests;
+    public static PlayMode EffectivePlayMode(PlayMode playMode, bool ensemble, bool ensemblePlayMode)
+        => ensemble && !ensemblePlayMode ? PlayMode.Single : playMode;
 
     /// <summary>
     /// Rules, in order:
     /// <list type="number">
-    /// <item>A pending song request wins over the play mode. The caller takes one off the queue only when
-    /// <see cref="TakesSongRequests"/> allows it, so <see cref="PlayMode.Single"/> without auto-play stops.</item>
+    /// <item>A pending song request wins over the play mode, even <see cref="PlayMode.Single"/>. The caller
+    /// takes one off the queue only while the queue runs (a paused queue gives none).</item>
     /// <item>Requests-only with an empty queue ends playback instead of continuing the playlist.</item>
     /// <item>Otherwise the play mode decides; <see cref="PlayMode.ListOrdered"/> stops after the last song.</item>
     /// </list>
     /// </summary>
-    /// <param name="playMode">The configured play mode.</param>
+    /// <param name="playMode">The play mode that applies (see <see cref="EffectivePlayMode"/>).</param>
     /// <param name="navigationIndex">
     /// The index play-mode navigation continues from: the current song, or the playlist position from
     /// before the song requests while a requested song is current (-1 = start from the top).

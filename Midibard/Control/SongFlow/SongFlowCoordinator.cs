@@ -103,10 +103,10 @@ internal sealed class SongFlowCoordinator
     public bool IsBetweenSongs => State != SongFlowState.Idle;
 
     /// <summary>
-    /// The leader advances an ensemble after each song when the play mode continues, or
-    /// when song requests are on (requests play before every play mode, even Single).
+    /// The leader advances an ensemble after each song with ensemble play mode on (the play mode
+    /// continues), or while the song request queue runs (requests play before every play mode, even Single).
     /// </summary>
-    public bool EnsembleAutoAdvanceEnabled => _config.EnableEnsemblePlayMode || _host.SongRequestsEnabled;
+    public bool EnsembleAutoAdvanceEnabled => _config.EnableEnsemblePlayMode || _host.SongRequestQueueRunning;
 
     // ==================== User commands ====================
 
@@ -297,7 +297,7 @@ internal sealed class SongFlowCoordinator
             if (!Move(flow, SongFlowState.LoadingNext))
                 return;
 
-            var next = ResolveNextSong();
+            var next = ResolveNextSong(ensemble: false);
             switch (next.Action)
             {
                 case NextSongAction.PlayRequest:
@@ -440,7 +440,7 @@ internal sealed class SongFlowCoordinator
 
             // The leader picks the index and the load broadcasts it so every client lands on the same
             // song. Awaited so the instruments are equipped before the ready check starts.
-            var next = ResolveNextSong();
+            var next = ResolveNextSong(ensemble: true);
             switch (next.Action)
             {
                 case NextSongAction.Stop:
@@ -476,15 +476,14 @@ internal sealed class SongFlowCoordinator
 
     /// <summary>
     /// Decides what plays after the current song (solo and ensemble share the rules, see
-    /// <see cref="NextSongResolver"/>). Takes the next song request off the queue when there is one
-    /// and the play mode lets the flow go on to it (<see cref="NextSongResolver.TakesSongRequests"/>).
+    /// <see cref="NextSongResolver"/>). Takes the next song request off the queue when the queue runs;
+    /// an <paramref name="ensemble"/> follows the play mode only with ensemble play mode on.
     /// </summary>
-    private NextSongDecision ResolveNextSong()
+    private NextSongDecision ResolveNextSong(bool ensemble)
     {
-        var playMode = (PlayMode)_config.PlayMode;
-        var requestIndex = NextSongResolver.TakesSongRequests(playMode, _host.SongRequestsAutoPlay)
-            ? _host.TakeNextSongRequest()
-            : null;
+        var playMode = NextSongResolver.EffectivePlayMode(
+            (PlayMode)_config.PlayMode, ensemble, _config.EnableEnsemblePlayMode);
+        var requestIndex = _host.TakeNextSongRequest();
         var navigationIndex = requestIndex is null
             ? _host.NavigationBaseIndex(_navigator.CurrentSongIndex)
             : -1;

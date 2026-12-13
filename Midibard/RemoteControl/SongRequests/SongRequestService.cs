@@ -68,14 +68,14 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
     /// <summary>Play only requests: when the queue is empty, playback stops instead of continuing the playlist.</summary>
     public bool IsRequestsOnly => Options.Enabled && Options.RequestsOnly;
 
-    /// <summary>Auto-play requests: start the next request on its own when nothing is playing.</summary>
-    public bool IsAutoPlay => Options.Enabled && Options.AutoPlayRequests;
+    /// <summary>Requests are on and the queue is not paused: requests play on their own.</summary>
+    public bool IsQueueRunning => Options.Enabled && !Options.QueuePaused;
 
     // 1 while an auto-start is loading, so two quick requests start only one song.
     private int _autoStarting;
 
     /// <summary>
-    /// When auto-play is on and nothing is playing, takes the next request, loads it and starts it
+    /// When the queue runs and nothing is playing, takes the next request, loads it and starts it
     /// (an ensemble ready check when this client leads a synchronized party, otherwise solo).
     /// Does nothing while a song plays, is paused or loaded and waiting, or between songs.
     /// </summary>
@@ -84,7 +84,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
     private void TryAutoStart(bool logRefusal)
     {
         var options = Options;
-        if (!options.Enabled || !options.AutoPlayRequests || options.QueuePaused || Queue.Count == 0)
+        if (!options.Enabled || options.QueuePaused || Queue.Count == 0)
             return;
 
         if (Interlocked.Exchange(ref _autoStarting, 1) == 1)
@@ -463,7 +463,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
             _config.SaveInBackground();
             ApplyQueueOptions();
             Queue.NotifyChanged();
-            // Turning auto-play on (or resuming the queue) with requests already waiting starts the first one.
+            // Resuming the queue with requests already waiting starts the first one.
             TryAutoStart();
             return BuildAdminState();
         });
@@ -540,7 +540,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
     /// <summary>Queue, now playing and settings, as the controller's "Song requests" tab sees them.</summary>
     public SongRequestAdminStateResponse GetManagementState() => BuildAdminState();
 
-    /// <summary>Changes the options, saves them and lets waiting pages and auto-play react.</summary>
+    /// <summary>Changes the options, saves them and lets waiting pages and the queue react.</summary>
     public void UpdateOptions(Action<SongRequestOptions> change)
     {
         var options = Options.Normalized();
@@ -725,7 +725,8 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
             you,
             // Only sent when the performer chose to show it; otherwise it never leaves this machine.
             options.Enabled && ShowLocationOnPage ? options.PerformanceLocation : null,
-            options.Enabled && options.QueuePaused,
+            // The pause is the performer's business: the page only stops promising start times.
+            !(options.Enabled && options.QueuePaused),
             options.QueueOrder);
     }
 

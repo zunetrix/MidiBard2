@@ -38,8 +38,11 @@ public sealed class SongRequestOptions
     public bool AcceptingRequests { get; set; } = true;
 
     /// <summary>
-    /// When true the queue is not played: the song flow, Next and auto-play skip it (the playlist
-    /// continues, or playback stops with <see cref="RequestsOnly"/>). New requests are still accepted.
+    /// The performer's switch between automatic and manual requests; the public page does not show it.
+    /// Running (false): a request starts on its own when nothing plays, plays after the current song in
+    /// every play mode, and Next takes it. Paused (true): nothing starts on its own, the play mode decides
+    /// (or playback stops with <see cref="RequestsOnly"/>), and the performer loads requests from the queue
+    /// by hand. New requests are still accepted.
     /// </summary>
     public bool QueuePaused { get; set; }
 
@@ -86,12 +89,6 @@ public sealed class SongRequestOptions
     public bool RequestsOnly { get; set; }
 
     /// <summary>
-    /// Start the next request on its own when one arrives and nothing is playing
-    /// (solo, or a ready check when this client leads a synchronized ensemble).
-    /// </summary>
-    public bool AutoPlayRequests { get; set; }
-
-    /// <summary>
     /// Where the performance takes place, shown on the public page while
     /// <see cref="SongRequestService.ShowLocationOnPage"/> is on (not saved). Free text.
     /// </summary>
@@ -119,7 +116,6 @@ public sealed class SongRequestOptions
             AllowVoting = AllowVoting,
             VotesToPlayNext = Math.Clamp(VotesToPlayNext, 2, 50),
             RequestsOnly = RequestsOnly,
-            AutoPlayRequests = AutoPlayRequests,
             PerformanceLocation = Clip(PerformanceLocation, MaxLocationLength),
             LocationTemplate = string.IsNullOrWhiteSpace(LocationTemplate)
                 ? Util.GameLocation.DefaultTemplate

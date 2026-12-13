@@ -280,7 +280,8 @@ class RequestPage extends Component {
                 PUBLIC_API + "/requests",
                 { songId: song.songId, nickname: this.state.nickname.trim() || null },
                 { requesterId: this.requesterId });
-            pushToast(this, "“" + item.name + "” added · #" + item.position + " · " + this.queueEta(this.state.state || {}, item), "success");
+            const eta = this.queueEta(this.state.state || {}, item);
+            pushToast(this, "“" + item.name + "” added · #" + item.position + (eta ? " · " + eta : ""), "success");
             await this.refreshNow();
         } catch (error) {
             this.setState({ error: error.message || String(error) });
@@ -428,9 +429,9 @@ class RequestPage extends Component {
         return Math.max(0, Math.ceil(seconds - elapsed));
     }
 
-    /** When a queued request should start, in words: paused and random queues have no estimate. */
+    /** When a queued request should start, in words; null when the performer hides start times. */
     queueEta(state, item) {
-        if (state.queuePaused) return "on hold";
+        if (state.showStartTimes === false) return null;
         if (state.queueOrder === "Random" && !item.pinned) return "random draw";
         return formatStartsIn(item.startsInMs);
     }
@@ -474,7 +475,9 @@ class RequestPage extends Component {
                                 "Requested by ",
                                 h("b", null, item.mine ? "you" : item.requestedBy))),
                         h("div", { class: "queue-meta" },
-                            h("span", { class: "queue-eta" }, this.queueEta(state, item)),
+                            this.queueEta(state, item)
+                                ? h("span", { class: "queue-eta" }, this.queueEta(state, item))
+                                : null,
                             limits.allowVoting
                                 ? h("button", {
                                     type: "button",
@@ -571,10 +574,6 @@ class RequestPage extends Component {
                 !state.accepting
                     ? h("div", { class: "info-banner" }, h("strong", null, "Requests are paused."), h("span", null, " You can still browse; requests reopen soon."))
                     : null,
-                state.queuePaused
-                    ? h("div", { class: "info-banner" }, h("strong", null, "The queue is on hold."), h("span", null, " Requests are kept and play when the performer resumes the queue."))
-                    : null,
-
                 state.location
                     ? h("div", { class: "location-banner" },
                         h("span", { class: "location-icon", "aria-hidden": "true" }, "📍"),

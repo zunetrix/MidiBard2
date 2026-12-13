@@ -85,16 +85,16 @@ public class NextSongResolverTests
     }
 
     [Theory]
-    [InlineData(PlayMode.Single, false, false)]
-    [InlineData(PlayMode.Single, true, true)]
-    [InlineData(PlayMode.SingleRepeat, false, true)]
-    [InlineData(PlayMode.ListOrdered, false, true)]
-    [InlineData(PlayMode.ListRepeat, false, true)]
-    [InlineData(PlayMode.Random, false, true)]
-    public void TakesSongRequests_OnlyWhenThePlayModeGoesOnOrAutoPlayIsOn(
-        PlayMode playMode, bool autoPlay, bool expected)
+    [InlineData(PlayMode.SingleRepeat, false, false, PlayMode.SingleRepeat)]
+    [InlineData(PlayMode.ListRepeat, false, false, PlayMode.ListRepeat)]
+    [InlineData(PlayMode.ListRepeat, true, true, PlayMode.ListRepeat)]
+    [InlineData(PlayMode.ListRepeat, true, false, PlayMode.Single)]
+    [InlineData(PlayMode.Random, true, false, PlayMode.Single)]
+    [InlineData(PlayMode.SingleRepeat, true, false, PlayMode.Single)]
+    public void EffectivePlayMode_AnEnsembleFollowsThePlayModeOnlyWithEnsemblePlayMode(
+        PlayMode playMode, bool ensemble, bool ensemblePlayMode, PlayMode expected)
     {
-        NextSongResolver.TakesSongRequests(playMode, autoPlay).ShouldBe(expected);
+        NextSongResolver.EffectivePlayMode(playMode, ensemble, ensemblePlayMode).ShouldBe(expected);
     }
 
     [Fact]

@@ -6,7 +6,6 @@ using System.Text;
 using Dalamud.Plugin.Services;
 
 using MidiBard.Control.MidiControl;
-using MidiBard.Managers;
 
 namespace MidiBard.Util.Lyrics;
 

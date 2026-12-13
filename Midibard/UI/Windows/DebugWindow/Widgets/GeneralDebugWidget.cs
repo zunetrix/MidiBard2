@@ -6,8 +6,6 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Utility.Raii;
 
-using MidiBard.Managers;
-
 namespace MidiBard;
 
 public sealed class GeneralDebugWidget : Widget

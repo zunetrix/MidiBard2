@@ -11,6 +11,16 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.189", "2026-12-13",
+            Added:
+            [
+                "MIDI editor: Track > Standardize Selected Track Names renames tracks to the instrument's standard name (Clean → ElectricGuitarClean, Bass Drum → BassDrum, Sax → Saxophone), keeping the octave modifier.",
+            ],
+            Changed:
+            [
+                "Party features (multiple devices, chat playlist sync, ensemble, song requests) also work in cross-world parties, and react to party changes right away.",
+            ],
+            Removed: []),
         new("1.15.0.188", "2026-12-10",
             Added:
             [

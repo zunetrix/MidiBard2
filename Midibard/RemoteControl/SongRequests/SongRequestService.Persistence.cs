@@ -11,7 +11,8 @@ namespace MidiBard.RemoteControl;
 
 // Keeps the open requests if the game restarts: the queue is saved in the playlist database (one document
 // per character) each time it changes, and restored on the next start. A restored queue with pending
-// requests comes back paused: the performer keeps it or starts a new one.
+// requests comes back on hold (in memory, apart from the performer's QueuePaused): the performer keeps it
+// or starts a new one.
 internal sealed partial class SongRequestService : IDisposable
 {
     private readonly DatabaseAccessor _database;
@@ -26,7 +27,10 @@ internal sealed partial class SongRequestService : IDisposable
     private volatile SongRequestRestoredResponse? _restored;
     private bool _disposed;
 
-    /// <summary>A queue restored from the last session that waits for <see cref="KeepRestoredQueue"/> or <see cref="StartNewQueue"/>.</summary>
+    /// <summary>
+    /// A queue restored from the last session that waits for <see cref="KeepRestoredQueue"/> or
+    /// <see cref="StartNewQueue"/>. While it waits, no request plays (see <see cref="IsQueueOnHold"/>).
+    /// </summary>
     public SongRequestRestoredResponse? Restored => _restored;
 
     [AutoPostConstruct]
@@ -40,19 +44,20 @@ internal sealed partial class SongRequestService : IDisposable
         _ = DalamudApi.Framework.RunOnFrameworkThread(OnLogin);
     }
 
-    /// <summary>Keeps the restored queue and resumes it.</summary>
+    /// <summary>Keeps the restored queue: it plays again, unless the performer paused the queue.</summary>
     public void KeepRestoredQueue()
     {
         if (_restored == null)
             return;
 
         _restored = null;
-        UpdateOptions(options => options.QueuePaused = false);
+        Queue.NotifyChanged();
+        TryAutoStart();
     }
 
     /// <summary>
     /// Starts a new queue: pending requests, votes, the current request and the song and requester
-    /// cooldowns are dropped. Bans and settings stay. A queue paused by a restore is resumed.
+    /// cooldowns are dropped. Bans and settings stay (a paused queue stays paused). Ends the hold of a restored queue.
     /// </summary>
     public void StartNewQueue()
     {
@@ -66,7 +71,7 @@ internal sealed partial class SongRequestService : IDisposable
         if (_restored != null)
         {
             _restored = null;
-            UpdateOptions(options => options.QueuePaused = false);
+            Queue.NotifyChanged();
         }
 
         DalamudApi.PluginLog.Information("[SongRequests] Started a new request queue.");
@@ -193,7 +198,7 @@ internal sealed partial class SongRequestService : IDisposable
             return;
 
         _restored = new SongRequestRestoredResponse(pending, document.SavedAtUtc.ToString("O"));
-        _ = DalamudApi.Framework.RunOnFrameworkThread(() => UpdateOptions(options => options.QueuePaused = true));
+        Queue.NotifyChanged();
     }
 
     public void Dispose()

@@ -222,12 +222,12 @@ export class RequestsManager extends Component {
             h("p", null,
                 h("strong", null, "Queue restored from the last session: "),
                 restored.count + (restored.count === 1 ? " request" : " requests")
-                    + " (saved " + (isNaN(savedAt) ? restored.savedAt : savedAt.toLocaleString()) + "). It is paused."),
+                    + " (saved " + (isNaN(savedAt) ? restored.savedAt : savedAt.toLocaleString()) + "). It waits until you keep it or start a new one."),
             h("button", {
                 type: "button",
                 class: "primary",
                 disabled: busy,
-                onClick: () => this.act("request-keep", "/keep-restored", {}, "Queue resumed.")
+                onClick: () => this.act("request-keep", "/keep-restored", {}, "Restored queue kept.")
             }, "Continue this queue"),
             h("button", {
                 type: "button",
@@ -296,6 +296,7 @@ export class RequestsManager extends Component {
                             voting ? h("td", null, item.votes || "-") : null,
                             h("td", null,
                                 settings.queuePaused ? "paused"
+                                    : requests.restored ? "on hold"
                                     : settings.queueOrder === "Random" && !item.pinned ? "random"
                                         : formatStartsIn(item.startsInMs)),
                             h("td", { class: "action-column" },

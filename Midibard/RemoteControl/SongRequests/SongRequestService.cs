@@ -68,8 +68,14 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
     /// <summary>Play only requests: when the queue is empty, playback stops instead of continuing the playlist.</summary>
     public bool IsRequestsOnly => Options.Enabled && Options.RequestsOnly;
 
-    /// <summary>Requests are on and the queue is not paused: requests play on their own.</summary>
-    public bool IsQueueRunning => Options.Enabled && !Options.QueuePaused;
+    /// <summary>
+    /// No request plays on its own: the performer paused the queue, or a queue restored from the last
+    /// session waits for the performer (<see cref="Restored"/>).
+    /// </summary>
+    public bool IsQueueOnHold => Options.QueuePaused || _restored != null;
+
+    /// <summary>Requests are on and the queue is not on hold: requests play on their own.</summary>
+    public bool IsQueueRunning => Options.Enabled && !IsQueueOnHold;
 
     // 1 while an auto-start is loading, so two quick requests start only one song.
     private int _autoStarting;
@@ -84,7 +90,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
     private void TryAutoStart(bool logRefusal)
     {
         var options = Options;
-        if (!options.Enabled || options.QueuePaused || Queue.Count == 0)
+        if (!options.Enabled || IsQueueOnHold || Queue.Count == 0)
             return;
 
         if (Interlocked.Exchange(ref _autoStarting, 1) == 1)
@@ -169,7 +175,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
     /// </summary>
     public int? TryTakeNextRequestIndex()
     {
-        if (!Options.Enabled || Options.QueuePaused || Queue.Count == 0)
+        if (!IsQueueRunning || Queue.Count == 0)
             return null;
 
         var playlist = _navigator.CurrentPlaylist;
@@ -726,7 +732,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
             // Only sent when the performer chose to show it; otherwise it never leaves this machine.
             options.Enabled && ShowLocationOnPage ? options.PerformanceLocation : null,
             // The pause is the performer's business: the page only stops promising start times.
-            !(options.Enabled && options.QueuePaused),
+            !(options.Enabled && IsQueueOnHold),
             options.QueueOrder);
     }
 

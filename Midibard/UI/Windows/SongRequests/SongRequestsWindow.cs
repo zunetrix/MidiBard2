@@ -247,7 +247,7 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
         ImUi.ToolTip("When the queue is empty or paused, stop after each song instead of continuing the playlist.");
     }
 
-    // A queue restored from the last session: it stays paused until the performer keeps it or starts a new one.
+    // A queue restored from the last session: it stays on hold until the performer keeps it or starts a new one.
     private void DrawRestoredNotice(SongRequestAdminStateResponse state)
     {
         if (state.Restored is not { } restored)
@@ -260,11 +260,11 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
         ImUi.TextIcon(FontAwesomeIcon.History, ImUi.ToneColor(ImUiTone.Warning));
         ImGui.SameLine();
         ImGui.TextColored(ImUi.ToneColor(ImUiTone.Warning),
-            $"Queue restored from the last session: {restored.Count} {(restored.Count == 1 ? "request" : "requests")} (saved {savedAt}). It is paused.");
+            $"Queue restored from the last session: {restored.Count} {(restored.Count == 1 ? "request" : "requests")} (saved {savedAt}). It waits until you keep it or start a new one.");
 
         if (ImUi.ButtonStyled("Continue this queue", ImUiTone.Primary))
             _requests.KeepRestoredQueue();
-        ImUi.ToolTip("Keep the restored requests and resume the queue.");
+        ImUi.ToolTip("Keep the restored requests. They play again, unless you paused the queue.");
 
         ImGui.SameLine();
         if (ImUi.ButtonStyled("Start a new queue"))

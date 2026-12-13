@@ -215,8 +215,8 @@ internal sealed partial class SongRequestsWindow
             }
 
             ImGui.TableNextColumn();
-            if (Options.QueuePaused)
-                ImUi.TextMuted("paused");
+            if (_requests.IsQueueOnHold)
+                ImUi.TextMuted(Options.QueuePaused ? "paused" : "on hold");
             else if (Options.QueueOrder == SongRequestQueueOrder.Random && !item.Pinned)
                 ImUi.TextMuted("random");
             else

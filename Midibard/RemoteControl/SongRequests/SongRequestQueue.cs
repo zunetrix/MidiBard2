@@ -45,6 +45,8 @@ internal enum SongRequestVoteResult
     Unvoted,
     NotFound,
     Disabled,
+    /// <summary>People can't vote for their own requests.</summary>
+    OwnRequest,
 }
 
 /// <summary>Everything the queue keeps between sessions (see <see cref="SongRequestQueue.ExportState"/>).</summary>
@@ -459,8 +461,11 @@ internal sealed class SongRequestQueue
         {
             if (!_votingEnabled)
                 return SongRequestVoteResult.Disabled;
-            if (!_entries.Any(entry => entry.RequestId == requestId))
+            var entry = _entries.Find(item => item.RequestId == requestId);
+            if (entry == null)
                 return SongRequestVoteResult.NotFound;
+            if (entry.RequesterId == requesterId)
+                return SongRequestVoteResult.OwnRequest;
 
             SongRequestVoteResult result;
             if (_voteByRequester.TryGetValue(requesterId, out var current) && current == requestId)

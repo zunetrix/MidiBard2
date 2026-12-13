@@ -155,6 +155,18 @@ public class SongRequestQueueTests
     }
 
     [Fact]
+    public void Nobody_votes_for_their_own_request()
+    {
+        var queue = new SongRequestQueue();
+        queue.Configure(SongRequestQueueOrder.Arrival, true, 2);
+        var a = Add(queue, "A");
+
+        queue.Vote(a.RequestId, "A").ShouldBe(SongRequestVoteResult.OwnRequest);
+        queue.VoteOf("A").ShouldBeNull();
+        queue.VoteCounts().ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Voting_off_refuses_votes_and_turning_it_off_drops_them()
     {
         var queue = new SongRequestQueue();

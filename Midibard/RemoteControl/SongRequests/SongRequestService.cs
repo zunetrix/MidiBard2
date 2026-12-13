@@ -440,6 +440,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         {
             SongRequestVoteResult.Disabled => throw new RemoteControlException(403, "voting_disabled", "Voting is turned off by the performer."),
             SongRequestVoteResult.NotFound => throw new RemoteControlException(404, "request_not_found", "That request has already been played."),
+            SongRequestVoteResult.OwnRequest => throw new RemoteControlException(409, "own_request", "You can't vote for your own request."),
             _ => Task.CompletedTask,
         };
     }

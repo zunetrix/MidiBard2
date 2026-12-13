@@ -4,7 +4,7 @@ import { formatStartsIn, formatTime, formatWait } from "/shared/format.js";
 import { isTransient, postJson, requestJson, sleep } from "/shared/http.js";
 import { readFiltersFromUrl, writeFiltersToUrl } from "/shared/song-filters.js";
 import { SongTable, TagChips, appendTagFilter } from "/shared/song-table.js";
-import { ErrorBanner, ProgressBar, Toasts, Topbar, pushToast } from "/shared/ui.js";
+import { ConnectionStatus, ErrorBanner, ProgressBar, Toasts, pushToast } from "/shared/ui.js";
 
 const PUBLIC_API = "/api/requests/v1";
 const REQUESTER_ID_KEY = "midibard.requests.id";
@@ -43,7 +43,7 @@ function interpolatedPosition(nowPlaying, receivedAt, clock) {
     return Math.min(nowPlaying.durationMs, nowPlaying.positionMs + elapsed);
 }
 
-function NowPlayingPanel({ nowPlaying, receivedAt, clock, compact }) {
+function NowPlayingPanel({ nowPlaying, receivedAt, clock, compact, connectionState }) {
     const position = interpolatedPosition(nowPlaying, receivedAt, clock);
     return h("section", { class: "card request-now-playing" + (compact ? " compact" : "") },
         h("div", { class: "request-now-row" },
@@ -52,13 +52,18 @@ function NowPlayingPanel({ nowPlaying, receivedAt, clock, compact }) {
             h("div", { class: "request-now-text" },
                 h("p", { class: "eyebrow" }, nowPlaying?.state === "paused" ? "PAUSED" : "NOW PLAYING"),
                 h("h1", null, nowPlaying?.name || "Waiting for the next song"),
-                h("p", { class: "muted" },
-                    nowPlaying?.artist || (nowPlaying ? "" : "Pick something from the list below."),
-                    nowPlaying?.requestedBy
-                        ? h("span", { class: "requested-badge" + (nowPlaying.mine ? " mine" : "") },
-                            nowPlaying.mine ? "Your request" : "Requested by " + nowPlaying.requestedBy)
-                        : null)
-            )
+                nowPlaying?.artist || !nowPlaying
+                    ? h("p", { class: "muted" }, nowPlaying?.artist || "Pick something from the list below.")
+                    : null,
+                // Who asked gets its own line, so a long artist never pushes it out.
+                nowPlaying?.requestedBy
+                    ? h("p", { class: "request-now-requester" },
+                        h("span", { class: "requested-badge" + (nowPlaying.mine ? " mine" : "") },
+                            nowPlaying.mine ? "Your request" : "Requested by " + nowPlaying.requestedBy))
+                    : null
+            ),
+            // The page has no top bar: the live status sits in the corner of the now-playing card.
+            h(ConnectionStatus, { state: connectionState })
         ),
         nowPlaying
             ? h("div", { class: "request-progress" },
@@ -90,6 +95,9 @@ class RequestPage extends Component {
             sortAscending: true,
             busySongId: null,
             busyRequestId: null,
+            // Request whose ⋯ menu is open (own requests: move, cancel), and where it is drawn.
+            queueMenuId: null,
+            queueMenuPosition: null,
             connectionState: "online",
             clock: Date.now(),
             error: null,
@@ -107,11 +115,58 @@ class RequestPage extends Component {
     componentDidMount() {
         this.ticker = setInterval(() => this.setState({ clock: Date.now() }), 1000);
         this.poll(++this.pollGeneration);
+        document.addEventListener("pointerdown", this.onDocumentPointerDown);
+        document.addEventListener("keydown", this.onDocumentKeyDown);
+        // Capture: also the scrolling queue list. The menu is placed once, so it closes instead of drifting.
+        document.addEventListener("scroll", this.closeQueueMenu, true);
+        window.addEventListener("resize", this.closeQueueMenu);
     }
 
     componentWillUnmount() {
         this.pollGeneration++;
         if (this.ticker) clearInterval(this.ticker);
+        document.removeEventListener("pointerdown", this.onDocumentPointerDown);
+        document.removeEventListener("keydown", this.onDocumentKeyDown);
+        document.removeEventListener("scroll", this.closeQueueMenu, true);
+        window.removeEventListener("resize", this.closeQueueMenu);
+    }
+
+    // The ⋯ menu closes on a click outside it, Escape, scrolling or resizing.
+    closeQueueMenu = () => {
+        if (this.state.queueMenuId != null) {
+            this.setState({ queueMenuId: null, queueMenuPosition: null });
+        }
+    };
+
+    onDocumentPointerDown = event => {
+        if (!event.target.closest(".queue-menu-anchor")) this.closeQueueMenu();
+    };
+
+    onDocumentKeyDown = event => {
+        if (event.key === "Escape") this.closeQueueMenu();
+    };
+
+    /**
+     * Opens the ⋯ menu of a request under its button (above it near the bottom of the window). The menu is
+     * fixed to the window, so the scrolling queue list does not cut it off.
+     */
+    toggleQueueMenu(requestId, button) {
+        if (this.state.queueMenuId === requestId) {
+            this.closeQueueMenu();
+            return;
+        }
+
+        const rect = button.getBoundingClientRect();
+        const menuHeight = 150;
+        const openUp = rect.bottom + menuHeight + 8 > window.innerHeight && rect.top > menuHeight + 8;
+        this.setState({
+            queueMenuId: requestId,
+            queueMenuPosition: {
+                right: Math.max(8, window.innerWidth - rect.right),
+                top: openUp ? null : rect.bottom + 4,
+                bottom: openUp ? window.innerHeight - rect.top + 4 : null
+            }
+        });
     }
 
     buildColumns() {
@@ -462,60 +517,109 @@ class RequestPage extends Component {
             this.renderQueueRules(state),
             queue.length
                 ? h("ol", { class: "queue-list" },
-                    queue.map(item => h("li", { key: item.requestId, class: "queue-item" + (item.mine ? " mine" : "") },
-                        h("span", { class: "queue-position", title: item.pinned ? "Picked by the performer: plays next" : null },
-                            item.pinned ? "📌" : item.position),
-                        h("div", { class: "queue-text" },
-                            h("strong", { title: item.name }, item.name),
-                            item.artist ? h("small", { title: item.artist }, item.artist) : null,
-                            h("span", {
-                                class: "queue-requester",
-                                title: "Requested by " + (item.mine ? "you" : item.requestedBy)
-                            },
-                                "Requested by ",
-                                h("b", null, item.mine ? "you" : item.requestedBy))),
-                        h("div", { class: "queue-meta" },
-                            this.queueEta(state, item)
-                                ? h("span", { class: "queue-eta" }, this.queueEta(state, item))
-                                : null,
-                            limits.allowVoting
-                                ? h("button", {
-                                    type: "button",
-                                    class: "vote-button" + (item.votedByMe ? " voted" : ""),
-                                    title: item.votedByMe ? "Take your vote back" : "Vote for this song to play next",
-                                    "aria-pressed": item.votedByMe ? "true" : "false",
-                                    disabled: this.state.busyRequestId === item.requestId,
-                                    onClick: () => this.vote(item)
-                                }, "▲ " + (item.votes || 0))
-                                : null,
-                            item.mine && canReorder && mineIds.length > 1
-                                ? h("span", { class: "own-move" },
-                                    h("button", {
-                                        type: "button",
-                                        class: "link-button",
-                                        title: "Play this one before your previous request",
-                                        disabled: this.state.busyRequestId === item.requestId || item.pinned || mineIds[0] === item.requestId,
-                                        onClick: () => this.moveOwnRequest(item, -1)
-                                    }, "↑"),
-                                    h("button", {
-                                        type: "button",
-                                        class: "link-button",
-                                        title: "Play this one after your next request",
-                                        disabled: this.state.busyRequestId === item.requestId || item.pinned || mineIds[mineIds.length - 1] === item.requestId,
-                                        onClick: () => this.moveOwnRequest(item, 1)
-                                    }, "↓"))
-                                : null,
-                            item.mine && limits.allowCancelOwnRequests
-                                ? h("button", {
-                                    type: "button",
-                                    class: "link-button danger",
-                                    disabled: this.state.busyRequestId === item.requestId,
-                                    onClick: () => this.cancelRequest(item)
-                                }, "Cancel")
-                                : null)
-                    )))
+                    queue.map(item => this.renderQueueItem(state, item, mineIds, canReorder)))
                 : h("p", { class: "empty" }, "Nothing queued yet. Be the first!")
         );
+    }
+
+    /**
+     * One queued request in two lines: position, song and ETA, then "artist · by name". On the right,
+     * one control: the vote pill on other people's requests, or a ⋯ menu (move, cancel) on your own.
+     */
+    renderQueueItem(state, item, mineIds, canReorder) {
+        const limits = state.limits || {};
+        const busy = this.state.busyRequestId === item.requestId;
+        const eta = this.queueEta(state, item);
+        const voting = !!limits.allowVoting;
+        const movable = item.mine && canReorder && mineIds.length > 1;
+        const cancelable = item.mine && limits.allowCancelOwnRequests;
+
+        let control = null;
+        if (item.mine && (movable || cancelable)) {
+            control = this.renderQueueMenu(item, mineIds, movable, cancelable, busy);
+        } else if (voting && !item.mine) {
+            control = h("button", {
+                type: "button",
+                class: "vote-button" + (item.votedByMe ? " voted" : ""),
+                title: item.votedByMe ? "Take your vote back" : "Vote for this song to play next",
+                "aria-pressed": item.votedByMe ? "true" : "false",
+                disabled: busy,
+                onClick: () => this.vote(item)
+            }, "▲ " + (item.votes || 0));
+        }
+
+        return h("li", { key: item.requestId, class: "queue-item" + (item.mine ? " mine" : "") },
+            h("span", { class: "queue-position", title: item.pinned ? "Picked by the performer: plays next" : null },
+                item.pinned ? "📌" : item.position),
+            h("div", { class: "queue-text" },
+                h("div", { class: "queue-title-row" },
+                    h("strong", { title: item.name }, item.name),
+                    eta ? h("span", { class: "queue-eta" }, eta) : null),
+                item.artist ? h("span", { class: "queue-artist", title: item.artist }, item.artist) : null,
+                h("span", { class: "queue-requester", title: "Requested by " + (item.mine ? "you" : item.requestedBy) },
+                    h("span", { class: "queue-requester-name" }, "by ", h("b", null, item.mine ? "you" : item.requestedBy)),
+                    // Your own request can't be voted for by you, but you see how it is doing.
+                    voting && item.mine && item.votes > 0
+                        ? h("span", { class: "queue-own-votes", title: "Votes from other people" }, "▲ " + item.votes)
+                        : null)),
+            control ? h("div", { class: "queue-control" }, control) : null);
+    }
+
+    renderQueueMenu(item, mineIds, movable, cancelable, busy) {
+        const open = this.state.queueMenuId === item.requestId;
+        const position = this.state.queueMenuPosition || {};
+        const run = action => {
+            this.closeQueueMenu();
+            action();
+        };
+        return h("div", { class: "queue-menu-anchor" },
+            h("button", {
+                type: "button",
+                class: "queue-menu-button" + (open ? " open" : ""),
+                title: "Your request: move or cancel",
+                "aria-label": "Request options",
+                "aria-haspopup": "menu",
+                "aria-expanded": open ? "true" : "false",
+                disabled: busy,
+                onClick: event => this.toggleQueueMenu(item.requestId, event.currentTarget)
+            }, "⋯"),
+            open
+                ? h("div", {
+                    class: "queue-menu",
+                    role: "menu",
+                    style: {
+                        right: position.right + "px",
+                        top: position.top != null ? position.top + "px" : "auto",
+                        bottom: position.bottom != null ? position.bottom + "px" : "auto"
+                    }
+                },
+                    movable
+                        ? h("button", {
+                            type: "button",
+                            role: "menuitem",
+                            title: "Play this one before your previous request",
+                            disabled: item.pinned || mineIds[0] === item.requestId,
+                            onClick: () => run(() => this.moveOwnRequest(item, -1))
+                        }, h("span", { class: "queue-menu-icon" }, "↑"), "Play earlier")
+                        : null,
+                    movable
+                        ? h("button", {
+                            type: "button",
+                            role: "menuitem",
+                            title: "Play this one after your next request",
+                            disabled: item.pinned || mineIds[mineIds.length - 1] === item.requestId,
+                            onClick: () => run(() => this.moveOwnRequest(item, 1))
+                        }, h("span", { class: "queue-menu-icon" }, "↓"), "Play later")
+                        : null,
+                    cancelable
+                        ? h("button", {
+                            type: "button",
+                            role: "menuitem",
+                            class: "danger",
+                            onClick: () => run(() => this.cancelRequest(item))
+                        }, h("span", { class: "queue-menu-icon" }, "✕"), "Cancel request")
+                        : null)
+                : null);
     }
 
     renderYou(state) {
@@ -545,21 +649,16 @@ class RequestPage extends Component {
 
     render() {
         const { state, catalog } = this.state;
-        const topbar = h(Topbar, {
-            title: "Song Requests",
-            links: [{ href: "/request", label: "Requests", active: true }],
-            connectionState: state ? this.state.connectionState : null
-        });
-
+        // No top bar: this is the only page the public sees; the connection status is on the now-playing card.
         if (!state) {
-            return h("div", null, topbar,
+            return h("div", null,
                 h("main", { class: "page request-page" },
                     h(ErrorBanner, { message: this.state.error, onDismiss: () => this.setState({ error: null }) }),
                     h("div", { class: "card loading" }, "Connecting...")));
         }
 
         if (!state.enabled) {
-            return h("div", null, topbar,
+            return h("div", null,
                 h("main", { class: "page request-page" },
                     h("section", { class: "card closed-card" },
                         h("div", { class: "closed-icon", "aria-hidden": "true" }, "♪"),
@@ -567,7 +666,7 @@ class RequestPage extends Component {
                         h("p", { class: "muted" }, "The performer is not taking requests right now. This page updates by itself when they open."))));
         }
 
-        return h("div", null, topbar,
+        return h("div", null,
             h("main", { class: "page request-page" },
                 h(Toasts, { toasts: this.state.toasts }),
                 h(ErrorBanner, { message: this.state.error, onDismiss: () => this.setState({ error: null }) }),
@@ -584,7 +683,8 @@ class RequestPage extends Component {
                 h(NowPlayingPanel, {
                     nowPlaying: state.nowPlaying,
                     receivedAt: this.state.stateReceivedAt,
-                    clock: this.state.clock
+                    clock: this.state.clock,
+                    connectionState: this.state.connectionState
                 }),
 
                 h("div", { class: "request-layout" },

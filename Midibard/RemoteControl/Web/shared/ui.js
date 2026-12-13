@@ -25,15 +25,21 @@ export function Topbar({ title = "MidiBard 2", subtitle = null, links = [], conn
                 class: link.active ? "active" : ""
             }, link.label)),
             right,
-            connectionState == null ? null : h("span", { class: "connection " + connectionState },
-                h("i", null),
-                connectionState === "online"
-                    ? "Connected"
-                    : connectionState === "reconnecting"
-                        ? "Reconnecting"
-                        : "Disconnected")
+            h(ConnectionStatus, { state: connectionState })
         )
     );
+}
+
+/** Dot and word for the live connection to the plugin ("online", "reconnecting", anything else = disconnected). */
+export function ConnectionStatus({ state }) {
+    if (state == null) return null;
+    return h("span", { class: "connection " + state },
+        h("i", null),
+        state === "online"
+            ? "Connected"
+            : state === "reconnecting"
+                ? "Reconnecting"
+                : "Disconnected");
 }
 
 export function ErrorBanner({ message, onDismiss }) {

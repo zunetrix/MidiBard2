@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Text;
@@ -31,7 +32,6 @@ internal partial class LyricsEditorWindow
     private bool _scrollToSelected;
 
     private string _pasteText = "";
-    private string _performerSearch = "";
     private int _shiftMs = 100;
     private bool _shiftFromSelected;
 
@@ -210,6 +210,7 @@ internal partial class LyricsEditorWindow
         Action? deferred = null;
         var chatCommand = _config.LyricsChatTarget.ToChatCommand();
         var mono = UiBuilder.MonoFont;
+        var candidates = GetPerformerCandidates();
 
         const ImGuiTableFlags flags = ImGuiTableFlags.ScrollY | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV
                                       | ImGuiTableFlags.Resizable | ImGuiTableFlags.SizingFixedFit;
@@ -262,18 +263,7 @@ internal partial class LyricsEditorWindow
             var performerText = string.Join(", ", performers);
 
             ImGui.TableNextColumn();
-            ImGui.SetNextItemWidth(-iconWidth - spacingX);
-            TrackTextEdit(ImGui.InputTextWithHint("##performer", Language.lyrics_editor_performer_hint, ref performerText, 200),
-                () => entry.Text = LyricLine.Join(performerText, lyric));
-            // built only when hovered: the argument would be evaluated every frame for every row
-            if (ImGui.IsItemHovered())
-            {
-                ImUi.ToolTip(performers.Length == 0
-                    ? Language.lyrics_editor_performer_empty
-                    : string.Format(Language.lyrics_editor_performer_posted_by, string.Join(", ", performers)) + LinkedMembersNote(performers));
-            }
-            ImGui.SameLine();
-            DrawPerformerPicker(entry, performers, lyric);
+            DrawPerformerCombo(entry, performers, lyric, candidates);
 
             ImGui.TableNextColumn();
             var message = $"{chatCommand}{LyricsPlayer.FormatLyric(lyric)}";
@@ -361,69 +351,72 @@ internal partial class LyricsEditorWindow
         }
     }
 
-    /// <summary>A picker with the party members, next to the performer field.</summary>
-    private void DrawPerformerPicker(LyricEntry entry, string[] performers, string lyric)
+    /// <summary>The characters a line can be given to: the party, then the configured characters, with the local player.</summary>
+    private List<PerformerCandidate> GetPerformerCandidates()
     {
-        if (ImUi.IconButton(FontAwesomeIcon.Users, "##pickPerformer", Language.lyrics_editor_pick_performers))
-            ImGui.OpenPopup("##performerPicker");
-
-        using var popup = ImRaii.Popup("##performerPicker");
-        if (!popup) return;
-
-        if (ImGui.IsWindowAppearing())
-        {
-            _performerSearch = "";
-            ImGui.SetKeyboardFocusHere();
-        }
-        ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 200);
-        var enter = ImGui.InputTextWithHint("##performerSearch", Language.lyrics_editor_performer_search, ref _performerSearch, 64, ImGuiInputTextFlags.EnterReturnsTrue);
-        if (enter) ImGui.SetKeyboardFocusHere(-1); // keep typing after Enter
-
-        if (ImGui.Selectable($"{Language.lyrics_editor_performer_leader}##performerLeader", performers.Length == 0))
-            Mutate(() => entry.Text = LyricLine.Join("", lyric));
-
         // the same characters as the ensemble track assignment: the party, then the configured characters
         var candidates = PerformerCandidates.Get(_config, includeConfigured: true);
         var self = DalamudApi.PlayerState.CharacterName;
         if (!string.IsNullOrEmpty(self) && !candidates.Any(c => c.Name == self))
             candidates.Insert(0, new PerformerCandidate(0, self, "", true));
+        return candidates.OrderByDescending(c => c.InParty).ToList();
+    }
 
-        var search = _performerSearch.Trim();
-        var shown = candidates
-            .Where(c => search.Length == 0 || c.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(c => c.InParty)
-            .ToList();
-
-        var inParty = true;
-        ImGui.Separator();
-        using var list = ImRaii.Child("##performerList", new Vector2(ImGuiHelpers.GlobalScale * 200,
-            Math.Min(shown.Count + 1, 10) * ImGui.GetTextLineHeightWithSpacing()), false);
-        for (var n = 0; n < shown.Count; n++)
+    /// <summary>
+    /// Multi-select of who posts the line. None checked = the leader. The line's performers that are none of the
+    /// candidates (written in the file) are listed too, checked, so they can be removed.
+    /// </summary>
+    private void DrawPerformerCombo(LyricEntry entry, string[] performers, string lyric, List<PerformerCandidate> candidates)
+    {
+        var names = new List<string>(candidates.Count + performers.Length);
+        var options = new List<ImUi.MultiComboOption>(candidates.Count + performers.Length);
+        foreach (var candidate in candidates)
         {
-            var candidate = shown[n];
-            if (inParty && !candidate.InParty)
-            {
-                inParty = false;
-                ImGui.Separator();
-                ImUi.TextMuted(Language.lyrics_editor_other_characters);
-            }
-
-            var named = LyricLine.NamesCharacter(performers, candidate.Name);
-            using var color = ImRaii.PushColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], !candidate.InParty && !named);
-            var clicked = ImGui.Selectable($"{candidate.DisplayName}##{candidate.Cid}_{candidate.Name}", named, ImGuiSelectableFlags.DontClosePopups);
-            if (!clicked && !(enter && n == 0))
-                continue;
-
-            var updated = named
-                ? performers.Where(p => !LyricLine.NamesCharacter(p, candidate.Name))
-                : performers.Append(candidate.Name);
-            var text = LyricLine.Join(string.Join(",", updated), lyric);
-            Mutate(() => entry.Text = text);
-            performers = LyricLine.Split(text).Performers;
+            names.Add(candidate.Name);
+            options.Add(new ImUi.MultiComboOption(
+                candidate.DisplayName,
+                LyricLine.NamesCharacter(performers, candidate.Name),
+                Tooltip: candidate.InParty ? null : Language.lyrics_editor_other_characters));
+        }
+        foreach (var performer in performers)
+        {
+            if (candidates.Any(c => LyricLine.NamesCharacter(performer, c.Name))) continue;
+            names.Add(performer);
+            options.Add(new ImUi.MultiComboOption(performer, true));
         }
 
-        if (shown.Count == 0)
-            ImUi.TextMuted(candidates.Count == 0 ? Language.lyrics_editor_no_characters : Language.lyrics_editor_no_match);
+        var min = ImGui.GetCursorScreenPos();
+        ImGui.SetNextItemWidth(-1);
+        var size = new Vector2(ImGui.CalcItemWidth(), ImGui.GetFrameHeight());
+        var toggled = ImUi.MultiSearchCombo("##performers", options,
+            placeholder: Language.lyrics_editor_performer_leader,
+            searchHint: Language.lyrics_editor_performer_search,
+            showAll: false);
+
+        // the combo lists the names when more than one is checked: add who posts them (built only when hovered)
+        if (toggled.Count == 0 && ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(min, min + size))
+        {
+            var tooltip = performers.Length switch
+            {
+                0 => Language.lyrics_editor_performer_empty,
+                1 => string.Format(Language.lyrics_editor_performer_posted_by, performers[0]) + LinkedMembersNote(performers),
+                _ => LinkedMembersNote(performers).TrimStart('\n'),
+            };
+            if (tooltip.Length > 0) ImUi.ToolTip(tooltip);
+        }
+
+        if (toggled.Count == 0) return;
+
+        var updated = performers.ToList();
+        foreach (var index in toggled)
+        {
+            var name = names[index];
+            if (options[index].Checked)
+                updated.RemoveAll(p => p == name || LyricLine.NamesCharacter(p, name));
+            else
+                updated.Add(name);
+        }
+        Mutate(() => entry.Text = LyricLine.Join(string.Join(",", updated), lyric));
     }
 
     #endregion

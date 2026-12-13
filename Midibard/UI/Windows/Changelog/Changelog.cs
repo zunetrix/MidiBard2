@@ -11,6 +11,13 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.190", "2026-12-13",
+            Added: [],
+            Changed:
+            [
+                "Lyrics editor: who posts each line is picked from a searchable multi-select list (party and configured characters).",
+            ],
+            Removed: []),
         new("1.15.0.189", "2026-12-13",
             Added:
             [

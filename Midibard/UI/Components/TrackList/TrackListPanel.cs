@@ -27,7 +27,7 @@ internal enum TrackListMode
 /// <summary>
 /// The track selector: the tracks of the loaded song, in one list (it replaces the main window's Track Selection
 /// and the Ensemble panel). Solo players check the tracks they play; the party leader assigns the tracks to the
-/// performers, under the ensemble toolbar. Drawn in the main window, or for the ensemble in
+/// performers, under the ensemble toolbar. Drawn in the main window, or in
 /// <see cref="TrackListWindow"/>. Track details are in the tooltip of each track name.
 /// </summary>
 internal sealed partial class TrackListPanel
@@ -76,13 +76,16 @@ internal sealed partial class TrackListPanel
     /// <summary>True when there is something to list (a song is loaded).</summary>
     public bool HasContent => _session.IsLoaded && (_session.Current?.TrackInfos?.Length ?? 0) > 0;
 
+    /// <summary>The list has a header line: the party leader's ensemble toolbar.</summary>
+    public bool HasHeader => Mode == TrackListMode.Ensemble;
+
     /// <summary>
-    /// The buttons that go on the list's header line: the ensemble toolbar for the party leader, nothing in solo.
+    /// The header line: the ensemble toolbar for the party leader, nothing in solo (<see cref="HasHeader"/>).
     /// Drawn on the current line.
     /// </summary>
-    public void DrawToolbar()
+    public void DrawHeader()
     {
-        if (Mode != TrackListMode.Ensemble) return;
+        if (!HasHeader) return;
 
         using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, ImGuiHelpers.ScaledVector2(4, 4));
         DrawEnsembleToolbar();

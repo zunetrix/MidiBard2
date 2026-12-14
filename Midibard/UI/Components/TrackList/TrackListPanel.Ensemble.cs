@@ -140,11 +140,14 @@ internal sealed partial class TrackListPanel
             }
         }
 
-        // JSON Config popup button
+        // Track assignment button: its icon and tooltip tell where the assignment came from (JSON file, default
+        // performer, rules, track status); its popup has the JSON config file actions and the compensation.
         ImGui.SameLine();
-        using (ImRaii.Disabled(isEnsembleButtonsDisabled || !hasConfigFile))
+        var assignSource = _session.IsLoaded ? _midiFileConfigManager.TrackAssignSource : TrackAssignSource.None;
+        var (assignIcon, assignLabel) = TrackAssignSourceInfo(assignSource);
+        using (ImRaii.Disabled(isEnsembleButtonsDisabled))
         {
-            if (ImUi.IconButton(FontAwesomeIcon.SlidersH, "##EnsembleJsonConfig", Language.tracklist_json_config, size: Style.Dimensions.ButtonLarge))
+            if (ImUi.IconButton(assignIcon, "##EnsembleJsonConfig", $"{assignLabel}\n{Language.tracklist_json_config}", size: Style.Dimensions.ButtonLarge))
                 ImGui.OpenPopup("##popupEnsembleJsonConfig");
         }
 
@@ -153,36 +156,39 @@ internal sealed partial class TrackListPanel
 
             if (ImGui.BeginPopup("##popupEnsembleJsonConfig"))
             {
-                if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##popOpenConfigFolder", Language.ensemble_action_open_midi_config_dir, size: Style.Dimensions.ButtonLarge))
+                ImUi.TextMuted(assignLabel);
+                ImGui.Separator();
+
+                if (assignSource == TrackAssignSource.DefaultPerformer &&
+                    ImUi.IconMenuItem(FontAwesomeIcon.Undo, Language.tracklist_reset_default_performer))
+                {
+                    _midiFileConfigManager.ResetDefaultPerformer();
+                }
+
+                if (ImUi.IconMenuItem(FontAwesomeIcon.FolderOpen, Language.tracklist_config_open_folder, hasConfigFile, Language.ensemble_action_open_midi_config_dir))
                 {
                     var fileInfo = _midiFileConfigManager.GetMidiConfigFileInfo(_session.Current.FilePath);
                     WindowsApi.OpenFolder(fileInfo.Directory.FullName);
-                    ImGui.CloseCurrentPopup();
                 }
 
-                if (ImUi.IconButton(FontAwesomeIcon.Edit, "##popOpenConfigFile", Language.ensemble_action_open_midi_config_file, size: Style.Dimensions.ButtonLarge))
+                if (ImUi.IconMenuItem(FontAwesomeIcon.Edit, Language.tracklist_config_edit_file, hasConfigFile, Language.ensemble_action_open_midi_config_file))
                 {
                     var fileInfo = _midiFileConfigManager.GetMidiConfigFileInfo(_session.Current.FilePath);
                     WindowsApi.OpenFile(fileInfo.FullName);
-                    ImGui.CloseCurrentPopup();
                 }
 
-                if (ImUi.IconButton(FontAwesomeIcon.Cogs, "##popInstrumentCompensation", Language.tracklist_instrument_compensation, size: Style.Dimensions.ButtonLarge))
+                if (ImUi.IconMenuItem(FontAwesomeIcon.Cogs, Language.tracklist_config_compensation, tooltip: Language.tracklist_instrument_compensation))
                 {
                     _windows.Toggle<InstrumentCompensationWindow>();
-                    ImGui.CloseCurrentPopup();
                 }
 
-                if (ImUi.IconButton(FontAwesomeIcon.TrashAlt, "##popDeleteConfig", Language.ensemble_action_delete_config, size: Style.Dimensions.ButtonLarge))
+                if (ImUi.IconMenuItem(FontAwesomeIcon.TrashAlt, Language.tracklist_config_delete, hasConfigFile, Language.ensemble_action_delete_config) &&
+                    _session.IsLoaded)
                 {
-                    if (_session.IsLoaded)
-                    {
-                        _midiFileConfigManager.GetMidiConfigFileInfo(_session.Current.FilePath).Delete();
-                        _session.Current.MidiFileConfig = _midiFileConfigManager.GetMidiConfigFromTrack(_session.Current.TrackInfos);
-                        _session.Current.MidiFileConfig = _session.Current.ReloadMidiFileConfig(_session.Current.MidiFileConfig);
-                        _ipcProvider.UpdateInstrument(false);
-                    }
-                    ImGui.CloseCurrentPopup();
+                    _midiFileConfigManager.GetMidiConfigFileInfo(_session.Current.FilePath).Delete();
+                    _session.Current.MidiFileConfig = _midiFileConfigManager.GetMidiConfigFromTrack(_session.Current.TrackInfos);
+                    _session.Current.MidiFileConfig = _session.Current.ReloadMidiFileConfig(_session.Current.MidiFileConfig);
+                    _ipcProvider.UpdateInstrument(false);
                 }
 
                 ImGui.EndPopup();
@@ -226,30 +232,18 @@ internal sealed partial class TrackListPanel
             _ipcProvider.SyncAllSettings();
         }
 
-        ImGui.SameLine();
-        DrawTrackAssignSourceButton(isEnsembleButtonsDisabled);
     }
 
-    /// <summary>
-    /// Where the track assignment came from (JSON file, default performer, rules, track status), always shown.
-    /// With the default performer, a click resets it.
-    /// </summary>
-    private void DrawTrackAssignSourceButton(bool isEnsembleButtonsDisabled)
+    /// <summary>The icon and description of where the track assignment came from (first line only).</summary>
+    private static (FontAwesomeIcon Icon, string Label) TrackAssignSourceInfo(TrackAssignSource source) => source switch
     {
-        var assignSource = _midiFileConfigManager.TrackAssignSource;
-        var (icon, label) = assignSource switch
-        {
-            TrackAssignSource.JsonFile => (FontAwesomeIcon.FileCode, Language.tracklist_assign_json),
-            TrackAssignSource.DefaultPerformer => (FontAwesomeIcon.UsersLine, Language.tracklist_assign_default_performer),
-            TrackAssignSource.Rules => (FontAwesomeIcon.UserCog, Language.tracklist_assign_rules),
-            TrackAssignSource.TrackStatus => (FontAwesomeIcon.CheckSquare, Language.tracklist_assign_track_status),
-            _ => (FontAwesomeIcon.QuestionCircle, Language.tracklist_assign_none),
-        };
-
-        var canReset = assignSource == TrackAssignSource.DefaultPerformer && !isEnsembleButtonsDisabled;
-        if (ImUi.IconButton(icon, "##btnTrackAssignSource", label, size: Style.Dimensions.ButtonLarge) && canReset)
-            _midiFileConfigManager.ResetDefaultPerformer();
-    }
+        TrackAssignSource.JsonFile => (FontAwesomeIcon.FileCode, Language.tracklist_assign_json),
+        // the label's second line was "click to reset": the popup has a reset button instead
+        TrackAssignSource.DefaultPerformer => (FontAwesomeIcon.UsersLine, Language.tracklist_assign_default_performer.Split('\n')[0]),
+        TrackAssignSource.Rules => (FontAwesomeIcon.UserCog, Language.tracklist_assign_rules),
+        TrackAssignSource.TrackStatus => (FontAwesomeIcon.CheckSquare, Language.tracklist_assign_track_status),
+        _ => (FontAwesomeIcon.SlidersH, Language.tracklist_assign_none),
+    };
 
     private void DrawEnsembleTracks(bool inline)
     {

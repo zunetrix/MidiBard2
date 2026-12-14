@@ -2730,13 +2730,6 @@ internal class Language
 
     internal static string backup_time_days
     { get { return ResourceManager.GetString("backup_time_days", resourceCulture); } }
-    internal static string tracklist_open_in_window
-    {
-        get
-        {
-            return ResourceManager.GetString("tracklist_open_in_window", resourceCulture);
-        }
-    }
     internal static string tracklist_show_here
     {
         get
@@ -2800,67 +2793,11 @@ internal class Language
             return ResourceManager.GetString("setting_perf_align_offset_tooltip", resourceCulture);
         }
     }
-    internal static string tracklist_popout_tooltip
-    {
-        get
-        {
-            return ResourceManager.GetString("tracklist_popout_tooltip", resourceCulture);
-        }
-    }
     internal static string main_tracks
     {
         get
         {
             return ResourceManager.GetString("main_tracks", resourceCulture);
-        }
-    }
-    internal static string tracklist_mode_ensemble
-    {
-        get
-        {
-            return ResourceManager.GetString("tracklist_mode_ensemble", resourceCulture);
-        }
-    }
-    internal static string tracklist_mode_solo
-    {
-        get
-        {
-            return ResourceManager.GetString("tracklist_mode_solo", resourceCulture);
-        }
-    }
-    internal static string tracklist_switch_to_solo
-    {
-        get
-        {
-            return ResourceManager.GetString("tracklist_switch_to_solo", resourceCulture);
-        }
-    }
-    internal static string tracklist_switch_to_ensemble
-    {
-        get
-        {
-            return ResourceManager.GetString("tracklist_switch_to_ensemble", resourceCulture);
-        }
-    }
-    internal static string tracklist_window_title
-    {
-        get
-        {
-            return ResourceManager.GetString("tracklist_window_title", resourceCulture);
-        }
-    }
-    internal static string tracklist_solo_in_main_window
-    {
-        get
-        {
-            return ResourceManager.GetString("tracklist_solo_in_main_window", resourceCulture);
-        }
-    }
-    internal static string tracklist_leader_only
-    {
-        get
-        {
-            return ResourceManager.GetString("tracklist_leader_only", resourceCulture);
         }
     }
     internal static string main_previous_song
@@ -4925,6 +4862,76 @@ internal class Language
         get
         {
             return ResourceManager.GetString("name_ref_open", resourceCulture);
+        }
+    }
+    internal static string main_song_requests
+    {
+        get
+        {
+            return ResourceManager.GetString("main_song_requests", resourceCulture);
+        }
+    }
+    internal static string main_panel_view_tooltip
+    {
+        get
+        {
+            return ResourceManager.GetString("main_panel_view_tooltip", resourceCulture);
+        }
+    }
+    internal static string main_panel_in_window
+    {
+        get
+        {
+            return ResourceManager.GetString("main_panel_in_window", resourceCulture);
+        }
+    }
+    internal static string main_panel_open_in_window
+    {
+        get
+        {
+            return ResourceManager.GetString("main_panel_open_in_window", resourceCulture);
+        }
+    }
+    internal static string main_ensemble
+    {
+        get
+        {
+            return ResourceManager.GetString("main_ensemble", resourceCulture);
+        }
+    }
+    internal static string tracklist_reset_default_performer
+    {
+        get
+        {
+            return ResourceManager.GetString("tracklist_reset_default_performer", resourceCulture);
+        }
+    }
+    internal static string tracklist_config_open_folder
+    {
+        get
+        {
+            return ResourceManager.GetString("tracklist_config_open_folder", resourceCulture);
+        }
+    }
+    internal static string tracklist_config_edit_file
+    {
+        get
+        {
+            return ResourceManager.GetString("tracklist_config_edit_file", resourceCulture);
+        }
+    }
+    internal static string tracklist_config_compensation
+    {
+        get
+        {
+            return ResourceManager.GetString("tracklist_config_compensation", resourceCulture);
+        }
+    }
+    internal static string tracklist_config_delete
+    {
+        get
+        {
+            return ResourceManager.GetString("tracklist_config_delete", resourceCulture);
         }
     }
 }

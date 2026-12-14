@@ -55,13 +55,26 @@ internal partial class MainWindow
         ];
     }
 
-    private static float MusicControlWidth => 150 * ImGuiHelpers.GlobalScale;
+    /// <summary>
+    /// Width of the music control inputs: room for the widest value, the play speed with its bpm
+    /// ("10.00 (999.9 bpm)"), and the - / + buttons.
+    /// </summary>
+    private static float MusicControlWidth
+    {
+        get
+        {
+            var style = ImGui.GetStyle();
+            var text = ImGui.CalcTextSize(" 10.00 (999.9 bpm)").X + style.FramePadding.X * 2;
+            var stepButtons = (ImGui.GetFrameHeight() + style.ItemInnerSpacing.X) * 2;
+            return MathF.Max(150 * ImGuiHelpers.GlobalScale, text + stepButtons);
+        }
+    }
 
     /// <summary>
     /// The Music controls tab of the main window: the performance options changed while playing, in cards.
     /// The ones set once and seldom touched stay in Settings > Performance.
     /// </summary>
-    private void DrawMusicControlPanel()
+    internal void DrawMusicControlPanel()
     {
         if (LyricsPlayer.LyricsLoaded())
         {

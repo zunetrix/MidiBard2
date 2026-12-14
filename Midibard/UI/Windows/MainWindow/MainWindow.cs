@@ -141,7 +141,7 @@ internal partial class MainWindow : ThemedWindow
             // DrawButtonShowSettingsWindow();
             DrawButtonPianoRollVisualization();
             if (!Config.miniPlayer)
-                DrawPanelViewButtons();
+                DrawPanelViewButton();
         }
 
         if (!Config.miniPlayer)

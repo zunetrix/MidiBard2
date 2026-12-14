@@ -1,0 +1,217 @@
+using System;
+using System.Numerics;
+
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+
+using MidiBard.Resources;
+
+namespace MidiBard;
+
+internal partial class MainWindow
+{
+    /// <summary>
+    /// What the area under the player shows, in menu order. Each view can also be opened in its own window.
+    /// Tracks and Ensemble are the two modes of the track list (<see cref="TrackListPanel.Mode"/>): picking one
+    /// switches the mode, and they share <see cref="TrackListWindow"/>.
+    /// </summary>
+    private enum PanelView
+    {
+        Tracks,
+        Ensemble,
+        Requests,
+        Music,
+    }
+
+    private const string PanelViewMenuId = "##panelViewMenu";
+
+    private static readonly PanelView[] PanelViews = Enum.GetValues<PanelView>();
+
+    private PanelView _panelView = PanelView.Tracks;
+
+    private bool SongRequestsOn => Config.SongRequests?.Enabled == true;
+
+    /// <summary>The track list view of the current mode: Ensemble for the party leader, unless they picked Tracks.</summary>
+    private static PanelView TrackView => TrackListPanel.Mode == TrackListMode.Ensemble ? PanelView.Ensemble : PanelView.Tracks;
+
+    private static bool IsTrackView(PanelView view) => view is PanelView.Tracks or PanelView.Ensemble;
+
+    /// <summary>The picked view; the track list in its current mode while the one picked is not available.</summary>
+    private PanelView CurrentView => IsTrackView(_panelView) || !IsAvailable(_panelView) ? TrackView : _panelView;
+
+    // Requests stays available while song requests are off: its view has the switch to open them.
+    private bool IsAvailable(PanelView view) => view != PanelView.Ensemble || TrackListPanel.CanAssignEnsemble;
+
+    private void SelectView(PanelView view)
+    {
+        _panelView = view;
+        if (IsTrackView(view) && TrackListPanel.CanAssignEnsemble)
+            TrackListPanel.SoloInParty = view == PanelView.Tracks;
+    }
+
+    private string ViewLabel(PanelView view) => view switch
+    {
+        PanelView.Ensemble => Language.main_ensemble,
+        PanelView.Requests => Language.main_song_requests,
+        PanelView.Music => Language.main_music_controls,
+        _ => Language.main_tracks,
+    };
+
+    private static FontAwesomeIcon ViewIcon(PanelView view) => view switch
+    {
+        PanelView.Ensemble => FontAwesomeIcon.Users,
+        PanelView.Requests => FontAwesomeIcon.Inbox,
+        PanelView.Music => FontAwesomeIcon.SlidersH,
+        _ => FontAwesomeIcon.Tasks,
+    };
+
+    // The track list window shows the current mode: it counts as Tracks or Ensemble, not both.
+    private bool IsInWindow(PanelView view) => view switch
+    {
+        PanelView.Requests => Windows.IsOpen<SongRequestsWindow>(),
+        PanelView.Music => Windows.IsOpen<MusicControlWindow>(),
+        _ => view == TrackView && Windows.IsOpen<TrackListWindow>(),
+    };
+
+    private void ToggleWindow(PanelView view)
+    {
+        switch (view)
+        {
+            case PanelView.Requests: Windows.Toggle<SongRequestsWindow>(); break;
+            case PanelView.Music: Windows.Toggle<MusicControlWindow>(); break;
+            default:
+                // the other mode's list in the window: switch the mode, the window stays
+                if (view != TrackView)
+                {
+                    SelectView(view);
+                    Windows.Open<TrackListWindow>();
+                }
+                else
+                {
+                    Windows.Toggle<TrackListWindow>();
+                }
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The area under the player: the current view, filling the rest of the window, or a pointer to its window
+    /// when it is open there. The ensemble has a header line: the ensemble toolbar.
+    /// </summary>
+    private void DrawPanel()
+    {
+        var view = CurrentView;
+        ImGui.Separator();
+
+        if (IsInWindow(view))
+        {
+            ImUi.TextMuted(string.Format(Language.main_panel_in_window, ViewLabel(view)));
+            if (ImGui.Button($"{Language.tracklist_show_here}##panelShowHere"))
+                ToggleWindow(view);
+            return;
+        }
+
+        if (view == PanelView.Ensemble && _trackList.HasHeader)
+        {
+            _trackList.DrawHeader();
+            ImGui.Separator();
+        }
+
+        using var child = ImRaii.Child("##mainPanelContent", new Vector2(-1, 0));
+        if (!child) return;
+
+        switch (view)
+        {
+            case PanelView.Music:
+                DrawMusicControlPanel();
+                break;
+            case PanelView.Requests:
+                Windows.Get<SongRequestsWindow>().DrawContent();
+                break;
+            default:
+                _trackList.DrawRows(inline: true);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The view button, at the end of the play row: shows the current view, and opens the menu that picks
+    /// the view or opens one in its own window. Carries the request queue count while song requests are on.
+    /// </summary>
+    private void DrawPanelViewButton()
+    {
+        ImGui.SameLine();
+        var view = CurrentView;
+        var tooltip = string.Format(Language.main_panel_view_tooltip, ViewLabel(view));
+        if (ImUi.IconButton(ViewIcon(view), "##panelView", tooltip, Config.themeColor, size: Style.Dimensions.ButtonLarge))
+            ImGui.OpenPopup(PanelViewMenuId);
+
+        var requests = SongRequestsOn ? _songRequests.Queue.Count : 0;
+        if (requests > 0)
+            ImUi.CornerBadge(requests.ToString(), ImUiTone.Info);
+
+        DrawPanelViewMenu();
+    }
+
+    private void DrawPanelViewMenu()
+    {
+        using var popup = ImRaii.Popup(PanelViewMenuId);
+        if (!popup) return;
+
+        var iconColumn = ImGui.GetFontSize() * 1.6f;
+        var labelWidth = 0f;
+        foreach (var view in PanelViews)
+        {
+            if (IsAvailable(view))
+                labelWidth = MathF.Max(labelWidth, ImGui.CalcTextSize(MenuLabel(view)).X);
+        }
+
+        var rowWidth = iconColumn + labelWidth + 12 * ImGuiHelpers.GlobalScale;
+        foreach (var view in PanelViews)
+        {
+            if (IsAvailable(view))
+                DrawPanelViewMenuRow(view, rowWidth, iconColumn);
+        }
+    }
+
+    private string MenuLabel(PanelView view)
+    {
+        var label = ViewLabel(view);
+        var requests = view == PanelView.Requests ? _songRequests.Queue.Count : 0;
+        return requests > 0 ? $"{label} ({requests})" : label;
+    }
+
+    // One row of the view menu: the view (closes the menu) and, on the right, its own-window toggle.
+    private void DrawPanelViewMenuRow(PanelView view, float rowWidth, float iconColumn)
+    {
+        using var id = ImRaii.PushId((int)view);
+        var height = ImGui.GetFrameHeight();
+        var rowMin = ImGui.GetCursorScreenPos();
+
+        if (ImGui.Selectable("##panelViewPick", view == CurrentView, ImGuiSelectableFlags.None, new Vector2(rowWidth, height)))
+            SelectView(view);
+
+        ImGui.SameLine();
+        var buttonPos = ImGui.GetCursorScreenPos();
+
+        var textY = rowMin.Y + (height - ImGui.GetTextLineHeight()) * 0.5f;
+        var padding = 4 * ImGuiHelpers.GlobalScale;
+        ImGui.SetCursorScreenPos(new Vector2(rowMin.X + padding, textY));
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+            ImGui.TextUnformatted(ViewIcon(view).ToIconString());
+        ImGui.SetCursorScreenPos(new Vector2(rowMin.X + padding + iconColumn, textY));
+        ImGui.TextUnformatted(MenuLabel(view));
+
+        ImGui.SetCursorScreenPos(buttonPos);
+        var inWindow = IsInWindow(view);
+        Vector4? color = inWindow ? Config.themeColor : null;
+        var tooltip = inWindow ? Language.tracklist_show_here : Language.main_panel_open_in_window;
+        if (ImUi.IconButton(FontAwesomeIcon.ExternalLinkAlt, "##panelViewPopOut", tooltip, color, size: new Vector2(height)))
+        {
+            ToggleWindow(view);
+            ImGui.CloseCurrentPopup();
+        }
+    }
+}

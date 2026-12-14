@@ -71,7 +71,10 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
 
     private SongRequestOptions Options => _config.SongRequests ??= new SongRequestOptions();
 
-    public override void Draw()
+    public override void Draw() => DrawContent();
+
+    /// <summary>The window's content, also drawn by the main window's Requests view while this window is closed.</summary>
+    internal void DrawContent()
     {
         RefreshState();
         var state = _state;
@@ -162,13 +165,12 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
                 ? ("PAUSED", ImUiTone.Warning)
                 : ("OPEN", ImUiTone.Success);
 
-        var (text, warn) = !options.Enabled
-            ? ("Requests are off", false)
+        // A Remote Control server that is off shows on the settings shortcut below (color and tooltip).
+        var text = !options.Enabled
+            ? "Requests are off"
             : !options.AcceptingRequests
-                ? ("People can browse but not add songs", false)
-                : !serverOn
-                    ? ("The Remote Control server is off: only songs added in game", true)
-                    : ($"Taking requests from {state.PlaylistName ?? "the active playlist"}", false);
+                ? "People can browse but not add songs"
+                : $"Taking requests from {state.PlaylistName ?? "the active playlist"}";
 
         ImGui.AlignTextToFramePadding();
         ImUi.StatusBadge(badge, badgeTone);
@@ -179,10 +181,7 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
         }
 
         ImGui.SameLine();
-        if (warn)
-            ImGui.TextColored(ImUi.ToneColor(ImUiTone.Warning), text);
-        else
-            ImUi.TextMuted(text);
+        ImUi.TextMuted(text);
 
         // Shortcut to the Remote Control settings (server, tunnel, URLs); highlighted while the server is off.
         var settingsWidth = ImUi.GetIconButtonWidth(FontAwesomeIcon.Wifi);
@@ -257,10 +256,13 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
             ? at.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
             : restored.SavedAt;
 
+        // Short lines: the window (or the main window's Requests view) can be narrow.
         ImUi.TextIcon(FontAwesomeIcon.History, ImUi.ToneColor(ImUiTone.Warning));
         ImGui.SameLine();
         ImGui.TextColored(ImUi.ToneColor(ImUiTone.Warning),
-            $"Queue restored from the last session: {restored.Count} {(restored.Count == 1 ? "request" : "requests")} (saved {savedAt}). It waits until you keep it or start a new one.");
+            $"Queue restored: {restored.Count} {(restored.Count == 1 ? "request" : "requests")}");
+        ImUi.ToolTip("Requests from the last session. They wait until you continue this queue or start a new one.");
+        ImUi.TextMuted($"Saved {savedAt}. On hold until you choose:");
 
         if (ImUi.ButtonStyled("Continue this queue", ImUiTone.Primary))
             _requests.KeepRestoredQueue();

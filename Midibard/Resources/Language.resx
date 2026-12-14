@@ -1653,9 +1653,6 @@ Pinned backups are never removed. The last 3 pre-restore snapshots are kept sepa
     <data name="backup_time_days" xml:space="preserve">
         <value>{0} d ago</value>
     </data>
-    <data name="tracklist_open_in_window" xml:space="preserve">
-        <value>The ensemble track list is open in its own window.</value>
-    </data>
     <data name="tracklist_show_here" xml:space="preserve">
         <value>Show it here</value>
     </data>
@@ -1684,32 +1681,8 @@ Pinned backups are never removed. The last 3 pre-restore snapshots are kept sepa
         <value>Silence kept before the first note when aligning, in seconds.
 Right click to reset.</value>
     </data>
-    <data name="tracklist_popout_tooltip" xml:space="preserve">
-        <value>Ensemble track list in its own window</value>
-    </data>
     <data name="main_tracks" xml:space="preserve">
         <value>Tracks</value>
-    </data>
-    <data name="tracklist_mode_ensemble" xml:space="preserve">
-        <value>Tracks: ensemble</value>
-    </data>
-    <data name="tracklist_mode_solo" xml:space="preserve">
-        <value>Tracks: solo (playing alone in the party)</value>
-    </data>
-    <data name="tracklist_switch_to_solo" xml:space="preserve">
-        <value>Click to switch to solo</value>
-    </data>
-    <data name="tracklist_switch_to_ensemble" xml:space="preserve">
-        <value>Click to switch to ensemble</value>
-    </data>
-    <data name="tracklist_window_title" xml:space="preserve">
-        <value>Ensemble</value>
-    </data>
-    <data name="tracklist_solo_in_main_window" xml:space="preserve">
-        <value>Solo tracks are shown in the main window. Click its Tracks button to switch back to the ensemble.</value>
-    </data>
-    <data name="tracklist_leader_only" xml:space="preserve">
-        <value>The ensemble track list is for the party leader.</value>
     </data>
     <data name="main_previous_song" xml:space="preserve">
         <value>Previous song</value>
@@ -2666,5 +2639,36 @@ The default name is the English one; the game's name in your client language wor
     </data>
     <data name="name_ref_open" xml:space="preserve">
         <value>Show the instrument name reference</value>
+    </data>
+    <data name="main_song_requests" xml:space="preserve">
+        <value>Song requests</value>
+    </data>
+    <data name="main_panel_view_tooltip" xml:space="preserve">
+        <value>{0}
+Click to pick what this area shows, or to open a view in its own window</value>
+    </data>
+    <data name="main_panel_in_window" xml:space="preserve">
+        <value>{0} is open in its own window.</value>
+    </data>
+    <data name="main_panel_open_in_window" xml:space="preserve">
+        <value>Open in its own window</value>
+    </data>
+    <data name="main_ensemble" xml:space="preserve">
+        <value>Ensemble</value>
+    </data>
+    <data name="tracklist_reset_default_performer" xml:space="preserve">
+        <value>Reset the default performer</value>
+    </data>
+    <data name="tracklist_config_open_folder" xml:space="preserve">
+        <value>Open folder</value>
+    </data>
+    <data name="tracklist_config_edit_file" xml:space="preserve">
+        <value>Edit config file</value>
+    </data>
+    <data name="tracklist_config_compensation" xml:space="preserve">
+        <value>Delay compensation</value>
+    </data>
+    <data name="tracklist_config_delete" xml:space="preserve">
+        <value>Delete config file</value>
     </data>
 </root>

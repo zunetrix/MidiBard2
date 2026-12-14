@@ -1,6 +1,5 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
-using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 
 using MidiBard.Resources;
@@ -8,15 +7,15 @@ using MidiBard.Resources;
 namespace MidiBard;
 
 /// <summary>
-/// The party leader's ensemble track list (toolbar and assignment) in its own window.
-/// While it is open, the main window's Tracks and Ensemble tabs point to it.
+/// The track list (the solo tracks, or the party leader's ensemble assignment) in its own window, titled by the mode.
+/// While it is open, the main window's Tracks / Ensemble view points to it.
 /// </summary>
 internal sealed class TrackListWindow : ThemedWindow
 {
     private readonly TrackListPanel _trackList;
 
     // "###EnsembleWindow" keeps the position and size saved when this was the Ensemble window
-    public TrackListWindow(TrackListPanel trackList) : base($"{Language.tracklist_window_title}###EnsembleWindow")
+    public TrackListWindow(TrackListPanel trackList) : base($"{Language.main_tracks}###EnsembleWindow")
     {
         _trackList = trackList;
 
@@ -28,19 +27,21 @@ internal sealed class TrackListWindow : ThemedWindow
         };
     }
 
+    public override void PreDraw()
+    {
+        var title = TrackListPanel.Mode == TrackListMode.Ensemble ? Language.main_ensemble : Language.main_tracks;
+        WindowName = $"{title}###EnsembleWindow";
+        base.PreDraw();
+    }
+
     public override void Draw()
     {
-        if (TrackListPanel.Mode != TrackListMode.Ensemble)
+        if (_trackList.HasHeader)
         {
-            ImUi.TextMuted(TrackListPanel.SoloInParty && TrackListPanel.CanAssignEnsemble
-                ? Language.tracklist_solo_in_main_window
-                : Language.tracklist_leader_only);
-            return;
+            _trackList.DrawHeader();
+            ImGui.Separator();
         }
 
-        using (ImRaii.Group())
-            _trackList.DrawToolbar();
-        ImGui.Separator();
         _trackList.DrawRows(inline: false);
     }
 }

@@ -7,6 +7,8 @@ using Dalamud.Interface.Utility.Raii;
 using MidiBard.Ipc;
 using MidiBard.Resources;
 
+using ZuneCommon.Ui.Anim;
+
 namespace MidiBard;
 
 internal sealed class InterfaceSettingsWidget : Widget
@@ -15,13 +17,15 @@ internal sealed class InterfaceSettingsWidget : Widget
     private IpcProvider IpcProvider { get; }
     private FileDialogService FileDialogService { get; }
     private ServerBarProvider ServerBarProvider { get; }
+    private SeasonalAnimator Seasonal { get; }
 
-    public InterfaceSettingsWidget(Configuration config, IpcProvider ipcProvider, FileDialogService fileDialogService, ServerBarProvider serverBarProvider)
+    public InterfaceSettingsWidget(Configuration config, IpcProvider ipcProvider, FileDialogService fileDialogService, ServerBarProvider serverBarProvider, SeasonalAnimator seasonal)
     {
         Config = config;
         IpcProvider = ipcProvider;
         FileDialogService = fileDialogService;
         ServerBarProvider = serverBarProvider;
+        Seasonal = seasonal;
     }
 
     public override void Draw()
@@ -86,6 +90,11 @@ internal sealed class InterfaceSettingsWidget : Widget
             if (ImGui.InputTextWithHint("##PlaylistDisplayTemplate", "File name (e.g. {SongName} - {Artist})", ref cfg.PlaylistDisplayTemplate, 500))
                 IpcProvider.SyncAllSettings();
         }
+
+        ImGui.Spacing();
+
+        // Saved and synced like the other settings (the party leader sends them).
+        SeasonalAnimationSettingsUi.Draw(cfg.SeasonalAnimations, IpcProvider.SyncAllSettings, Seasonal);
 
         ImGui.Spacing();
 

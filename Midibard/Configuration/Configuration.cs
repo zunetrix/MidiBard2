@@ -14,6 +14,8 @@ using Dalamud.Plugin;
 
 using MidiBard.Control.MidiControl.Editing;
 
+using ZuneCommon.Ui.Anim;
+
 namespace MidiBard;
 
 public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditableThemeStore
@@ -253,6 +255,8 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     public string PlaylistDisplayTemplate = string.Empty;
     public bool showNowPlayingInfo = true;
     public bool ShowServerBarIcon = false;
+    // Seasonal animations behind the main and settings windows (synced with the other settings)
+    public SeasonalAnimationSettings SeasonalAnimations = new();
 
     // Column visibility - persisted per window
     public SongsWindowColumnSettings SongsWindowColumns = new();

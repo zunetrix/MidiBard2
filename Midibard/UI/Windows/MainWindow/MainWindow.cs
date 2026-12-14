@@ -16,6 +16,8 @@ using MidiBard.Resources;
 using MidiBard.Structs;
 using MidiBard.Util.Lyrics;
 
+using ZuneCommon.Ui.Anim;
+
 namespace MidiBard;
 
 internal partial class MainWindow : ThemedWindow
@@ -46,11 +48,14 @@ internal partial class MainWindow : ThemedWindow
     private readonly RemoteControl.SongRequestService _songRequests;
 
 
-    public MainWindow(Configuration config, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, InputDeviceManager inputDeviceManager, InstrumentSwitcher instrumentSwitcher, LyricsPlayer lyricsPlayer, DatabaseAccessor database, SongImportHelper importHelper, TransitionWaits waits, PlaybackSession session, EnsembleTiming timing, PlaylistNavigator navigator, SongFlowCoordinator songFlow, TrackListPanel trackList, RemoteControl.SongRequestService songRequests) : base($"{Plugin.Name} {Version}###MainWindow")
+    private readonly SeasonalAnimator _seasonal;
+
+    public MainWindow(Configuration config, SeasonalAnimator seasonal, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, InputDeviceManager inputDeviceManager, InstrumentSwitcher instrumentSwitcher, LyricsPlayer lyricsPlayer, DatabaseAccessor database, SongImportHelper importHelper, TransitionWaits waits, PlaybackSession session, EnsembleTiming timing, PlaylistNavigator navigator, SongFlowCoordinator songFlow, TrackListPanel trackList, RemoteControl.SongRequestService songRequests) : base($"{Plugin.Name} {Version}###MainWindow")
     {
         _database = database;
         _waits = waits;
         Config = config;
+        _seasonal = seasonal;
         IpcProvider = ipcProvider;
         Windows = windows;
         PlaylistManager = playlistManager;
@@ -102,7 +107,16 @@ internal partial class MainWindow : ThemedWindow
 
     public override void Draw()
     {
-        DrawPlayer();
+        // The seasonal scene goes first, under the player.
+        _seasonal.BeginWindow("MainWindow");
+        try
+        {
+            DrawPlayer();
+        }
+        finally
+        {
+            _seasonal.EndWindow();
+        }
     }
 
     private void DrawPlayer()

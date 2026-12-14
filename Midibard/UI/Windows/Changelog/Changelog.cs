@@ -11,6 +11,23 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.193", "2026-12-13",
+            Added:
+            [
+                "Seasonal animations: the main window and the settings now celebrate with you.",
+                "Main window: one view button at the end of the play row opens a menu with Tracks, Ensemble, Song requests and Music controls. The pop-out button next to each one opens that view in its own window, so you can put it wherever you like.",
+            ],
+            Changed:
+            [
+                "Party leader: Solo and Ensemble are now two entries of the view menu. No more clicking the Tracks button twice and guessing.",
+                "Ensemble: the config button shows where the track assignment came from (JSON, default performer, rules or track status), and its menu has icons and short names, including a reset for the default performer.",
+                "Music controls: the play speed box is wide enough for the bpm.",
+                "Song requests: a shorter notice when a queue is restored from the last session.",
+            ],
+            Removed:
+            [
+                "The song requests button above the playlist: the queue is in the view menu now.",
+            ]),
         new("1.15.0.191", "2026-12-13",
             Added:
             [

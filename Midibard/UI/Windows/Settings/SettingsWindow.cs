@@ -10,17 +10,21 @@ using Microsoft.Extensions.DependencyInjection;
 
 using MidiBard.Resources;
 
+using ZuneCommon.Ui.Anim;
+
 namespace MidiBard;
 
 internal class SettingsWindow : ThemedWindow
 {
     private Configuration Config { get; }
+    private readonly SeasonalAnimator _seasonal;
     private readonly WidgetManager _widgetManager = new(nameof(SettingsWindow));
     private readonly SidebarNav _nav = new("Settings", 160f) { MinWidth = 80f, MaxWidth = 250f, Searchable = false };
 
-    public SettingsWindow(Configuration config, IServiceProvider services) : base($"{Plugin.Name} {Language.window_settings}###SettingsWindow")
+    public SettingsWindow(Configuration config, SeasonalAnimator seasonal, IServiceProvider services) : base($"{Plugin.Name} {Language.window_settings}###SettingsWindow")
     {
         Config = config;
+        _seasonal = seasonal;
         Size = ImGuiHelpers.ScaledVector2(650, 500);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints { MinimumSize = ImGuiHelpers.ScaledVector2(500, 300) };
@@ -78,12 +82,21 @@ internal class SettingsWindow : ThemedWindow
         if (_widgetManager.Current == null)
             _widgetManager.Show(_widgetManager.Widgets[0].Id);
 
-        var clicked = _nav.Draw(_widgetManager.ToNavItems(), _widgetManager.CurrentId);
-        if (clicked != null)
-            _widgetManager.Show(clicked);
+        // The seasonal scene goes first, under everything; the sidebar panel draws it again inside itself.
+        _seasonal.BeginWindow("SettingsWindow");
+        try
+        {
+            var clicked = _nav.Draw(_widgetManager.ToNavItems(), _widgetManager.CurrentId);
+            if (clicked != null)
+                _widgetManager.Show(clicked);
 
-        using var content = ImRaii.Child("##SettingsContent");
-        if (content)
-            _widgetManager.DrawCurrent();
+            using var content = ImRaii.Child("##SettingsContent");
+            if (content)
+                _widgetManager.DrawCurrent();
+        }
+        finally
+        {
+            _seasonal.EndWindow();
+        }
     }
 }

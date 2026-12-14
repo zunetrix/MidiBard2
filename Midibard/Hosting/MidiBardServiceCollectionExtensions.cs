@@ -14,6 +14,8 @@ using MidiBard.OnlineLibrary;
 using MidiBard.RemoteControl;
 using MidiBard.Util.Lyrics;
 
+using ZuneCommon.Ui.Anim;
+
 namespace MidiBard.Hosting;
 
 internal static class MidiBardServiceCollectionExtensions
@@ -46,6 +48,14 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSingleton<OnlineLibraryService>();
         services.AddSingleton(sp => new FileDialogService(sp.GetRequiredService<Configuration>().PinnedImportFolders));
         services.AddSingleton(sp => new WindowManager(Plugin.Name, sp.GetRequiredService<Configuration>()));
+        // Also the backdrop ZuneCommon's sidebars and detached page windows draw.
+        services.AddSingleton(sp =>
+        {
+            var config = sp.GetRequiredService<Configuration>();
+            var seasonal = new SeasonalAnimator(() => config.SeasonalAnimations);
+            WindowBackdrop.Current = seasonal;
+            return seasonal;
+        });
         services.AddSingleton<IUiNavigator, UiNavigator>();
         // Shared by the main window and TrackListWindow (only one of them draws it at a time)
         services.AddSingleton<TrackListPanel>();

@@ -67,6 +67,7 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSubcommandGroup<PerformanceCommands>();
         services.AddSubcommandGroup<PlaylistCommands>();
         services.AddSubcommandGroup<PlaybackCommands>();
+        services.AddSubcommandGroup<RemoteControlCommands>();
 
         // IPC and listeners
         services.AddSingleton(sp => new IpcProvider(

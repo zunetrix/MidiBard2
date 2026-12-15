@@ -11,6 +11,13 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.194", "2026-12-15",
+            Added:
+            [
+                "Commands: /midibard remote [on|off] turns the remote control server on or off, and /midibard tunnel [on|off] does the same for the tunnel (it starts the server too). With no argument they toggle, so they work in macros.",
+            ],
+            Changed: [],
+            Removed: []),
         new("1.15.0.193", "2026-12-13",
             Added:
             [

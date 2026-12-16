@@ -325,21 +325,7 @@ internal class PlaylistManager
         var newSongs = new List<PlaylistSong>(newPaths.Count);
         for (int i = 0; i < newPaths.Count; i++)
         {
-            var filePath = newPaths[i];
-            var duration = await Task.Run(() =>
-                _database.MidiFileService.LoadMidiFile(filePath)?.GetDurationTimeSpan() ?? TimeSpan.Zero);
-
-            newSongs.Add(new PlaylistSong
-            {
-                Song = new Song
-                {
-                    FilePath = filePath,
-                    Name = Path.GetFileNameWithoutExtension(filePath),
-                    Duration = duration,
-                },
-                IsPlayed = false,
-            });
-
+            newSongs.Add(await CreateTempSongAsync(newPaths[i]));
             progress?.Report((i + 1, newPaths.Count));
         }
 
@@ -352,6 +338,93 @@ internal class PlaylistManager
         }
 
         DalamudApi.PluginLog.Debug($"[PlaylistManager] Quick Load: +{newSongs.Count} songs (total {target.Songs.Count})");
+    }
+
+    private async Task<PlaylistSong> CreateTempSongAsync(string filePath)
+    {
+        var duration = await Task.Run(() =>
+            _database.MidiFileService.LoadMidiFile(filePath)?.GetDurationTimeSpan() ?? TimeSpan.Zero);
+
+        return new PlaylistSong
+        {
+            Song = new Song
+            {
+                FilePath = filePath,
+                Name = Path.GetFileNameWithoutExtension(filePath),
+                Duration = duration,
+            },
+            IsPlayed = false,
+        };
+    }
+
+    private int _tempSyncVersion;
+
+    /// <summary>
+    /// IPC client: makes the temp playlist hold exactly <paramref name="filePaths"/>, in that order,
+    /// and makes it current. Songs already in it are kept (played flags, current song); missing ones
+    /// are loaded. Replacing instead of appending keeps clients in step with the leader after clears,
+    /// removals and re-entering Temp mode.
+    /// </summary>
+    public async Task ReplaceTempPlaylistAsync(IEnumerable<string>? filePaths)
+    {
+        var version = ++_tempSyncVersion;
+        var target = (CurrentPlaylist?.IsTemp == true)
+            ? CurrentPlaylist
+            : _tempPlaylist ?? NewTempPlaylist();
+
+        var existing = new Dictionary<string, PlaylistSong>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ps in target.Songs)
+        {
+            if (ps.Song?.FilePath is { } path)
+                existing.TryAdd(path, ps);
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var songs = new List<PlaylistSong>();
+        foreach (var path in filePaths ?? [])
+        {
+            if (string.IsNullOrEmpty(path) || !seen.Add(path))
+                continue;
+            if (existing.TryGetValue(path, out var kept))
+                songs.Add(kept);
+            else if (File.Exists(path))
+                songs.Add(await CreateTempSongAsync(path));
+        }
+
+        // A newer list arrived while this one was loading: that one wins
+        if (version != _tempSyncVersion)
+            return;
+
+        target.Songs.Clear();
+        target.Songs.AddRange(songs);
+
+        if (!ReferenceEquals(CurrentPlaylist, target))
+        {
+            SetCurrentPlaylist(target);
+            _currentSongController.Clear();
+        }
+        else if (_currentSongController.CurrentPlayingSong is { } current && !songs.Contains(current))
+        {
+            _currentSongController.Clear();
+        }
+
+        DalamudApi.PluginLog.Debug($"[PlaylistManager] Temp playlist synced: {songs.Count} songs");
+    }
+
+    /// <summary>
+    /// Leader: sends the whole temp playlist to the clients, which replace theirs with it
+    /// (<see cref="ReplaceTempPlaylistAsync"/>). Does nothing outside Temp mode.
+    /// </summary>
+    public void BroadcastTempPlaylist()
+    {
+        if (CurrentPlaylist is not { IsTemp: true } temp)
+            return;
+
+        var filePaths = temp.Songs
+            .Where(ps => ps.Song?.FilePath != null)
+            .Select(ps => ps.Song!.FilePath)
+            .ToArray();
+        _ipc.LoadTempPlaylist(filePaths);
     }
 
     /// <summary>
@@ -578,6 +651,7 @@ internal class PlaylistManager
         {
             CurrentPlaylist.Songs.Clear();
             _currentSongController.Clear();
+            BroadcastTempPlaylist();
             return;
         }
 

@@ -167,15 +167,9 @@ internal partial class MainWindow
                 PlaylistManager.EnterTempPlaylist();
                 IpcProvider.SyncAllSettings();
 
-                // Push the temp songs to clients that may have missed the original
-                // LoadTempPlaylist broadcast (e.g. clients that connected after it was created).
-                var filePaths = _navigator.CurrentPlaylist!.Songs
-                    .Where(s => s.Song?.FilePath != null)
-                    .Select(s => s.Song!.FilePath)
-                    .ToArray();
-
-                if (filePaths.Length > 0)
-                    IpcProvider.LoadTempPlaylist(filePaths);
+                // Push the whole temp playlist, even an empty one: clients replace theirs with it,
+                // so songs they kept from before (or missed broadcasts) do not linger.
+                PlaylistManager.BroadcastTempPlaylist();
             }
             else
             {

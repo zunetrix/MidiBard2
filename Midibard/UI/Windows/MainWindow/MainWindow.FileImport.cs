@@ -67,7 +67,7 @@ internal partial class MainWindow
                     try
                     {
                         await PlaylistManager.LoadTempPlaylistAsync(fileList, progress);
-                        IpcProvider.LoadTempPlaylist(fileList);
+                        PlaylistManager.BroadcastTempPlaylist();
                     }
                     finally
                     {

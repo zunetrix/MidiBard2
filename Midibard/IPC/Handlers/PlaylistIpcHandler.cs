@@ -41,6 +41,7 @@ internal sealed partial class PlaylistIpcHandler : IIpcHandler
     [IpcHandle(IpcMessageType.LoadTempPlaylist)]
     private void HandleLoadTempPlaylist(IpcMessage message)
     {
-        _ = _playlistManager.LoadTempPlaylistAsync(message.StringData);
+        // The leader always sends its whole temp playlist (an empty one comes as null): replace, not append
+        _ = _playlistManager.ReplaceTempPlaylistAsync(message.StringData);
     }
 }

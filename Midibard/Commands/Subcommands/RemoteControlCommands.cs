@@ -14,16 +14,20 @@ internal sealed partial class RemoteControlCommands : ISubcommandGroup
 {
     private const string Root = PluginCommandManager.Root;
 
+    /// <summary>Usage lines, also shown in the help of the Settings > Remote control checkboxes.</summary>
+    public const string RemoteUsage = $"{Root} remote [on|off|toggle]";
+    public const string TunnelUsage = $"{Root} tunnel [on|off|toggle]";
+
     private readonly Configuration _config;
     private readonly RemoteControlHost _remoteControl;
 
     public void Register(SubcommandRegistry r)
     {
         r.Add("remote", ctx => Dispatch(ctx, SetServer, () => _config.RemoteControlEnabled))
-            .WithUsage($"{Root} remote [on|off|toggle]")
+            .WithUsage(RemoteUsage)
             .Describe("Turn the remote control server on or off on this client (no argument toggles)");
         r.Add("tunnel", ctx => Dispatch(ctx, SetTunnel, () => _config.TunnelEnabled))
-            .WithUsage($"{Root} tunnel [on|off|toggle]")
+            .WithUsage(TunnelUsage)
             .Describe("Turn the tunnel on or off on this client; on also starts the remote server (no argument toggles)");
     }
 

@@ -21,7 +21,7 @@ internal sealed partial class RemoteControlSettingsWidget
                 RemoteControl.RefreshTunnel();
             }
         }
-        ImUi.HelpMarker(Language.setting_tunnel_enable_tooltip);
+        ImUi.HelpMarker($"{Language.setting_tunnel_enable_tooltip}\n\n{RemoteControlCommands.TunnelUsage}");
 
         if (!cfg.RemoteControlEnabled)
         {

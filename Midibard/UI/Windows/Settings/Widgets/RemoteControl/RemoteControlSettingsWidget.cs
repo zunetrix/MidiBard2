@@ -76,7 +76,7 @@ internal sealed partial class RemoteControlSettingsWidget : Widget
             if (!remoteEnabled)
                 RemoteControl.RefreshTunnel();
         }
-        ImUi.HelpMarker(Language.setting_remote_enable_tooltip);
+        ImUi.HelpMarker($"{Language.setting_remote_enable_tooltip}\n\n{RemoteControlCommands.RemoteUsage}");
 
         ImGui.AlignTextToFramePadding();
         ImGui.Text(Language.setting_remote_port_label);

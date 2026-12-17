@@ -13,7 +13,7 @@ using MidiBard.Structs;
 
 namespace MidiBard;
 
-internal partial class PlaylistWindow
+internal partial class PlaylistView
 {
     private void DrawMenuButtons()
     {
@@ -92,8 +92,6 @@ internal partial class PlaylistWindow
                 ImGui.SameLine();
                 DrawEnsembleButton();
             }
-
-            DrawSongCounter();
         }
 
         ImGui.SameLine();
@@ -190,12 +188,10 @@ internal partial class PlaylistWindow
         }
         catch (Exception ex)
         {
-            DalamudApi.PluginLog.Error(ex, "[PlaylistWindow] Failed to parse mpl file");
+            DalamudApi.PluginLog.Error(ex, "[PlaylistView] Failed to parse mpl file");
             return new();
         }
     }
-
-    private void CancelImport() => _importHelper.Cancel();
 
     private void StartPlaylistImport(IEnumerable<string> files)
     {
@@ -225,7 +221,7 @@ internal partial class PlaylistWindow
             var song = await songRepo.GetByFilePathAsync(filePath);
             if (song == null)
             {
-                DalamudApi.PluginLog.Warning($"[PlaylistWindow] Song not found after import: {filePath}");
+                DalamudApi.PluginLog.Warning($"[PlaylistView] Song not found after import: {filePath}");
                 return;
             }
 

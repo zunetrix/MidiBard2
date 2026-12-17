@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
@@ -14,7 +13,7 @@ using MidiBard.Structs;
 
 namespace MidiBard;
 
-internal partial class PlaylistWindow
+internal partial class PlaylistView
 {
     private void DrawColumnsPopup()
     {

@@ -2,12 +2,11 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 
-using MidiBard.Playlist;
 using MidiBard.Resources;
 
 namespace MidiBard;
 
-internal partial class PlaylistWindow
+internal partial class PlaylistView
 {
     private async Task DeleteSongAsync(int songId)
     {

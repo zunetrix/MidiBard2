@@ -30,13 +30,11 @@ internal sealed partial class WindowCommands : ISubcommandGroup
     private void ResetWindowPositions()
     {
         _windows.Get<MainWindow>().Position = new Vector2(10, 10);
-        _windows.Get<PlaylistWindow>().Position = new Vector2(10, 10);
-        _windows.Get<SongsWindow>().Position = new Vector2(10, 10);
+        _windows.Get<LibraryWindow>().Position = new Vector2(10, 10);
         DalamudApi.Framework.RunOnTick(() =>
         {
             _windows.Get<MainWindow>().Position = null;
-            _windows.Get<PlaylistWindow>().Position = null;
-            _windows.Get<SongsWindow>().Position = null;
+            _windows.Get<LibraryWindow>().Position = null;
         }, delayTicks: 3);
     }
 }

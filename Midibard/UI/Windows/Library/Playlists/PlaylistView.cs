@@ -3,19 +3,15 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Utility;
-using Dalamud.Interface.Windowing;
-
 using MidiBard.Control.MidiControl;
 using MidiBard.Ipc;
 using MidiBard.Managers;
 using MidiBard.Playlist;
-using MidiBard.Resources;
 
 namespace MidiBard;
 
-internal partial class PlaylistWindow : ThemedWindow, IDisposable
+/// <summary>Playlists mode of the <see cref="LibraryWindow"/>: the playlist list (left panel) and the selected playlist's songs.</summary>
+internal partial class PlaylistView : ILibraryView, IDisposable
 {
     private Configuration Config { get; }
     private IpcProvider IpcProvider { get; }
@@ -31,7 +27,7 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
     private static readonly List<PlaylistSong> _emptyPlaylistSongs = new();
     private List<PlaylistSong> PlaylistSongs => _selectedPlaylist?.Songs ?? _emptyPlaylistSongs;
 
-    // Deferred popup opens (set inside menu items, flushed after EndMenuBar)
+    // Deferred popup opens (set inside menu items, flushed at the start of Draw, in the right panel)
     private string? _pendingPopup;
     private void OpenPopup(string id) => _pendingPopup = id;
 
@@ -47,17 +43,15 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
     private readonly List<int> _playlistSearchIndexes = new();
     private string _playlistSearch = string.Empty;
 
-    // Panel resizing
-    private float _leftPanelWidth = 200f;
-    private bool _showPlaylistEditorLeftPanel = true;
-
     private bool _isLoading;
 
     // Import helper (progress tracking, dialog, cancellation)
     private readonly SongImportHelper _importHelper;
 
-    // Components
-    private readonly MessageBanner _messageDisplay = new();
+    // Components (owned by the window)
+    private readonly MessageBanner _messageDisplay;
+    private readonly Action _drawLeftPanelToggle;
+    private readonly Func<bool> _isWindowOpen;
 
     // Search box, per-column filters and sort of the song table
     private readonly SongFilterState _filter = new();
@@ -72,10 +66,11 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
 
     private readonly PlaylistNavigator _navigator;
 
-    public PlaylistWindow(Configuration config, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, DatabaseAccessor database, SongImportHelper importHelper, PlaybackSession session, EnsembleController ensemble, PlaylistNavigator navigator) : base($"{Plugin.Name} {Language.window_playlist_tab} Editor###PlaylistWindow")
+    public PlaylistView(Configuration config, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, DatabaseAccessor database, SongImportHelper importHelper, PlaybackSession session, EnsembleController ensemble, PlaylistNavigator navigator,
+        MessageBanner messageDisplay, Action drawLeftPanelToggle, Func<bool> isWindowOpen)
     {
         _database = database;
-        _libraryReload = new CoalescingReload(() => LoadPlaylistsAsync(showLoading: false), nameof(PlaylistWindow));
+        _libraryReload = new CoalescingReload(() => LoadPlaylistsAsync(showLoading: false), nameof(PlaylistView));
         _database.Changed += OnLibraryChanged;
         Config = config;
         IpcProvider = ipcProvider;
@@ -85,30 +80,12 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
         _session = session;
         _ensemble = ensemble;
         _importHelper = importHelper;
-
-        Flags = ImGuiWindowFlags.MenuBar;
-        Size = ImGuiHelpers.ScaledVector2(800, 600);
-        SizeCondition = ImGuiCond.FirstUseEver;
-        SizeConstraints = new WindowSizeConstraints
-        {
-            MinimumSize = ImGuiHelpers.ScaledVector2(350, 300),
-            // MaximumSize = ImGuiHelpers.ScaledVector2(350, float.MaxValue)
-        };
+        _messageDisplay = messageDisplay;
+        _drawLeftPanelToggle = drawLeftPanelToggle;
+        _isWindowOpen = isWindowOpen;
     }
 
-    public override void OnOpen()
-    {
-        base.OnOpen();
-        _ = LoadPlaylistsAsync();
-    }
-
-    public override void OnClose()
-    {
-        ResetState();
-        base.OnClose();
-    }
-
-    private void ResetState()
+    public void ResetState()
     {
         _playlists.Clear();
         _selectedPlaylist = null;
@@ -173,6 +150,6 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
     /// <summary>Anything in the library changed (or the database was reopened): reload what the window shows.</summary>
     private void OnLibraryChanged(LibraryChange change)
     {
-        if (IsOpen) _libraryReload.Request();
+        if (_isWindowOpen()) _libraryReload.Request();
     }
 }

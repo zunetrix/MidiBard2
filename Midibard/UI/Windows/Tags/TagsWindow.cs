@@ -336,7 +336,7 @@ internal class TagsWindow : ThemedWindow, IDisposable
 
     private void ShowSongs(Tag tag)
     {
-        Windows.Open<SongsWindow>().FilterByTag(tag.Name ?? string.Empty);
+        Windows.Get<LibraryWindow>().ShowCollectionFilteredByTag(tag.Name ?? string.Empty);
     }
 
     // ---------- popups ----------

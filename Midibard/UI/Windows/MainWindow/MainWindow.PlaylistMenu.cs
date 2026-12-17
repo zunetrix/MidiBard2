@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 
@@ -86,24 +85,13 @@ internal partial class MainWindow
             //-------------------
 
             ImGui.SameLine();
-            if (ImUi.IconButton(FontAwesomeIcon.List,
-                "#ShowPlaylistsBtn",
-                "Playlist Editor",
-                size: Style.Dimensions.ButtonLarge)
-            )
-            {
-                Windows.Toggle<PlaylistWindow>();
-            }
-            //-------------------
-
-            ImGui.SameLine();
             if (ImUi.IconButton(FontAwesomeIcon.Music,
-                "##ShowSongCollectionBtn",
-                "Song Collection",
+                "##ShowLibraryBtn",
+                "Library: playlists and song collection",
                 size: Style.Dimensions.ButtonLarge)
             )
             {
-                Windows.Toggle<SongsWindow>();
+                Windows.Toggle<LibraryWindow>();
             }
 
             //-------------------
@@ -181,16 +169,6 @@ internal partial class MainWindow
 
         ImGui.Separator();
 
-        // if (ImGui.MenuItem("Playlist Editor"))
-        // {
-        //     Windows.Toggle<PlaylistWindow>();
-        // }
-
-        // if (ImGui.MenuItem("Song Collection"))
-        // {
-        //     Windows.Toggle<SongsWindow>();
-        // }
-
         if (ImGui.MenuItem("Tags"))
         {
             Windows.Toggle<TagsWindow>();
@@ -205,6 +183,11 @@ internal partial class MainWindow
         if (ImGui.MenuItem("Midi Editor"))
         {
             Windows.Toggle<MidiEditorWindow>();
+        }
+
+        if (ImGui.MenuItem("Lyrics Editor"))
+        {
+            Windows.Toggle<LyricsEditorWindow>();
         }
 
         if (ImGui.MenuItem("Backup"))

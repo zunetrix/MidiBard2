@@ -11,7 +11,7 @@ using MidiBard.Resources;
 
 namespace MidiBard;
 
-internal partial class SongsWindow
+internal partial class SongCollectionView
 {
     private void DrawDeleteAllSongsPopup()
     {
@@ -103,7 +103,7 @@ internal partial class SongsWindow
         }
         catch (Exception ex)
         {
-            DalamudApi.PluginLog.Error(ex, "[SongsWindow] Failed to load playlist targets");
+            DalamudApi.PluginLog.Error(ex, "[SongCollection] Failed to load playlist targets");
             _messageDisplay.ShowError("Failed to load playlists.");
         }
         finally
@@ -242,7 +242,7 @@ internal partial class SongsWindow
         }
         catch (Exception ex)
         {
-            DalamudApi.PluginLog.Error(ex, "[SongsWindow] Failed to load tags for bulk tag popup.");
+            DalamudApi.PluginLog.Error(ex, "[SongCollection] Failed to load tags for bulk tag popup.");
         }
         finally
         {

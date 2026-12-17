@@ -8,28 +8,14 @@ using MidiBard.Resources;
 
 namespace MidiBard;
 
-internal partial class SongsWindow
+internal partial class SongCollectionView
 {
-    public override void Draw()
+    public void Draw()
     {
-        DrawMenuBar();
-
         if (_pendingPopup != null) { ImGui.OpenPopup(_pendingPopup); _pendingPopup = null; }
 
-        // Show import progress if importing
-        if (_importHelper.IsImporting)
-        {
-            DrawImportProgress();
-        }
-
-        // Display message if there's one
-        _messageDisplay.Draw();
-
         if (_isLoading)
-        {
-            // ImUi.DrawColoredBanner("Loading...", Style.Colors.Violet);
             return;
-        }
 
         // Fixed header at top
         using (ImRaii.Group())
@@ -40,28 +26,13 @@ internal partial class SongsWindow
         DrawSongTable();
     }
 
-    private void DrawMenuBar()
+    public void DrawMenus()
     {
-        using (ImUi.PushPopupBorder())
-        {
-            using var menuBar = ImRaii.MenuBar();
-            if (!menuBar) return;
-
-            DrawFileMenu();
-
-            DrawBulkOperationsMenu();
-
-            if (ImGui.MenuItem(Language.playlist_menu_tags))
-            {
-                Windows.Toggle<TagsWindow>();
-            }
-
-            if (ImGui.MenuItem(Language.playlist_menu_columns))
-            {
-                OpenPopup("SongsColumnsPopup");
-            }
-        }
+        DrawFileMenu();
+        DrawBulkOperationsMenu();
     }
+
+    public void OpenColumnsPopup() => OpenPopup("SongsColumnsPopup");
 
     private void DrawFileMenu()
     {
@@ -160,18 +131,15 @@ internal partial class SongsWindow
         }
     }
 
-    private void DrawImportProgress()
-    {
-        ZuneCommon.Ui.ImUi.ProgressBarLabeled(_importHelper.GetProgressValue(), _importHelper.GetProgressText(), Style.Colors.GrassGreen);
-
-        if (ImUi.ButtonStyled(Language.common_action_cancel, ImUiTone.Danger))
-        {
-            _importHelper.Cancel();
-        }
-    }
-
     private void DrawHeader()
     {
+        _drawLeftPanelToggle();
+        ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
+        ImGui.Text(Language.playlist_menu_song_collection);
+        DrawSummaryChips();
+        ImGui.Separator();
+
         DrawMenuButtons();
 
         ImGui.Spacing();
@@ -192,22 +160,25 @@ internal partial class SongsWindow
         ImGui.Spacing();
     }
 
-    private void DrawSongCounter()
+    /// <summary>Song count (shown / total while filtered) and, with a selection, its size and duration, right-aligned on the title row.</summary>
+    private void DrawSummaryChips()
     {
-        if (_selectedSongIds.Count > 0)
+        var total = _songs.Count;
+        var shown = _searchIndexes.Count;
+        var songsChip = new LibraryChip(shown == total ? $"{total}" : $"{shown} / {total}", FontAwesomeIcon.Music, ImUiTone.Info, Language.common_label_songs);
+
+        if (_selectedSongIds.Count == 0)
         {
-            ImGui.SameLine();
-            var totalDuration = GetSelectedSongsDuration();
-            var btnLabel = string.Format(Language.songs_counter_format, _selectedSongIds.Count, _songs.Count, totalDuration.GetDurationString());
-            var btnWidth = ImGui.CalcTextSize(btnLabel).X + ImGui.GetStyle().FramePadding.X * 2;
-            ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - btnWidth - 10 * ImGuiHelpers.GlobalScale);
-            using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonBlueNormal)
-                .Push(ImGuiCol.ButtonHovered, Style.Components.ButtonBlueNormal)
-                .Push(ImGuiCol.ButtonActive, Style.Components.ButtonBlueNormal))
-            {
-                ImGui.Button($"{btnLabel}##SelectionInfo");
-            }
+            LibraryChips.DrawRightAligned(songsChip);
+            return;
         }
+
+        var duration = GetSelectedSongsDuration().GetDurationString();
+        var selectionTooltip = string.Format(Language.songs_counter_format, _selectedSongIds.Count, total, duration);
+        LibraryChips.DrawRightAligned(
+            songsChip,
+            new LibraryChip($"{_selectedSongIds.Count}", FontAwesomeIcon.CheckSquare, ImUiTone.Primary, selectionTooltip),
+            new LibraryChip(duration, FontAwesomeIcon.Clock, ImUiTone.Primary, selectionTooltip));
     }
 
     private void DrawMenuButtons()
@@ -300,8 +271,6 @@ internal partial class SongsWindow
             DrawViewColumnsPopup();
             DrawStampIdsPopup();
             DrawSyncFileDataPopup();
-
-            DrawSongCounter();
         }
     }
 
@@ -313,11 +282,13 @@ internal partial class SongsWindow
 
     private async void RunImportFileTask()
     {
+        _importHelper.OnImportCompleted = OnImportCompleted;
         await _importHelper.ShowAndImportFilesAsync();
     }
 
     private async void RunImportFolderTask()
     {
+        _importHelper.OnImportCompleted = OnImportCompleted;
         await _importHelper.ShowAndImportFolderAsync();
     }
 }

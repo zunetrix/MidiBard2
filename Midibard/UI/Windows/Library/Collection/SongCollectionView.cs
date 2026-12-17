@@ -1,19 +1,14 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
-
-using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Utility;
-using Dalamud.Interface.Windowing;
 
 using MidiBard.Ipc;
 using MidiBard.Playlist;
-using MidiBard.Resources;
 
 namespace MidiBard;
 
-internal partial class SongsWindow : ThemedWindow, IDisposable
+/// <summary>Song collection mode of the <see cref="LibraryWindow"/>: every song in the library, with bulk actions.</summary>
+internal partial class SongCollectionView : ILibraryView, IDisposable
 {
     private Configuration Config { get; }
     private IpcProvider IpcProvider { get; }
@@ -44,7 +39,7 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
     private bool _closeBulkTagPopup = false;
     private bool _bulkTagAdd = true;
 
-    // Deferred popup opens (set inside menu items, flushed after EndMenuBar)
+    // Deferred popup opens (set inside menu items, flushed at the start of Draw, in the right panel)
     private string? _pendingPopup;
     private void OpenPopup(string id) => _pendingPopup = id;
 
@@ -53,8 +48,10 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
     // Import progress
     private readonly SongImportHelper _importHelper;
 
-    // Components
-    private readonly MessageBanner _messageDisplay = new();
+    // Components (owned by the window)
+    private readonly MessageBanner _messageDisplay;
+    private readonly Action _drawLeftPanelToggle;
+    private readonly Func<bool> _isVisible;
 
     // Sync File Data popup - optional metadata fields (based on ExtractionField)
     private bool _syncFieldSongName = true;
@@ -68,27 +65,20 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
     private readonly DatabaseAccessor _database;
     private readonly CoalescingReload _libraryReload;
 
-    public SongsWindow(Configuration config, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, DatabaseAccessor database, SongImportHelper importHelper) : base($"{Plugin.Name} {Language.window_songs} Collection###SongsWindow")
+    public SongCollectionView(Configuration config, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, DatabaseAccessor database, SongImportHelper importHelper,
+        MessageBanner messageDisplay, Action drawLeftPanelToggle, Func<bool> isVisible)
     {
         _database = database;
-        _libraryReload = new CoalescingReload(() => LoadSongsAsync(showLoading: false), nameof(SongsWindow));
+        _libraryReload = new CoalescingReload(() => LoadSongsAsync(showLoading: false), nameof(SongCollectionView));
         _database.Changed += OnLibraryChanged;
         Config = config;
         IpcProvider = ipcProvider;
         Windows = windows;
         PlaylistManager = playlistManager;
         _importHelper = importHelper;
-        _importHelper.OnImportCompleted = OnImportCompleted;
-        _importHelper.OnSyncCompleted = OnSyncCompleted;
-
-        Flags = ImGuiWindowFlags.MenuBar;
-        Size = ImGuiHelpers.ScaledVector2(800, 600);
-        SizeCondition = ImGuiCond.FirstUseEver;
-        SizeConstraints = new WindowSizeConstraints
-        {
-            MinimumSize = ImGuiHelpers.ScaledVector2(350, 300),
-            // MaximumSize = ImGuiHelpers.ScaledVector2(350, float.MaxValue)
-        };
+        _messageDisplay = messageDisplay;
+        _drawLeftPanelToggle = drawLeftPanelToggle;
+        _isVisible = isVisible;
     }
 
     private async Task OnImportCompleted()
@@ -101,19 +91,7 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
         _ = LoadSongsAsync();
     }
 
-    public override void OnOpen()
-    {
-        base.OnOpen();
-        _ = LoadSongsAsync();
-    }
-
-    public override void OnClose()
-    {
-        ResetState();
-        base.OnClose();
-    }
-
-    private void ResetState()
+    public void ResetState()
     {
         _songs.Clear();
         _searchIndexes.Clear();
@@ -141,7 +119,8 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
     /// <summary>Songs or tags changed anywhere (or the database was reopened): reload what the window shows.</summary>
     private void OnLibraryChanged(LibraryChange change)
     {
-        if (IsOpen && (change & (LibraryChange.Songs | LibraryChange.Tags)) != 0)
+        // hidden: the next switch to the collection reloads it
+        if (_isVisible() && (change & (LibraryChange.Songs | LibraryChange.Tags)) != 0)
             _libraryReload.Request();
     }
 }

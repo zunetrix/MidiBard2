@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
@@ -11,7 +10,7 @@ using MidiBard.Resources;
 
 namespace MidiBard;
 
-internal partial class SongsWindow
+internal partial class SongCollectionView
 {
     private void DrawSongTable()
     {

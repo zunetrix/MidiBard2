@@ -8,7 +8,7 @@ using MidiBard.Resources;
 
 namespace MidiBard;
 
-internal partial class PlaylistWindow
+internal partial class PlaylistView
 {
     private void DrawNewPlaylistPopup()
     {

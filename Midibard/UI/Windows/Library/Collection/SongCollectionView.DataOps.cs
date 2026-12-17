@@ -8,7 +8,7 @@ using MidiBard.Playlist.Helpers;
 
 namespace MidiBard;
 
-internal partial class SongsWindow
+internal partial class SongCollectionView
 {
     private TimeSpan GetSelectedSongsDuration()
         => _songs
@@ -327,7 +327,7 @@ internal partial class SongsWindow
             }
             catch (Exception ex)
             {
-                DalamudApi.PluginLog.Error(ex, $"[SongsWindow] Failed to stamp ID for song {song.Id}: {song.FilePath}");
+                DalamudApi.PluginLog.Error(ex, $"[SongCollection] Failed to stamp ID for song {song.Id}: {song.FilePath}");
                 failedRename++;
             }
         }

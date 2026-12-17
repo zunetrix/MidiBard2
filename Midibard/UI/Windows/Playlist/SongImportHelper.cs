@@ -14,7 +14,7 @@ namespace MidiBard;
 
 /// <summary>
 /// Helper class for managing song import operations with progress tracking and cancellation support.
-/// Can be shared between PlaylistWindow and SongsWindow.
+/// Can be shared between PlaylistView and SongCollectionView.
 /// </summary>
 public class SongImportHelper
 {
@@ -29,7 +29,7 @@ public class SongImportHelper
     public bool IsRunning => _isDialogPending || IsImporting;
     public CancellationTokenSource? CancellationSource { get; private set; }
 
-    // Callback for adding song to playlist (different for PlaylistWindow vs SongsWindow)
+    // Callback for adding song to playlist (different for PlaylistView vs SongCollectionView)
     private Func<string, TimeSpan, Task>? _addSongCallback;
 
     public Func<Task>? OnImportCompleted { get; set; }
@@ -728,7 +728,7 @@ public class SongImportHelper
         }
     }
 
-    // ==================== Simple Dialog Operations (for custom processors like PlaylistWindow) ====================
+    // ==================== Simple Dialog Operations (for custom processors like PlaylistView) ====================
 
     /// <summary>
     /// Opens a file dialog and returns selected MIDI file paths (without importing).

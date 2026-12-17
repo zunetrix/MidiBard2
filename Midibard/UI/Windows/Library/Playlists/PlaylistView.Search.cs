@@ -6,7 +6,7 @@ using MidiBard.Playlist;
 
 namespace MidiBard;
 
-internal partial class PlaylistWindow
+internal partial class PlaylistView
 {
     private bool HasActiveFiltersOrSort => _filter.IsActive || _filterPlayed != 0;
 
@@ -90,7 +90,7 @@ internal partial class PlaylistWindow
                 }
                 catch (Exception ex)
                 {
-                    DalamudApi.PluginLog.Error(ex, "[PlaylistWindow] Failed to persist playlist sort order");
+                    DalamudApi.PluginLog.Error(ex, "[PlaylistView] Failed to persist playlist sort order");
                 }
             });
         }

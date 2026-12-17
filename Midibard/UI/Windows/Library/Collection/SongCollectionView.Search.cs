@@ -1,11 +1,8 @@
-using System;
 using System.Linq;
-
-using MidiBard.Playlist;
 
 namespace MidiBard;
 
-internal partial class SongsWindow
+internal partial class SongCollectionView
 {
     private bool HasActiveFiltersOrSort => _filter.IsActive;
 

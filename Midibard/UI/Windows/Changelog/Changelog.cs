@@ -11,6 +11,19 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.196", "2026-12-17",
+            Added:
+            [
+                "Library: playlists and the song collection are now one window. Song Collection is at the top of the left panel, above your playlists, and the menus and buttons follow what you select.",
+                "Library: chips next to the name show the song count, how many were played and the total duration (and your selection in the song collection).",
+                "Main window: Lyrics Editor in the … menu, below Midi Editor.",
+            ],
+            Changed:
+            [
+                "Main window: the Playlist Editor and Song Collection buttons are now a single Library button.",
+                "Settings > Remote control: the help of the server and tunnel options shows their slash commands.",
+            ],
+            Removed: []),
         new("1.15.0.194", "2026-12-15",
             Added:
             [

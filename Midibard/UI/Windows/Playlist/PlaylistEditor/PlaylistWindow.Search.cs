@@ -8,76 +8,26 @@ namespace MidiBard;
 
 internal partial class PlaylistWindow
 {
-    private bool HasActiveFiltersOrSort =>
-        _sortCol != null ||
-        _filterPlayed != 0 ||
-        !string.IsNullOrEmpty(_songSearch) ||
-        !string.IsNullOrEmpty(_filterName) ||
-        !string.IsNullOrEmpty(_filterArtist) ||
-        !string.IsNullOrEmpty(_filterYear) ||
-        !string.IsNullOrEmpty(_filterFilePath) ||
-        !string.IsNullOrEmpty(_filterComments) ||
-        _filterTags.Count > 0;
+    private bool HasActiveFiltersOrSort => _filter.IsActive || _filterPlayed != 0;
 
     private void ClearFiltersAndSort()
     {
-        _songSearch = string.Empty;
-        _filterName = string.Empty;
-        _filterArtist = string.Empty;
-        _filterYear = string.Empty;
-        _filterFilePath = string.Empty;
-        _filterComments = string.Empty;
-        _filterTags.Clear();
+        _filter.Clear();
         _filterPlayed = 0;
-        _sortCol = null;
-        _sortAsc = true;
         ApplySortPlaylistSongs();
     }
 
     private bool MatchesSongFilters(PlaylistSong ps)
     {
-        var song = ps.Song;
-        if (song == null) return false;
-
-        if (!string.IsNullOrWhiteSpace(_songSearch) &&
-            !(song.Name?.Contains(_songSearch, StringComparison.OrdinalIgnoreCase) ?? false) &&
-            !(song.Artist?.Contains(_songSearch, StringComparison.OrdinalIgnoreCase) ?? false))
+        if (ps.Song is not { } song || !_filter.Matches(song))
             return false;
 
-        if (!string.IsNullOrWhiteSpace(_filterName) &&
-            !(song.Name?.Contains(_filterName, StringComparison.OrdinalIgnoreCase) ?? false))
-            return false;
-
-        if (!string.IsNullOrWhiteSpace(_filterArtist) &&
-            !(song.Artist?.Contains(_filterArtist, StringComparison.OrdinalIgnoreCase) ?? false))
-            return false;
-
-        if (!string.IsNullOrWhiteSpace(_filterYear))
+        return _filterPlayed switch
         {
-            var yearStr = song.ReleaseYear > 0 ? song.ReleaseYear.ToString() : "";
-            if (!yearStr.Contains(_filterYear, StringComparison.OrdinalIgnoreCase))
-                return false;
-        }
-
-        if (!TagFilterCombo.Matches(song, _filterTags))
-            return false;
-
-        if (_filterPlayed != 0)
-        {
-            var isPlayed = ps.IsPlayed;
-            if (_filterPlayed == 1 && !isPlayed) return false;
-            if (_filterPlayed == 2 && isPlayed) return false;
-        }
-
-        if (!string.IsNullOrWhiteSpace(_filterFilePath) &&
-            !(song.FilePath?.Contains(_filterFilePath, StringComparison.OrdinalIgnoreCase) ?? false))
-            return false;
-
-        if (!string.IsNullOrWhiteSpace(_filterComments) &&
-            !(song.Comments?.Contains(_filterComments, StringComparison.OrdinalIgnoreCase) ?? false))
-            return false;
-
-        return true;
+            1 => ps.IsPlayed,
+            2 => !ps.IsPlayed,
+            _ => true,
+        };
     }
 
     private void SearchSongs()
@@ -111,30 +61,13 @@ internal partial class PlaylistWindow
 
     private void ApplySortPlaylistSongs()
     {
-        if (_sortCol == null)
+        if (_selectedPlaylist == null || _filter.Sort(_selectedPlaylist.Songs, ps => ps.Song, ps => ps.AddedAt) is not { } sorted)
         {
             SearchSongs();
             return;
         }
 
-        if (_selectedPlaylist == null) return;
-
-        IOrderedEnumerable<PlaylistSong> sorted = _sortCol.Value switch
-        {
-            SongSortColumn.Name => _sortAsc ? _selectedPlaylist.Songs.OrderBy(ps => ps.Song?.Name) : _selectedPlaylist.Songs.OrderByDescending(ps => ps.Song?.Name),
-            SongSortColumn.Artist => _sortAsc ? _selectedPlaylist.Songs.OrderBy(ps => ps.Song?.Artist) : _selectedPlaylist.Songs.OrderByDescending(ps => ps.Song?.Artist),
-            SongSortColumn.Year => _sortAsc ? _selectedPlaylist.Songs.OrderBy(ps => ps.Song?.ReleaseYear) : _selectedPlaylist.Songs.OrderByDescending(ps => ps.Song?.ReleaseYear),
-            SongSortColumn.Duration => _sortAsc ? _selectedPlaylist.Songs.OrderBy(ps => ps.Song?.Duration) : _selectedPlaylist.Songs.OrderByDescending(ps => ps.Song?.Duration),
-            SongSortColumn.PlayCount => _sortAsc ? _selectedPlaylist.Songs.OrderBy(ps => ps.Song?.PlayCount) : _selectedPlaylist.Songs.OrderByDescending(ps => ps.Song?.PlayCount),
-            SongSortColumn.LastPlayed => _sortAsc ? _selectedPlaylist.Songs.OrderBy(ps => ps.Song?.LastPlayedAt) : _selectedPlaylist.Songs.OrderByDescending(ps => ps.Song?.LastPlayedAt),
-            SongSortColumn.Rating => _sortAsc ? _selectedPlaylist.Songs.OrderBy(ps => ps.Song?.Rating) : _selectedPlaylist.Songs.OrderByDescending(ps => ps.Song?.Rating),
-            SongSortColumn.FileModified => _sortAsc ? _selectedPlaylist.Songs.OrderBy(ps => ps.Song?.FileLastModifiedAt) : _selectedPlaylist.Songs.OrderByDescending(ps => ps.Song?.FileLastModifiedAt),
-            SongSortColumn.FileAddedAt => _sortAsc ? _selectedPlaylist.Songs.OrderBy(ps => ps.AddedAt) : _selectedPlaylist.Songs.OrderByDescending(ps => ps.AddedAt),
-            SongSortColumn.SongCreatedAt => _sortAsc ? _selectedPlaylist.Songs.OrderBy(ps => ps.Song.CreatedAt) : _selectedPlaylist.Songs.OrderByDescending(ps => ps.Song.CreatedAt),
-            _ => _selectedPlaylist.Songs.OrderBy(ps => ps.Song?.Id)
-        };
-
-        _selectedPlaylist.Songs = sorted.ToList();
+        _selectedPlaylist.Songs = sorted;
         SearchSongs();
 
         // Persist the new order to the DB and notify other clients

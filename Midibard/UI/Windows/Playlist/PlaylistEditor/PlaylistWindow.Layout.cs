@@ -127,7 +127,7 @@ internal partial class PlaylistWindow
 
         ImGui.SameLine();
         ImGui.SetNextItemWidth(-1);
-        if (ImGui.InputTextWithHint("##PlaylistSearchSongInput", Language.common_label_search, ref _songSearch, 250, ImGuiInputTextFlags.AutoSelectAll))
+        if (ImGui.InputTextWithHint("##PlaylistSearchSongInput", Language.common_label_search, ref _filter.Search, 250, ImGuiInputTextFlags.AutoSelectAll))
             SearchSongs();
 
         ImGui.Separator();

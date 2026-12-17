@@ -27,10 +27,9 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
     private readonly List<int> _searchIndexes = new();
     public HashSet<int> _selectedSongIds = new();
     private bool _isGlobalSongsCheckboxChecked = false;
-    private string _search = string.Empty;
 
-    // Tag names present in the loaded songs - used to populate the tag filter combo
-    private List<string> _availableTagNames = new();
+    // Search box, per-column filters and sort of the song table
+    private readonly SongFilterState _filter = new() { SearchIncludesFilePath = true };
 
     // Add selected songs to playlist
     private readonly List<Playlist.Playlist> _playlistTargets = new();
@@ -56,18 +55,6 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
 
     // Components
     private readonly MessageBanner _messageDisplay = new();
-
-    // Per-column filters
-    private string _filterName = string.Empty;
-    private string _filterArtist = string.Empty;
-    private string _filterYear = string.Empty;
-    private string _filterFilePath = string.Empty;
-    private string _filterComments = string.Empty;
-    private readonly HashSet<string> _filterTags = TagFilterCombo.NewFilter();
-
-    // Sort state
-    private SongSortColumn? _sortCol = null;
-    private bool _sortAsc = true;
 
     // Sync File Data popup - optional metadata fields (based on ExtractionField)
     private bool _syncFieldSongName = true;
@@ -130,7 +117,7 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
     {
         _songs.Clear();
         _searchIndexes.Clear();
-        _search = string.Empty;
+        _filter.Search = string.Empty;
     }
 
     /// <param name="showLoading">False for background reloads (library changes): the table stays on screen until the new data is in.</param>
@@ -140,13 +127,7 @@ internal partial class SongsWindow : ThemedWindow, IDisposable
         try
         {
             _songs = await _database.SongRepository.GetAllSongsWithTagsAsync();
-            _availableTagNames = _songs
-                .SelectMany(s => s.Tags)
-                .Select(t => t.Name ?? "")
-                .Where(n => !string.IsNullOrEmpty(n))
-                .Distinct()
-                .OrderBy(n => n)
-                .ToList();
+            _filter.SetAvailableTags(_songs);
             Search();
         }
         finally

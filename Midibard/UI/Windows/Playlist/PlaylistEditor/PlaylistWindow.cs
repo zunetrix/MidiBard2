@@ -45,7 +45,6 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
     // Search
     private readonly List<int> _songSearchIndexes = new();
     private readonly List<int> _playlistSearchIndexes = new();
-    private string _songSearch = string.Empty;
     private string _playlistSearch = string.Empty;
 
     // Panel resizing
@@ -60,22 +59,10 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
     // Components
     private readonly MessageBanner _messageDisplay = new();
 
-    // Per-column filters
-    private string _filterName = string.Empty;
-    private string _filterArtist = string.Empty;
-    private string _filterYear = string.Empty;
-    private readonly HashSet<string> _filterTags = TagFilterCombo.NewFilter();
-    private string _filterComments = string.Empty;
-    private string _filterFilePath = string.Empty;
+    // Search box, per-column filters and sort of the song table
+    private readonly SongFilterState _filter = new();
     // 0 = all, 1 = played only, 2 = not played
     private int _filterPlayed = 0;
-
-    // Tag names present in the current playlist - used to populate the tag filter combo
-    private List<string> _availableTagNames = new();
-
-    // Sort state
-    private SongSortColumn? _sortCol = null;
-    private bool _sortAsc = true;
 
     private readonly DatabaseAccessor _database;
     private readonly CoalescingReload _libraryReload;
@@ -172,13 +159,7 @@ internal partial class PlaylistWindow : ThemedWindow, IDisposable
             _selectedSongIndex = keepSongId is { } songId ? PlaylistSongs.FindIndex(ps => ps.Song?.Id == songId) : -1;
             _selectedSong = _selectedSongIndex >= 0 ? PlaylistSongs[_selectedSongIndex].Song : null;
             _playlistTotalDuration = PlaylistSongs.Aggregate(TimeSpan.Zero, (acc, ps) => acc + (ps.Song?.Duration ?? TimeSpan.Zero));
-            _availableTagNames = PlaylistSongs
-                .SelectMany(ps => ps.Song?.Tags ?? Enumerable.Empty<Tag>())
-                .Select(t => t.Name ?? "")
-                .Where(n => !string.IsNullOrEmpty(n))
-                .Distinct()
-                .OrderBy(n => n)
-                .ToList();
+            _filter.SetAvailableTags(PlaylistSongs.Select(ps => ps.Song));
             SearchSongs();
         }
         finally

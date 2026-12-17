@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 
@@ -17,44 +18,8 @@ internal partial class PlaylistWindow
 {
     private void DrawColumnsPopup()
     {
-        using var popUp = ImUi.Popup("PlaylistColumnsPopup");
-        if (!popUp) return;
-
-        ImGui.Text(Language.playlist_col_popup_title);
-        ImGui.Separator();
-        if (ImGui.Checkbox(Language.common_label_name, ref Config.PlaylistWindowColumns.Name)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_artist, ref Config.PlaylistWindowColumns.Artist)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_year, ref Config.PlaylistWindowColumns.Year)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_duration, ref Config.PlaylistWindowColumns.Duration)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_play_count, ref Config.PlaylistWindowColumns.PlayCount)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.playlist_col_last_played, ref Config.PlaylistWindowColumns.LastPlayed)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_played, ref Config.PlaylistWindowColumns.Played)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_rating, ref Config.PlaylistWindowColumns.Rating)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_tags, ref Config.PlaylistWindowColumns.Tags)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_comments, ref Config.PlaylistWindowColumns.Comments)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_file_path, ref Config.PlaylistWindowColumns.FilePath)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.playlist_col_file_modified, ref Config.PlaylistWindowColumns.FileModified)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.playlist_col_file_added, ref Config.PlaylistWindowColumns.FileAddedAt)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.playlist_col_song_created, ref Config.PlaylistWindowColumns.SongCreatedAt)) IpcProvider.SyncAllSettings();
-    }
-
-    private void DrawColSortButton(string label, SongSortColumn colId)
-    {
-        var icon = _sortCol == colId
-            ? (_sortAsc ? FontAwesomeIcon.SortAmountUp : FontAwesomeIcon.SortAmountDown)
-            : FontAwesomeIcon.Sort;
-
-        if (ImUi.IconButton(icon, $"##sortPLCol_{colId}", string.Format(Language.playlist_tooltip_sort_by, label)))
-        {
-            if (_sortCol == colId)
-                _sortAsc = !_sortAsc;
-            else
-            {
-                _sortCol = colId;
-                _sortAsc = true;
-            }
-            ApplySortPlaylistSongs();
-        }
+        if (SongTableColumns.DrawColumnsPopup("PlaylistColumnsPopup", Config.PlaylistWindowColumns))
+            IpcProvider.SyncAllSettings();
     }
 
     private void DrawPlayedFilterButton()
@@ -75,56 +40,24 @@ internal partial class PlaylistWindow
 
     private void DrawSongList()
     {
-        // Compute dynamic column count: # and Actions always visible
-        var tableColumnCount = 2;
-        if (Config.PlaylistWindowColumns.Name) tableColumnCount++;
-        if (Config.PlaylistWindowColumns.Artist) tableColumnCount++;
-        if (Config.PlaylistWindowColumns.Year) tableColumnCount++;
-        if (Config.PlaylistWindowColumns.Duration) tableColumnCount++;
-        if (Config.PlaylistWindowColumns.PlayCount) tableColumnCount++;
-        if (Config.PlaylistWindowColumns.LastPlayed) tableColumnCount++;
-        if (Config.PlaylistWindowColumns.Played) tableColumnCount++;
-        if (Config.PlaylistWindowColumns.Rating) tableColumnCount++;
-        if (Config.PlaylistWindowColumns.Tags) tableColumnCount++;
-        if (Config.PlaylistWindowColumns.Comments) tableColumnCount++;
-        if (Config.PlaylistWindowColumns.FilePath) tableColumnCount++;
-        if (Config.PlaylistWindowColumns.FileModified) tableColumnCount++;
-        if (Config.PlaylistWindowColumns.FileAddedAt) tableColumnCount++;
-        if (Config.PlaylistWindowColumns.SongCreatedAt) tableColumnCount++;
+        var columns = SongTableColumns.Visible(Config.PlaylistWindowColumns);
 
-        var tableFlags = ImGuiTableFlags.RowBg | ImGuiTableFlags.PadOuterX | // ImGuiTableFlags.NoSavedSettings
-                ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.Reorderable |
-                ImGuiTableFlags.Resizable | ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY;
-
-        using var table = ImRaii.Table("##SongTable", tableColumnCount, tableFlags, new Vector2(-1, 0));
+        // # and Actions are always visible
+        using var table = ImRaii.Table("##SongTable", columns.Count + 2, SongTableColumns.TableFlags, new Vector2(-1, 0));
         if (!table) return;
-        // Setup columns
+
         var frameH = ImGui.GetFrameHeight();
         var spacing = ImGui.GetStyle().ItemSpacing.X;
         var fixedNoResize = ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize;
         ImGui.TableSetupColumn("#", fixedNoResize, ImGui.CalcTextSize("0000").X);
         ImGui.TableSetupColumn(Language.common_label_actions, fixedNoResize, frameH * 3 + spacing * 2);
-        if (Config.PlaylistWindowColumns.Name) ImGui.TableSetupColumn(Language.common_label_name, ImGuiTableColumnFlags.WidthFixed, 180f);
-        if (Config.PlaylistWindowColumns.Artist) ImGui.TableSetupColumn(Language.common_label_artist, ImGuiTableColumnFlags.WidthFixed, 140f);
-        if (Config.PlaylistWindowColumns.Year) ImGui.TableSetupColumn(Language.common_label_year, ImGuiTableColumnFlags.WidthFixed);
-        if (Config.PlaylistWindowColumns.Duration) ImGui.TableSetupColumn(Language.common_label_duration, ImGuiTableColumnFlags.WidthFixed);
-        if (Config.PlaylistWindowColumns.PlayCount) ImGui.TableSetupColumn(Language.common_label_play_count, ImGuiTableColumnFlags.WidthFixed);
-        if (Config.PlaylistWindowColumns.LastPlayed) ImGui.TableSetupColumn(Language.playlist_col_last_played, ImGuiTableColumnFlags.WidthFixed);
-        if (Config.PlaylistWindowColumns.Played) ImGui.TableSetupColumn(Language.common_label_played, ImGuiTableColumnFlags.WidthFixed);
-        if (Config.PlaylistWindowColumns.Rating) ImGui.TableSetupColumn(Language.common_label_rating, ImGuiTableColumnFlags.WidthFixed);
-        if (Config.PlaylistWindowColumns.Tags) ImGui.TableSetupColumn(Language.common_label_tags, ImGuiTableColumnFlags.WidthFixed, 140f);
-        if (Config.PlaylistWindowColumns.Comments) ImGui.TableSetupColumn(Language.common_label_comments, ImGuiTableColumnFlags.WidthFixed, 140f);
-        if (Config.PlaylistWindowColumns.FilePath) ImGui.TableSetupColumn(Language.common_label_file_path, ImGuiTableColumnFlags.WidthFixed, 250f);
-        if (Config.PlaylistWindowColumns.FileModified) ImGui.TableSetupColumn(Language.playlist_col_file_modified, ImGuiTableColumnFlags.WidthFixed);
-        if (Config.PlaylistWindowColumns.FileAddedAt) ImGui.TableSetupColumn(Language.playlist_col_file_added, ImGuiTableColumnFlags.WidthFixed);
-        if (Config.PlaylistWindowColumns.SongCreatedAt) ImGui.TableSetupColumn(Language.playlist_col_song_created, ImGuiTableColumnFlags.WidthFixed);
+        SongTableColumns.SetupColumns(columns);
 
         // Freeze 2 utility columns (#, actions) + 1 header row
         ImGui.TableSetupScrollFreeze(2, 1);
 
         // Combined label + filter row
-        ImGui.TableNextRow();
-        ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(ImGuiCol.TableHeaderBg));
+        SongTableColumns.BeginHeaderRow();
 
         ImGui.TableNextColumn();
         ImGui.Text("#");
@@ -132,166 +65,30 @@ internal partial class PlaylistWindow
         ImGui.TableNextColumn();
         ImGui.Text(Language.common_label_actions);
 
-        if (Config.PlaylistWindowColumns.Name)
+        foreach (var column in columns)
         {
             ImGui.TableNextColumn();
-            ImGui.TableHeader($"##PlaylistWindowColumns.Name");
-            ImGui.SameLine(0, 0);
-            DrawColSortButton(Language.common_label_name, SongSortColumn.Name);
-            ImGui.SameLine();
-            ImGui.Text(Language.common_label_name);
-            ImGui.SetNextItemWidth(-1);
-            if (ImGui.InputTextWithHint("##PLfilterName", Language.common_input_hint_filter, ref _filterName, 100))
-                SearchSongs();
-        }
-        if (Config.PlaylistWindowColumns.Artist)
-        {
-            ImGui.TableNextColumn();
-            ImGui.TableHeader($"##PlaylistWindowColumns.Artist");
-            ImGui.SameLine(0, 0);
-            DrawColSortButton(Language.common_label_artist, SongSortColumn.Artist);
-            ImGui.SameLine();
-            ImGui.Text(Language.common_label_artist);
-            ImGui.SetNextItemWidth(-1);
-            if (ImGui.InputTextWithHint("##PLfilterArtist", Language.common_input_hint_filter, ref _filterArtist, 100))
-                SearchSongs();
-        }
-        if (Config.PlaylistWindowColumns.Year)
-        {
-            ImGui.TableNextColumn();
-            ImGui.TableHeader($"##PlaylistWindowColumns.Year");
-            ImGui.SameLine(0, 0);
-            DrawColSortButton(Language.common_label_year, SongSortColumn.Year);
-            ImGui.SameLine();
-            ImGui.Text(Language.common_label_year);
-            ImGui.SetNextItemWidth(-1);
-            if (ImGui.InputTextWithHint("##PLfilterYear", Language.common_input_hint_filter, ref _filterYear, 10))
-                SearchSongs();
-        }
-        if (Config.PlaylistWindowColumns.Duration)
-        {
-            ImGui.TableNextColumn();
-            ImGui.TableHeader($"##PlaylistWindowColumns.Duration");
-            ImGui.SameLine(0, 0);
-            DrawColSortButton(Language.common_label_duration, SongSortColumn.Duration);
-            ImGui.SameLine();
-            ImGui.Text(Language.common_label_duration);
-        }
-        if (Config.PlaylistWindowColumns.PlayCount)
-        {
-            ImGui.TableNextColumn();
-            ImGui.TableHeader($"##PlaylistWindowColumns.PlayCount");
-            ImGui.SameLine(0, 0);
-            DrawColSortButton(Language.common_label_play_count, SongSortColumn.PlayCount);
-            ImGui.SameLine();
-            ImGui.Text(Language.common_label_play_count);
-        }
-        if (Config.PlaylistWindowColumns.LastPlayed)
-        {
-            ImGui.TableNextColumn();
-            ImGui.TableHeader($"##PlaylistWindowColumns.LastPlayed");
-            ImGui.SameLine(0, 0);
-            DrawColSortButton(Language.playlist_col_last_played, SongSortColumn.LastPlayed);
-            ImGui.SameLine();
-            ImGui.Text(Language.playlist_col_last_played);
-        }
-        if (Config.PlaylistWindowColumns.Played)
-        {
-            ImGui.TableNextColumn();
-            ImGui.TableHeader($"##PlaylistWindowColumns.Played");
-            ImGui.SameLine(0, 0);
-            DrawPlayedFilterButton();
-            ImGui.SameLine();
-            ImGui.Text(Language.common_label_played);
-        }
-        if (Config.PlaylistWindowColumns.Rating)
-        {
-            ImGui.TableNextColumn();
-            ImGui.TableHeader($"##PlaylistWindowColumns.Rating");
-            ImGui.SameLine(0, 0);
-            DrawColSortButton(Language.common_label_rating, SongSortColumn.Rating);
-            ImGui.SameLine();
-            ImGui.Text(Language.common_label_rating);
-        }
-        if (Config.PlaylistWindowColumns.Tags)
-        {
-            ImGui.TableNextColumn();
-            ImGui.TableHeader($"##PlaylistWindowColumns.Tags");
-            ImGui.SameLine(0, 0);
-            ImGui.Text(Language.common_label_tags);
-            if (TagFilterCombo.Draw("##PLfilterTags", _availableTagNames, _filterTags))
-                SearchSongs();
-        }
-        if (Config.PlaylistWindowColumns.Comments)
-        {
-            ImGui.TableNextColumn();
-            ImGui.TableHeader($"##PlaylistWindowColumns.Comments");
-            ImGui.SameLine(0, 0);
-            ImGui.Text(Language.common_label_comments);
-            ImGui.SetNextItemWidth(-1);
-            if (ImGui.InputTextWithHint("##PLfilterComments", Language.common_input_hint_filter, ref _filterComments, 200))
-                SearchSongs();
-        }
-        if (Config.PlaylistWindowColumns.FilePath)
-        {
-            ImGui.TableNextColumn();
-            ImGui.TableHeader($"##PlaylistWindowColumns.FilePath");
-            ImGui.SameLine(0, 0);
-            ImGui.Text(Language.common_label_file_path);
-            ImGui.SetNextItemWidth(-1);
-            if (ImGui.InputTextWithHint("##PLfilterFilePath", Language.common_input_hint_filter, ref _filterFilePath, 200))
-                SearchSongs();
-        }
-        if (Config.PlaylistWindowColumns.FileModified)
-        {
-            ImGui.TableNextColumn();
-            ImGui.TableHeader($"##PlaylistWindowColumns.FileModified");
-            ImGui.SameLine(0, 0);
-            DrawColSortButton("FileModified", SongSortColumn.FileModified);
-            ImGui.SameLine();
-            ImGui.Text(Language.playlist_col_file_modified);
-        }
-        if (Config.PlaylistWindowColumns.FileAddedAt)
-        {
-            ImGui.TableNextColumn();
-            ImGui.TableHeader($"##PlaylistWindowColumns.FileAddedAt");
-            ImGui.SameLine(0, 0);
-            DrawColSortButton("FileAdded", SongSortColumn.FileAddedAt);
-            ImGui.SameLine();
-            ImGui.Text(Language.playlist_col_file_added);
-        }
-        if (Config.PlaylistWindowColumns.SongCreatedAt)
-        {
-            ImGui.TableNextColumn();
-            ImGui.TableHeader($"##PlaylistWindowColumns.SongCreatedAt");
-            ImGui.SameLine(0, 0);
-            DrawColSortButton("SongCreatedAt", SongSortColumn.SongCreatedAt);
-            ImGui.SameLine();
-            ImGui.Text(Language.playlist_col_song_created);
-        }
-
-        // Use clipper for performance with large lists
-        var clipper = new ImGuiListClipper();
-        clipper.Begin(_songSearchIndexes.Count);
-
-        while (clipper.Step())
-        {
-            for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
+            if (column == SongColumn.Played)
             {
-                if (i >= _songSearchIndexes.Count) break;
+                SongTableColumns.DrawHeaderBackground(column);
+                DrawPlayedFilterButton();
+                ImGui.SameLine();
+                ImGui.Text(Language.common_label_played);
+                continue;
+            }
 
-                var songIndex = _songSearchIndexes[i];
-                if (songIndex >= PlaylistSongs.Count) continue;
-
-                var ps = PlaylistSongs[songIndex];
-                DrawSongEntry(i, ps, songIndex);
+            switch (SongTableColumns.DrawHeader(column, _filter))
+            {
+                case SongTableColumns.HeaderChange.Sort: ApplySortPlaylistSongs(); break;
+                case SongTableColumns.HeaderChange.Filter: SearchSongs(); break;
             }
         }
 
-        clipper.End();
+        SongTableColumns.DrawRows(_songSearchIndexes, PlaylistSongs.Count,
+            (displayIndex, songIndex) => DrawSongEntry(displayIndex, PlaylistSongs[songIndex], songIndex, columns));
     }
 
-    private void DrawSongEntry(int displayIndex, PlaylistSong ps, int songIndex)
+    private void DrawSongEntry(int displayIndex, PlaylistSong ps, int songIndex, List<SongColumn> columns)
     {
         var song = ps.Song;
         if (song == null) return;
@@ -333,139 +130,75 @@ internal partial class PlaylistWindow
                 }
             }
 
-            if (Config.PlaylistWindowColumns.Name)
+            foreach (var column in columns)
             {
                 ImGui.TableNextColumn();
-                var isSelected = _selectedSongIndex == songIndex;
-                if (ImGui.Selectable($"{song.Name}##Song_{song.Id}", isSelected))
+                switch (column)
                 {
-                    _selectedSongIndex = songIndex;
-                    _selectedSong = song;
-                }
-                ImGui.OpenPopupOnItemClick("##PLSongContextMenu", ImGuiPopupFlags.MouseButtonRight);
-                ImUi.ToolTip(song.FilePath);
+                    case SongColumn.Name:
+                        var isSelected = _selectedSongIndex == songIndex;
+                        if (ImGui.Selectable($"{song.Name}##Song_{song.Id}", isSelected))
+                        {
+                            _selectedSongIndex = songIndex;
+                            _selectedSong = song;
+                        }
+                        ImGui.OpenPopupOnItemClick("##PLSongContextMenu", ImGuiPopupFlags.MouseButtonRight);
+                        ImUi.ToolTip(song.FilePath);
 
-                // DnD payload carries song.Id so reorder works correctly even when a
-                // column sort is active (display indices differ from DB order).
-                if (ImGui.BeginDragDropSource())
-                {
-                    unsafe
-                    {
-                        int id = song.Id;
-                        ImGui.SetDragDropPayload("DND_PL_SONG", new ReadOnlySpan<byte>(&id, sizeof(int)), ImGuiCond.None);
-                    }
-                    ImGui.Text($"({displayIndex + 1}) {song.Name}");
-                    ImGui.EndDragDropSource();
-                }
-
-                using (ImRaii.PushColor(ImGuiCol.DragDropTarget, Style.Components.DragDropTarget))
-                {
-                    if (ImGui.BeginDragDropTarget())
-                    {
-                        var payload = ImGui.AcceptDragDropPayload("DND_PL_SONG");
-                        if (!payload.IsNull && payload.IsDelivery())
+                        // DnD payload carries song.Id so reorder works correctly even when a
+                        // column sort is active (display indices differ from DB order).
+                        if (ImGui.BeginDragDropSource())
                         {
                             unsafe
                             {
-                                int fromSongId = *(int*)payload.Data;
-                                if (fromSongId != song.Id)
-                                    _ = ReorderPlaylistSongByIdAsync(fromSongId, song.Id);
+                                int id = song.Id;
+                                ImGui.SetDragDropPayload("DND_PL_SONG", new ReadOnlySpan<byte>(&id, sizeof(int)), ImGuiCond.None);
+                            }
+                            ImGui.Text($"({displayIndex + 1}) {song.Name}");
+                            ImGui.EndDragDropSource();
+                        }
+
+                        using (ImRaii.PushColor(ImGuiCol.DragDropTarget, Style.Components.DragDropTarget))
+                        {
+                            if (ImGui.BeginDragDropTarget())
+                            {
+                                var payload = ImGui.AcceptDragDropPayload("DND_PL_SONG");
+                                if (!payload.IsNull && payload.IsDelivery())
+                                {
+                                    unsafe
+                                    {
+                                        int fromSongId = *(int*)payload.Data;
+                                        if (fromSongId != song.Id)
+                                            _ = ReorderPlaylistSongByIdAsync(fromSongId, song.Id);
+                                    }
+                                }
+                                ImGui.EndDragDropTarget();
                             }
                         }
-                        ImGui.EndDragDropTarget();
-                    }
+                        break;
+                    case SongColumn.Played:
+                        if (ps.IsPlayed)
+                        {
+                            if (ImUi.IconButtonStyled(FontAwesomeIcon.Check, ImUiTone.Success, $"ToggleIsPlayed_{song.Id}", Language.playlist_tooltip_toggle_status))
+                            {
+                                _ = UpdatePlaylistSongPlayedStatusAsync(songIndex, false);
+                            }
+                        }
+                        else
+                        {
+                            if (ImUi.IconButtonStyled(FontAwesomeIcon.Times, ImUiTone.Danger, $"ToggleIsPlayed_{song.Id}", Language.playlist_tooltip_toggle_status))
+                            {
+                                _ = UpdatePlaylistSongPlayedStatusAsync(songIndex, true);
+                            }
+                        }
+                        break;
+                    case SongColumn.FileAddedAt:
+                        ImGui.Text(ps.AddedAt.ToString("g"));
+                        break;
+                    default:
+                        SongTableColumns.DrawCell(column, song, Config.playedSongColor);
+                        break;
                 }
-            }
-
-            if (Config.PlaylistWindowColumns.Artist)
-            {
-                ImGui.TableNextColumn();
-                ImGui.Text(song.Artist ?? "-");
-            }
-
-            if (Config.PlaylistWindowColumns.Year)
-            {
-                ImGui.TableNextColumn();
-                ImGui.Text(song.ReleaseYear > 0 ? song.ReleaseYear.ToString() : "-");
-            }
-
-            if (Config.PlaylistWindowColumns.Duration)
-            {
-                ImGui.TableNextColumn();
-                ImGui.Text(song.Duration.ToString(@"mm\:ss"));
-            }
-
-            if (Config.PlaylistWindowColumns.PlayCount)
-            {
-                ImGui.TableNextColumn();
-                ImGui.Text(song.PlayCount.ToString());
-            }
-
-            if (Config.PlaylistWindowColumns.LastPlayed)
-            {
-                ImGui.TableNextColumn();
-                ImGui.Text(song.LastPlayedAt?.ToString("g") ?? "-");
-            }
-
-            if (Config.PlaylistWindowColumns.Played)
-            {
-                ImGui.TableNextColumn();
-                if (ps.IsPlayed)
-                {
-                    if (ImUi.IconButtonStyled(FontAwesomeIcon.Check, ImUiTone.Success, $"ToggleIsPlayed_{song.Id}", Language.playlist_tooltip_toggle_status))
-                    {
-                        _ = UpdatePlaylistSongPlayedStatusAsync(songIndex, false);
-                    }
-                }
-                else
-                {
-                    if (ImUi.IconButtonStyled(FontAwesomeIcon.Times, ImUiTone.Danger, $"ToggleIsPlayed_{song.Id}", Language.playlist_tooltip_toggle_status))
-                    {
-                        _ = UpdatePlaylistSongPlayedStatusAsync(songIndex, true);
-                    }
-                }
-            }
-
-            if (Config.PlaylistWindowColumns.Rating)
-            {
-                ImGui.TableNextColumn();
-                ImGui.Text(song.Rating > 0 ? new string('★', song.Rating) : "-");
-            }
-
-            if (Config.PlaylistWindowColumns.Tags)
-            {
-                ImGui.TableNextColumn();
-                var tagsText = song.Tags.Count > 0 ? string.Join(", ", song.Tags.Select(t => t.Name)) : "-";
-                ImGui.Text(tagsText);
-            }
-
-            if (Config.PlaylistWindowColumns.Comments)
-            {
-                ImGui.TableNextColumn();
-                ImGui.Text(song.Comments ?? string.Empty);
-            }
-
-            if (Config.PlaylistWindowColumns.FilePath)
-            {
-                ImGui.TableNextColumn();
-                ImGui.Text(song.FilePath);
-            }
-
-            if (Config.PlaylistWindowColumns.FileModified)
-            {
-                ImGui.TableNextColumn();
-                ImGui.Text(song.FileLastModifiedAt.ToString("g"));
-            }
-
-            if (Config.PlaylistWindowColumns.FileAddedAt)
-            {
-                ImGui.TableNextColumn();
-                ImGui.Text(ps.AddedAt.ToString("g"));
-            }
-            if (Config.PlaylistWindowColumns.SongCreatedAt)
-            {
-                ImGui.TableNextColumn();
-                ImGui.Text(ps.Song.CreatedAt.ToString("g"));
             }
         }
         DrawSongContextMenu(ps, song, songIndex);

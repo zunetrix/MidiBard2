@@ -185,7 +185,7 @@ internal partial class SongsWindow
 
         ImGui.SameLine();
         ImGui.SetNextItemWidth(-1);
-        if (ImGui.InputTextWithHint("##SongsSearchInput", Language.common_label_search, ref _search, 200, ImGuiInputTextFlags.AutoSelectAll))
+        if (ImGui.InputTextWithHint("##SongsSearchInput", Language.common_label_search, ref _filter.Search, 200, ImGuiInputTextFlags.AutoSelectAll))
             Search();
 
         ImGui.Separator();
@@ -307,48 +307,8 @@ internal partial class SongsWindow
 
     private void DrawViewColumnsPopup()
     {
-        // if (ImUi.IconButton(FontAwesomeIcon.Columns, "##SongsViewColumnsBtn", "Show/Hide Columns", size: Style.Dimensions.ButtonLarge))
-        // {
-        //     ImGui.OpenPopup("SongsColumnsPopup");
-        // }
-
-        using var popUp = ImUi.Popup("SongsColumnsPopup");
-        if (!popUp) return;
-
-        ImGui.Text(Language.playlist_col_popup_title);
-        ImGui.Separator();
-        if (ImGui.Checkbox(Language.common_label_name, ref Config.SongsWindowColumns.Name)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_artist, ref Config.SongsWindowColumns.Artist)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_year, ref Config.SongsWindowColumns.Year)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_duration, ref Config.SongsWindowColumns.Duration)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_play_count, ref Config.SongsWindowColumns.PlayCount)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.playlist_col_last_played, ref Config.SongsWindowColumns.LastPlayed)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_rating, ref Config.SongsWindowColumns.Rating)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_file_path, ref Config.SongsWindowColumns.FilePath)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.playlist_col_file_modified, ref Config.SongsWindowColumns.FileModified)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.playlist_col_song_created, ref Config.SongsWindowColumns.SongCreatedAt)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_comments, ref Config.SongsWindowColumns.Comments)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.common_label_tags, ref Config.SongsWindowColumns.Tags)) IpcProvider.SyncAllSettings();
-        if (ImGui.Checkbox(Language.songs_col_valid, ref Config.SongsWindowColumns.IsValid)) IpcProvider.SyncAllSettings();
-    }
-
-    private void DrawColSortButton(string label, SongSortColumn colId)
-    {
-        var icon = _sortCol == colId
-            ? (_sortAsc ? FontAwesomeIcon.SortAmountUp : FontAwesomeIcon.SortAmountDown)
-            : FontAwesomeIcon.Sort;
-
-        if (ImUi.IconButton(icon, $"##sortCol_{colId}", string.Format(Language.playlist_tooltip_sort_by, label)))
-        {
-            if (_sortCol == colId)
-                _sortAsc = !_sortAsc;
-            else
-            {
-                _sortCol = colId;
-                _sortAsc = true;
-            }
-            ApplySortSongs();
-        }
+        if (SongTableColumns.DrawColumnsPopup("SongsColumnsPopup", Config.SongsWindowColumns))
+            IpcProvider.SyncAllSettings();
     }
 
     private async void RunImportFileTask()

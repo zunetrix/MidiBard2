@@ -38,7 +38,7 @@ internal partial class PlaylistWindow
         }
 
         // DnD reorder establishes manual order - clear any active column sort
-        _sortCol = null;
+        _filter.SortColumn = null;
         RefreshPlaylistSongsDisplayState();
     }
 
@@ -49,13 +49,7 @@ internal partial class PlaylistWindow
     private void RefreshPlaylistSongsDisplayState()
     {
         _playlistTotalDuration = PlaylistSongs.Aggregate(TimeSpan.Zero, (acc, ps) => acc + (ps.Song?.Duration ?? TimeSpan.Zero));
-        _availableTagNames = PlaylistSongs
-            .SelectMany(ps => ps.Song?.Tags ?? Enumerable.Empty<Tag>())
-            .Select(t => t.Name ?? "")
-            .Where(n => !string.IsNullOrEmpty(n))
-            .Distinct()
-            .OrderBy(n => n)
-            .ToList();
+        _filter.SetAvailableTags(PlaylistSongs.Select(ps => ps.Song));
         ApplySortPlaylistSongs();
     }
 

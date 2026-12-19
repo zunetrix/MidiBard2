@@ -2653,6 +2653,18 @@ Click to pick what this area shows, or to open a view in its own window</value>
     <data name="main_panel_open_in_window" xml:space="preserve">
         <value>Open in its own window</value>
     </data>
+    <data name="main_panel_opens_in_window" xml:space="preserve">
+        <value>{0} opens in its own window.</value>
+    </data>
+    <data name="main_panel_show_window" xml:space="preserve">
+        <value>Show window</value>
+    </data>
+    <data name="main_panel_dock_back" xml:space="preserve">
+        <value>Dock back here</value>
+    </data>
+    <data name="main_panel_dock_back_tooltip" xml:space="preserve">
+        <value>Dock back to the main window</value>
+    </data>
     <data name="main_ensemble" xml:space="preserve">
         <value>Ensemble</value>
     </data>

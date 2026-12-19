@@ -13,7 +13,8 @@ namespace MidiBard;
 internal partial class MainWindow
 {
     /// <summary>
-    /// What the area under the player shows, in menu order. Each view can also be opened in its own window.
+    /// What the area under the player shows, in menu order. Each view can also live in its own window
+    /// (saved until docked back, <see cref="PanelWindowState"/>).
     /// Tracks and Ensemble are the two modes of the track list (<see cref="TrackListPanel.Mode"/>): picking one
     /// switches the mode, and they share <see cref="TrackListWindow"/>.
     /// </summary>
@@ -67,38 +68,68 @@ internal partial class MainWindow
         _ => FontAwesomeIcon.Tasks,
     };
 
-    // The track list window shows the current mode: it counts as Tracks or Ensemble, not both.
-    private bool IsInWindow(PanelView view) => view switch
+    private static string WindowKey(PanelView view) => view switch
+    {
+        PanelView.Requests => PanelWindowState.Requests,
+        PanelView.Music => PanelWindowState.Music,
+        _ => PanelWindowState.TrackList,
+    };
+
+    /// <summary>The view lives in its own window (saved, <see cref="PanelWindowState"/>), whether that window is open or not.</summary>
+    private bool IsDetached(PanelView view) => Config.IsDetached(WindowKey(view));
+
+    private bool IsWindowOpen(PanelView view) => view switch
     {
         PanelView.Requests => Windows.IsOpen<SongRequestsWindow>(),
         PanelView.Music => Windows.IsOpen<MusicControlWindow>(),
-        _ => view == TrackView && Windows.IsOpen<TrackListWindow>(),
+        _ => Windows.IsOpen<TrackListWindow>(),
     };
 
-    private void ToggleWindow(PanelView view)
+    // The track list window shows the current mode: Tracks and Ensemble are detached together.
+    private bool IsInWindow(PanelView view) => IsDetached(view) || IsWindowOpen(view);
+
+    /// <summary>Opens the view's window, which detaches the view (saved). Switches the track list mode first.</summary>
+    private void OpenWindow(PanelView view)
     {
         switch (view)
         {
-            case PanelView.Requests: Windows.Toggle<SongRequestsWindow>(); break;
-            case PanelView.Music: Windows.Toggle<MusicControlWindow>(); break;
+            case PanelView.Requests: Windows.Open<SongRequestsWindow>(); break;
+            case PanelView.Music: Windows.Open<MusicControlWindow>(); break;
             default:
-                // the other mode's list in the window: switch the mode, the window stays
                 if (view != TrackView)
-                {
                     SelectView(view);
-                    Windows.Open<TrackListWindow>();
-                }
-                else
-                {
-                    Windows.Toggle<TrackListWindow>();
-                }
+                Windows.Open<TrackListWindow>();
                 break;
         }
     }
 
+    /// <summary>Returns the view to the main window (saved) and closes its window.</summary>
+    private void DockBack(PanelView view)
+    {
+        Config.SetDetached(WindowKey(view), false);
+        switch (view)
+        {
+            case PanelView.Requests: Windows.Close<SongRequestsWindow>(); break;
+            case PanelView.Music: Windows.Close<MusicControlWindow>(); break;
+            default: Windows.Close<TrackListWindow>(); break;
+        }
+    }
+
+    // In the menu the track list window counts as the current mode only: the other mode's toggle switches the mode.
+    private bool ShowsInWindow(PanelView view) => IsInWindow(view) && (!IsTrackView(view) || view == TrackView);
+
+    /// <summary>The menu's own-window toggle: detach and open, or dock back.</summary>
+    private void ToggleWindow(PanelView view)
+    {
+        if (ShowsInWindow(view))
+            DockBack(view);
+        else
+            OpenWindow(view);
+    }
+
     /// <summary>
     /// The area under the player: the current view, filling the rest of the window, or a pointer to its window
-    /// when it is open there. The ensemble has a header line: the ensemble toolbar.
+    /// while it is detached (show the window / dock back). The ensemble has a header line: the ensemble toolbar.
     /// </summary>
     private void DrawPanel()
     {
@@ -107,9 +138,16 @@ internal partial class MainWindow
 
         if (IsInWindow(view))
         {
-            ImUi.TextMuted(string.Format(Language.main_panel_in_window, ViewLabel(view)));
-            if (ImGui.Button($"{Language.tracklist_show_here}##panelShowHere"))
-                ToggleWindow(view);
+            var open = IsWindowOpen(view);
+            ImUi.TextMuted(string.Format(open ? Language.main_panel_in_window : Language.main_panel_opens_in_window, ViewLabel(view)));
+            if (!open)
+            {
+                if (ImGui.Button($"{Language.main_panel_show_window}##panelShowWindow"))
+                    OpenWindow(view);
+                ImGui.SameLine();
+            }
+            if (ImGui.Button($"{Language.main_panel_dock_back}##panelDockBack"))
+                DockBack(view);
             return;
         }
 
@@ -191,7 +229,12 @@ internal partial class MainWindow
         var rowMin = ImGui.GetCursorScreenPos();
 
         if (ImGui.Selectable("##panelViewPick", view == CurrentView, ImGuiSelectableFlags.None, new Vector2(rowWidth, height)))
+        {
             SelectView(view);
+            // a detached view opens in its own window, like MoP's detached pages
+            if (IsDetached(view))
+                OpenWindow(view);
+        }
 
         ImGui.SameLine();
         var buttonPos = ImGui.GetCursorScreenPos();
@@ -205,9 +248,9 @@ internal partial class MainWindow
         ImGui.TextUnformatted(MenuLabel(view));
 
         ImGui.SetCursorScreenPos(buttonPos);
-        var inWindow = IsInWindow(view);
+        var inWindow = ShowsInWindow(view);
         Vector4? color = inWindow ? Config.themeColor : null;
-        var tooltip = inWindow ? Language.tracklist_show_here : Language.main_panel_open_in_window;
+        var tooltip = inWindow ? Language.main_panel_dock_back_tooltip : Language.main_panel_open_in_window;
         if (ImUi.IconButton(FontAwesomeIcon.ExternalLinkAlt, "##panelViewPopOut", tooltip, color, size: new Vector2(height)))
         {
             ToggleWindow(view);

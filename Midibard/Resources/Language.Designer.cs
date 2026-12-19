@@ -4892,6 +4892,34 @@ internal class Language
             return ResourceManager.GetString("main_panel_open_in_window", resourceCulture);
         }
     }
+    internal static string main_panel_opens_in_window
+    {
+        get
+        {
+            return ResourceManager.GetString("main_panel_opens_in_window", resourceCulture);
+        }
+    }
+    internal static string main_panel_show_window
+    {
+        get
+        {
+            return ResourceManager.GetString("main_panel_show_window", resourceCulture);
+        }
+    }
+    internal static string main_panel_dock_back
+    {
+        get
+        {
+            return ResourceManager.GetString("main_panel_dock_back", resourceCulture);
+        }
+    }
+    internal static string main_panel_dock_back_tooltip
+    {
+        get
+        {
+            return ResourceManager.GetString("main_panel_dock_back_tooltip", resourceCulture);
+        }
+    }
     internal static string main_ensemble
     {
         get

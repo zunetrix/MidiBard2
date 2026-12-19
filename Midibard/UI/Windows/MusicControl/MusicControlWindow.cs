@@ -7,16 +7,20 @@ using MidiBard.Resources;
 namespace MidiBard;
 
 /// <summary>
-/// The main window's Music controls view in its own window. While it is open, the view in the main window
-/// points to it.
+/// The main window's Music controls view in its own window. Detached (<see cref="PanelWindowState"/>): the view in the
+/// main window points to it until docked back.
 /// </summary>
 internal sealed class MusicControlWindow : ThemedWindow
 {
     private readonly WindowManager _windows;
 
-    public MusicControlWindow(WindowManager windows) : base($"{Language.main_music_controls}###MusicControlWindow")
+    private readonly Configuration _config;
+
+    public MusicControlWindow(WindowManager windows, Configuration config) : base($"{Language.main_music_controls}###MusicControlWindow")
     {
         _windows = windows;
+        _config = config;
+        PanelWindowState.AddDockBackButton(this, config, PanelWindowState.Music);
 
         Size = ImGuiHelpers.ScaledVector2(360, 420);
         SizeCondition = ImGuiCond.FirstUseEver;
@@ -24,6 +28,13 @@ internal sealed class MusicControlWindow : ThemedWindow
         {
             MinimumSize = ImGuiHelpers.ScaledVector2(300, 200),
         };
+    }
+
+    // opened here: the view stays in this window until docked back
+    public override void OnOpen()
+    {
+        base.OnOpen();
+        _config.SetDetached(PanelWindowState.Music, true);
     }
 
     // the controls belong to the main window (its services and reset helpers): it draws them here

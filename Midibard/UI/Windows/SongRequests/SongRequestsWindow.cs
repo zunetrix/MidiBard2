@@ -50,6 +50,7 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
         _requests = requests;
         _remote = remote;
         _windows = windows;
+        PanelWindowState.AddDockBackButton(this, config, PanelWindowState.Requests);
         Size = ImGuiHelpers.ScaledVector2(620, 460);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
@@ -67,13 +68,15 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
     {
         base.OnOpen();
         _stateVersion = -1;
+        // opened here (menu, notice, /midibard requests): the view stays in this window until docked back
+        _config.SetDetached(PanelWindowState.Requests, true);
     }
 
     private SongRequestOptions Options => _config.SongRequests ??= new SongRequestOptions();
 
     public override void Draw() => DrawContent();
 
-    /// <summary>The window's content, also drawn by the main window's Requests view while this window is closed.</summary>
+    /// <summary>The window's content, also drawn by the main window's Requests view while docked there.</summary>
     internal void DrawContent()
     {
         RefreshState();

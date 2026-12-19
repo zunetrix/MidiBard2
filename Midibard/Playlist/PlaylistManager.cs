@@ -201,6 +201,9 @@ internal class PlaylistManager
     /// Re-reads the songs of the current (saved) playlist from the database and swaps them into the
     /// in-memory entries, so song edits made elsewhere (tags deleted/merged/renamed, metadata) show up
     /// in the player and the song request catalog. Order, played flags and the current song are kept.
+    /// When the playlist itself changed elsewhere (songs deleted from the library, removed from or added to this
+    /// playlist in the Library), the in-memory list would keep stale entries and write them back on its next save:
+    /// the playlist is reloaded whole instead, here and on the IPC clients. The temp playlist is not in the database.
     /// </summary>
     public async Task RefreshCurrentPlaylistSongsAsync()
     {
@@ -219,10 +222,17 @@ internal class PlaylistManager
                 .GroupBy(ps => ps.Song!.Id)
                 .ToDictionary(g => g.Key, g => g.First().Song!);
 
+            var reload = false;
             await DalamudApi.Framework.RunOnFrameworkThread(() =>
             {
                 if (!ReferenceEquals(CurrentPlaylist, current))
                     return;
+
+                if (!HasSameSongs(current, fresh))
+                {
+                    reload = true;
+                    return;
+                }
 
                 foreach (var playlistSong in current.Songs)
                 {
@@ -232,12 +242,24 @@ internal class PlaylistManager
 
                 CurrentPlaylistSongsRefreshed?.Invoke();
             });
+
+            if (reload)
+            {
+                await ReloadAsync();
+                _ipc.LoadPlaylist(current.Id);
+            }
         }
         catch (Exception ex)
         {
             DalamudApi.PluginLog.Error(ex, $"[PlaylistManager] Error refreshing the songs of playlist {current.Id}");
         }
     }
+
+    /// <summary>Same songs (and how many times each), in any order: a reorder or a played flag is not a change of songs.</summary>
+    private static bool HasSameSongs(Playlist.Playlist a, Playlist.Playlist b) =>
+        a.Songs.Count == b.Songs.Count &&
+        a.Songs.Select(ps => ps.Song?.Id ?? 0).Order()
+            .SequenceEqual(b.Songs.Select(ps => ps.Song?.Id ?? 0).Order());
 
     /// <summary>
     /// Load last used playlist from database

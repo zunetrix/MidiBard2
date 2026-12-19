@@ -33,6 +33,15 @@ internal sealed partial class SongRequestsWindow
 
         ImGuiHelpers.ScaledDummy(0, 2);
 
+        using (var guestNames = ImUi.CollapsibleCard("Guest names###SongRequestsGuestNamesCard", FontAwesomeIcon.UserTag,
+                   defaultOpen: false))
+        {
+            if (guestNames.Open)
+                DrawGuestNames();
+        }
+
+        ImGuiHelpers.ScaledDummy(0, 2);
+
         using (var embed = ImUi.CollapsibleCard("Embed on other sites###SongRequestsEmbedCard", FontAwesomeIcon.Code,
                    defaultOpen: false))
         {

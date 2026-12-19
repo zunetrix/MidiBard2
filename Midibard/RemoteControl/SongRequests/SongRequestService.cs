@@ -359,7 +359,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
             var result = Queue.TryAdd(
                 new SongRequestSong(song.Id, DisplayName(song), song.Artist ?? string.Empty, DurationMs(song.Duration)),
                 requesterId,
-                SongRequestQueue.ResolveRequesterName(request.Nickname, requesterId),
+                SongRequestQueue.ResolveRequesterName(request.Nickname, requesterId, options),
                 caller.ClientAddress,
                 CurrentSongId(),
                 options,
@@ -703,7 +703,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
             : Array.Empty<SongRequestCooldownResponse>();
 
         var you = new SongRequestRequesterResponse(
-            requesterId == null ? "Guest" : SongRequestQueue.DefaultRequesterName(requesterId),
+            requesterId == null ? "Guest" : SongRequestQueue.DefaultRequesterName(requesterId, options),
             requesterId == null ? 0 : queue.Count(entry => entry.RequesterId == requesterId),
             requesterId == null
                 ? 0

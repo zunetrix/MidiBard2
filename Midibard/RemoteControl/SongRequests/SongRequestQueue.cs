@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -1046,24 +1045,26 @@ internal sealed class SongRequestQueue
     }
 
     /// <summary>
-    /// Cleans an optional nickname. Falls back to a stable "Guest-XXXX" name derived from
-    /// the requester ID (a hash, so the secret ID itself is never shown to others).
+    /// Cleans an optional nickname. Falls back to a stable generated name ("Sleepy Chocobo #A3F2", see
+    /// <see cref="GuestNameGenerator"/>) derived from the requester ID, so the secret ID itself is never shown.
+    /// A typed nickname loses a trailing "#XXXX" tag so nobody can pass for someone else's generated name.
     /// </summary>
-    public static string ResolveRequesterName(string? nickname, string requesterId)
+    public static string ResolveRequesterName(string? nickname, string requesterId, SongRequestOptions? options = null)
     {
-        var cleaned = CleanNickname(nickname);
-        return cleaned.Length > 0 ? cleaned : DefaultRequesterName(requesterId);
+        var cleaned = StripTag(CleanNickname(nickname));
+        return cleaned.Length > 0 ? cleaned : DefaultRequesterName(requesterId, options);
     }
 
-    public static string DefaultRequesterName(string requesterId)
-        => "Guest-" + RequesterTag(requesterId);
+    public static string DefaultRequesterName(string requesterId, SongRequestOptions? options = null)
+        => GuestNameGenerator.Generate(requesterId, options?.GuestNameAdjectives, options?.GuestNameNouns);
 
     /// <summary>Short public tag for a requester; does not reveal the requester ID.</summary>
-    public static string RequesterTag(string requesterId)
-    {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(requesterId));
-        return Convert.ToHexString(hash, 0, 2);
-    }
+    public static string RequesterTag(string requesterId) => GuestNameGenerator.Tag(requesterId);
+
+    private static readonly System.Text.RegularExpressions.Regex TrailingTag =
+        new(@"\s*#[0-9A-Fa-f]{4}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static string StripTag(string nickname) => TrailingTag.Replace(nickname, string.Empty).Trim();
 
     public static string CleanNickname(string? nickname)
     {

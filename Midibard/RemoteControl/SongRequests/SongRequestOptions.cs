@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace MidiBard.RemoteControl;
@@ -97,6 +98,15 @@ public sealed class SongRequestOptions
     /// <summary>{Token} template used to fill <see cref="PerformanceLocation"/> from the game (see GameLocation.Tokens).</summary>
     public string LocationTemplate { get; set; } = Util.GameLocation.DefaultTemplate;
 
+    /// <summary>
+    /// Adjectives for the names of people who did not type one ("Sleepy Chocobo #A3F2").
+    /// Null or empty = <see cref="GuestNameGenerator.DefaultAdjectives"/>.
+    /// </summary>
+    public List<string>? GuestNameAdjectives { get; set; }
+
+    /// <summary>Nouns for generated names. Null or empty = <see cref="GuestNameGenerator.DefaultNouns"/>.</summary>
+    public List<string>? GuestNameNouns { get; set; }
+
     public SongRequestOptions Normalized()
     {
         return new SongRequestOptions
@@ -120,6 +130,8 @@ public sealed class SongRequestOptions
             LocationTemplate = string.IsNullOrWhiteSpace(LocationTemplate)
                 ? Util.GameLocation.DefaultTemplate
                 : Clip(LocationTemplate, MaxLocationTemplateLength)!,
+            GuestNameAdjectives = GuestNameGenerator.CleanWords(GuestNameAdjectives),
+            GuestNameNouns = GuestNameGenerator.CleanWords(GuestNameNouns),
         };
     }
 

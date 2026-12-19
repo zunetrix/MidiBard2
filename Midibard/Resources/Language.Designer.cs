@@ -4913,6 +4913,13 @@ internal class Language
             return ResourceManager.GetString("main_panel_dock_back", resourceCulture);
         }
     }
+    internal static string main_ensemble_leader_only
+    {
+        get
+        {
+            return ResourceManager.GetString("main_ensemble_leader_only", resourceCulture);
+        }
+    }
     internal static string main_panel_dock_back_tooltip
     {
         get

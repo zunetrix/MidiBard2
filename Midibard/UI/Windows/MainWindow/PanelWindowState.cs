@@ -13,8 +13,8 @@ namespace MidiBard;
 /// </summary>
 internal static class PanelWindowState
 {
-    /// <summary>Tracks and Ensemble share the track list window.</summary>
-    public const string TrackList = "MainWindow/TrackList";
+    public const string Tracks = "MainWindow/Tracks";
+    public const string Ensemble = "MainWindow/Ensemble";
     public const string Requests = "MainWindow/Requests";
     public const string Music = "MainWindow/Music";
 

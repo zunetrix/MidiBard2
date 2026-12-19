@@ -195,6 +195,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         RegisterWindow<SettingsWindow>();
         RegisterWindow<PianoRollWindow>();
         RegisterWindow<TrackListWindow>();
+        RegisterWindow<EnsembleWindow>();
         RegisterWindow<MusicControlWindow>();
         RegisterWindow<LyricsEditorWindow>();
         RegisterWindow<LibraryWindow>();

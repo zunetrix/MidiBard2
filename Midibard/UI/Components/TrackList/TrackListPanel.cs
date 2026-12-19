@@ -28,7 +28,7 @@ internal enum TrackListMode
 /// The track selector: the tracks of the loaded song, in one list (it replaces the main window's Track Selection
 /// and the Ensemble panel). Solo players check the tracks they play; the party leader assigns the tracks to the
 /// performers, under the ensemble toolbar. Drawn in the main window, or in
-/// <see cref="TrackListWindow"/>. Track details are in the tooltip of each track name.
+/// <see cref="TrackListWindow"/> (tracks) / <see cref="EnsembleWindow"/>. Track details are in the tooltip of each track name.
 /// </summary>
 internal sealed partial class TrackListPanel
 {
@@ -77,15 +77,15 @@ internal sealed partial class TrackListPanel
     public bool HasContent => _session.IsLoaded && (_session.Current?.TrackInfos?.Length ?? 0) > 0;
 
     /// <summary>The list has a header line: the party leader's ensemble toolbar.</summary>
-    public bool HasHeader => Mode == TrackListMode.Ensemble;
+    public static bool HasHeader(TrackListMode mode) => mode == TrackListMode.Ensemble;
 
     /// <summary>
     /// The header line: the ensemble toolbar for the party leader, nothing in solo (<see cref="HasHeader"/>).
     /// Drawn on the current line.
     /// </summary>
-    public void DrawHeader()
+    public void DrawHeader(TrackListMode mode)
     {
-        if (!HasHeader) return;
+        if (!HasHeader(mode)) return;
 
         using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, ImGuiHelpers.ScaledVector2(4, 4));
         DrawEnsembleToolbar();
@@ -95,12 +95,15 @@ internal sealed partial class TrackListPanel
     /// The rows: the song's ensemble assignment (party leader) or the tracks this client plays. They fill the rest
     /// of the current window or child.
     /// </summary>
+    /// <param name="mode">Which list: the main window and each window draw their own, so Tracks and Ensemble can
+    /// show at the same time (Tracks in the main window, Ensemble in its window).</param>
     /// <param name="inline">Smaller controls, for the main window.</param>
-    public void DrawRows(bool inline)
+    public void DrawRows(TrackListMode mode, bool inline)
     {
         using var id = ImRaii.PushId(inline ? "TrackListInline" : "TrackListWindow");
+        using var modeId = ImRaii.PushId((int)mode);
 
-        if (Mode == TrackListMode.Ensemble)
+        if (mode == TrackListMode.Ensemble)
         {
             DrawEnsembleTracks(inline);
             return;

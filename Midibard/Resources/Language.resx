@@ -2662,6 +2662,9 @@ Click to pick what this area shows, or to open a view in its own window</value>
     <data name="main_panel_dock_back" xml:space="preserve">
         <value>Dock back here</value>
     </data>
+    <data name="main_ensemble_leader_only" xml:space="preserve">
+        <value>The ensemble assignment is for the party leader.</value>
+    </data>
     <data name="main_panel_dock_back_tooltip" xml:space="preserve">
         <value>Dock back to the main window</value>
     </data>

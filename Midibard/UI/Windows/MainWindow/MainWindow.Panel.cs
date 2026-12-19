@@ -15,8 +15,9 @@ internal partial class MainWindow
     /// <summary>
     /// What the area under the player shows, in menu order. Each view can also live in its own window
     /// (saved until docked back, <see cref="PanelWindowState"/>).
-    /// Tracks and Ensemble are the two modes of the track list (<see cref="TrackListPanel.Mode"/>): picking one
-    /// switches the mode, and they share <see cref="TrackListWindow"/>.
+    /// Tracks and Ensemble are the two lists of the track list panel: picking one switches the mode
+    /// (<see cref="TrackListPanel.Mode"/>). Each has its own window (<see cref="TrackListWindow"/>, <see cref="EnsembleWindow"/>),
+    /// so the leader can keep Tracks here and Ensemble in its window.
     /// </summary>
     private enum PanelView
     {
@@ -39,8 +40,20 @@ internal partial class MainWindow
 
     private static bool IsTrackView(PanelView view) => view is PanelView.Tracks or PanelView.Ensemble;
 
-    /// <summary>The picked view; the track list in its current mode while the one picked is not available.</summary>
-    private PanelView CurrentView => IsTrackView(_panelView) || !IsAvailable(_panelView) ? TrackView : _panelView;
+    /// <summary>
+    /// The picked view; the track list in its current mode while the one picked is not available. While the
+    /// ensemble lives in its own window, the main window shows the tracks.
+    /// </summary>
+    private PanelView CurrentView
+    {
+        get
+        {
+            var view = IsTrackView(_panelView) || !IsAvailable(_panelView) ? TrackView : _panelView;
+            return view == PanelView.Ensemble && IsInWindow(PanelView.Ensemble) && !IsInWindow(PanelView.Tracks)
+                ? PanelView.Tracks
+                : view;
+        }
+    }
 
     // Requests stays available while song requests are off: its view has the switch to open them.
     private bool IsAvailable(PanelView view) => view != PanelView.Ensemble || TrackListPanel.CanAssignEnsemble;
@@ -72,7 +85,8 @@ internal partial class MainWindow
     {
         PanelView.Requests => PanelWindowState.Requests,
         PanelView.Music => PanelWindowState.Music,
-        _ => PanelWindowState.TrackList,
+        PanelView.Ensemble => PanelWindowState.Ensemble,
+        _ => PanelWindowState.Tracks,
     };
 
     /// <summary>The view lives in its own window (saved, <see cref="PanelWindowState"/>), whether that window is open or not.</summary>
@@ -82,24 +96,21 @@ internal partial class MainWindow
     {
         PanelView.Requests => Windows.IsOpen<SongRequestsWindow>(),
         PanelView.Music => Windows.IsOpen<MusicControlWindow>(),
+        PanelView.Ensemble => Windows.IsOpen<EnsembleWindow>(),
         _ => Windows.IsOpen<TrackListWindow>(),
     };
 
-    // The track list window shows the current mode: Tracks and Ensemble are detached together.
     private bool IsInWindow(PanelView view) => IsDetached(view) || IsWindowOpen(view);
 
-    /// <summary>Opens the view's window, which detaches the view (saved). Switches the track list mode first.</summary>
+    /// <summary>Opens the view's window, which detaches the view (saved).</summary>
     private void OpenWindow(PanelView view)
     {
         switch (view)
         {
             case PanelView.Requests: Windows.Open<SongRequestsWindow>(); break;
             case PanelView.Music: Windows.Open<MusicControlWindow>(); break;
-            default:
-                if (view != TrackView)
-                    SelectView(view);
-                Windows.Open<TrackListWindow>();
-                break;
+            case PanelView.Ensemble: Windows.Open<EnsembleWindow>(); break;
+            default: Windows.Open<TrackListWindow>(); break;
         }
     }
 
@@ -111,17 +122,15 @@ internal partial class MainWindow
         {
             case PanelView.Requests: Windows.Close<SongRequestsWindow>(); break;
             case PanelView.Music: Windows.Close<MusicControlWindow>(); break;
+            case PanelView.Ensemble: Windows.Close<EnsembleWindow>(); break;
             default: Windows.Close<TrackListWindow>(); break;
         }
     }
 
-    // In the menu the track list window counts as the current mode only: the other mode's toggle switches the mode.
-    private bool ShowsInWindow(PanelView view) => IsInWindow(view) && (!IsTrackView(view) || view == TrackView);
-
     /// <summary>The menu's own-window toggle: detach and open, or dock back.</summary>
     private void ToggleWindow(PanelView view)
     {
-        if (ShowsInWindow(view))
+        if (IsInWindow(view))
             DockBack(view);
         else
             OpenWindow(view);
@@ -151,9 +160,9 @@ internal partial class MainWindow
             return;
         }
 
-        if (view == PanelView.Ensemble && _trackList.HasHeader)
+        if (view == PanelView.Ensemble)
         {
-            _trackList.DrawHeader();
+            _trackList.DrawHeader(TrackListMode.Ensemble);
             ImGui.Separator();
         }
 
@@ -169,7 +178,7 @@ internal partial class MainWindow
                 Windows.Get<SongRequestsWindow>().DrawContent();
                 break;
             default:
-                _trackList.DrawRows(inline: true);
+                _trackList.DrawRows(view == PanelView.Ensemble ? TrackListMode.Ensemble : TrackListMode.Solo, inline: true);
                 break;
         }
     }
@@ -248,7 +257,7 @@ internal partial class MainWindow
         ImGui.TextUnformatted(MenuLabel(view));
 
         ImGui.SetCursorScreenPos(buttonPos);
-        var inWindow = ShowsInWindow(view);
+        var inWindow = IsInWindow(view);
         Vector4? color = inWindow ? Config.themeColor : null;
         var tooltip = inWindow ? Language.main_panel_dock_back_tooltip : Language.main_panel_open_in_window;
         if (ImUi.IconButton(FontAwesomeIcon.ExternalLinkAlt, "##panelViewPopOut", tooltip, color, size: new Vector2(height)))

@@ -11,6 +11,15 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.197", "2026-12-19",
+            Added:
+            [
+                "Midi Editor: new layout. Each track row shows a preview of the whole song, the piano roll focuses on one track (the others show as ghost notes) and fits the playable C3-C6 range, and an inspector edits the track's instrument, octave and name.",
+                "Midi Editor: mouse tools for the piano roll (pencil, eraser and more) on the left and right buttons, plus wheel shortcuts to scroll and zoom.",
+                "Song requests: guests without a nickname get a generated name such as \"Sleepy Chocobo #A3F2\". You can edit the word lists in the Song Requests settings (Guest names).",
+            ],
+            Changed: [],
+            Removed: []),
         new("1.15.0.196", "2026-12-17",
             Added:
             [

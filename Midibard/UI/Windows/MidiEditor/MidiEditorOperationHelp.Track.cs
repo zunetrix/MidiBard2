@@ -2,38 +2,87 @@ namespace MidiBard;
 
 internal static partial class MidiEditorOperationHelp
 {
-    public const string TrackSelectAll =
-        "Select or deselect all tracks.";
+    public const string TrackCheckAll =
+        "Check or clear all tracks. Track, Notes and Bard operations act on the checked tracks, or on the focused track when none is checked.";
 
-    public const string ToggleAllTracksVisibility =
-        "Toggle track visibility.";
+    public const string TrackChecked =
+        "Check to include this track in Track, Notes and Bard operations. Shift+click checks a range.";
 
     public const string TrackClearSelection =
-        "Clear track selection.";
+        "Clear the checked tracks.";
 
     public const string TrackDeleteSelected =
-        "Delete the selected tracks.";
+        "Delete the checked tracks.";
 
-    public const string TrackDragToReorder =
-        "Drag to reorder.";
+    public const string TrackAddBlank =
+        "Add a blank track after the focused track.";
+
+    public const string TrackRow =
+        """
+        Click to edit this track in the piano roll.
+        Double-click to rename. Drag to reorder.
+        Right-click for track actions.
+        """;
 
     public const string TrackChangeChannel =
         "Change track channel.";
 
-    public const string TrackSaveName =
-        "Save track name.";
+    public const string TrackMute =
+        "Mute: the editor preview does not play this track.";
 
-    public const string TrackCancelNameEdit =
-        "Cancel track name edit.";
+    public const string TrackSolo =
+        "Solo: while any track is soloed, the preview plays only the soloed tracks.";
 
-    public const string TrackVisibleInPianoRoll =
-        "Visible in piano roll.";
+    public const string TrackGhost =
+        "Ghost notes: show this track dimmed behind the focused track in the piano roll.";
 
-    public const string TrackHiddenInPianoRoll =
-        "Hidden in piano roll.";
+    public const string InspectorProgram =
+        "MIDI program (General MIDI instrument) of the track: replaces all its program changes. The track name is kept.";
 
-    public const string TrackEditName =
-        "Edit track name. Suggestions show canonical playable instrument names.";
+    public const string TrackMuteAll =
+        "Mute all tracks in the preview.";
+
+    public const string TrackUnmuteAll =
+        "Unmute all tracks and clear solo.";
+
+    public const string LaneZoomIn =
+        "Zoom the lanes in (Ctrl + wheel over a lane). Zoomed in, the lanes follow the piano roll.";
+
+    public const string LaneZoomOut =
+        "Zoom the lanes out (Ctrl + wheel over a lane).";
+
+    public const string LaneFitSong =
+        "Fit the whole song in the lanes.";
+
+    public const string TrackGhostShowAll =
+        "Show the ghost notes of all tracks behind the focused track.";
+
+    public const string TrackGhostHideAll =
+        "Hide the ghost notes of all tracks.";
+
+    public const string MenuTarget =
+        "Track, Notes and Bard operations act on the checked tracks. With no track checked, they act on the focused track (the one open in the piano roll).";
+
+    public const string MenuMergeNeedsChecked =
+        "Check two or more tracks to merge them into one.";
+
+    public const string TrackLane =
+        "Click or drag to focus this track and move the piano roll to that time.";
+
+    public const string InspectorName =
+        "Track name. Enter or clicking away saves, Esc cancels. Any name is accepted.";
+
+    public const string InspectorOctave =
+        "Octave suffix of the name (+1, -1...). MidiBard plays the track that many octaves up or down. It does not move the notes.";
+
+    public const string InspectorInstrument =
+        "Pick an instrument: the track is renamed to it, keeping the octave suffix.";
+
+    public const string TrackNameTransposeView =
+        "Draw the notes with the name's octave suffix applied, as MidiBard plays them.";
+
+    public const string AutoAdaptView =
+        "Draw the notes folded into C3-C6, as MidiBard's auto adapt plays them.";
 
     public const string TrackPickInstrumentName =
         "Click to rename this track to a playable instrument.";

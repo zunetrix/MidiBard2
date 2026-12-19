@@ -66,7 +66,7 @@ internal partial class MidiEditorWindow
         _editorCommandSession.File = _file;
         _editorCommandSession.Selection.SelectedTrackIndex = _selectedTrackIndex;
         _editorCommandSession.Selection.SelectedTrackIndices.Clear();
-        _editorCommandSession.Selection.SelectedTrackIndices.AddRange(_selectedTrackIndices.OrderBy(index => index));
+        _editorCommandSession.Selection.SelectedTrackIndices.AddRange(TargetTrackIndices.OrderBy(index => index));
         _editorCommandSession.Selection.SelectedEventIndices.Clear();
         _editorCommandSession.Selection.SelectedEventIndices.AddRange(_selectedEventIndices.OrderBy(index => index));
     }
@@ -80,7 +80,7 @@ internal partial class MidiEditorWindow
 
         if (hints.ClearTrackSelection)
         {
-            _selectedTrackIndices.Clear();
+            _checkedTrackIndices.Clear();
             _globalTracksChecked = false;
         }
 
@@ -101,7 +101,7 @@ internal partial class MidiEditorWindow
             && _selectedTrackIndex >= 0
             && _selectedTrackIndex < _file.Tracks.Count)
         {
-            _file.Tracks[_selectedTrackIndex].LoadEvents(_file.TempoMap);
+            LoadFocusedTrackEvents();
         }
 
         if (hints.ReloadEventList
@@ -109,13 +109,13 @@ internal partial class MidiEditorWindow
             && _selectedTrackIndex >= 0
             && _selectedTrackIndex < _file.Tracks.Count)
         {
-            _file.Tracks[_selectedTrackIndex].LoadEvents(_file.TempoMap);
+            LoadFocusedTrackEvents();
         }
 
         if (hints.RebuildPreview && _file != null)
         {
             if (_selectedTrackIndex >= 0 && _selectedTrackIndex < _file.Tracks.Count)
-                _file.Tracks[_selectedTrackIndex].LoadEvents(_file.TempoMap);
+                LoadFocusedTrackEvents();
             foreach (var track in _file.Tracks)
             {
                 if (track.Events != null)
@@ -167,12 +167,18 @@ internal partial class MidiEditorWindow
         ResetEditorAfterHistoryRestore();
     }
 
+    /// <summary>
+    /// Undo/redo restores the file content only: the focused and checked tracks, mute/solo, ghost notes, zoom and
+    /// scroll stay as they are. The note selection is cleared, because the restored notes are new objects.
+    /// </summary>
     private void ResetEditorAfterHistoryRestore()
     {
-        SelectTrack(-1);
-        _selectedTrackIndices.Clear();
+        var trackCount = _file?.Tracks.Count ?? 0;
+        _checkedTrackIndices.RemoveWhere(index => index >= trackCount);
+        if (_checkedTrackIndices.Count == 0)
+            _globalTracksChecked = false;
+
         _selectedEventIndices.Clear();
-        _globalTracksChecked = false;
         _globalEventsChecked = false;
         _editingEvent = null;
         _editingTrack = null;
@@ -180,5 +186,16 @@ internal partial class MidiEditorWindow
         CancelEditorCommandGesture();
         _preDragSnapshot.Clear();
         _noteHitList.Clear();
+
+        if ((uint)_selectedTrackIndex < (uint)trackCount)
+            LoadFocusedTrackEvents();
+        else
+            _selectedTrackIndex = -1; // EnsureFocusedTrack focuses the nearest track next frame
+
+        if (_file != null)
+        {
+            RebuildTrackDisplayNumbers();
+            RefreshTrackDiagnosticsCache();
+        }
     }
 }

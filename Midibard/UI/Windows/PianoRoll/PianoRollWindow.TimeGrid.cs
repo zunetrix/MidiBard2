@@ -10,13 +10,28 @@ namespace MidiBard;
 
 internal partial class PianoRollWindow
 {
-    // Time grid line cache (invalidated by tempo map or viewport change)
-    private TempoMap? _gridCacheTempoMap;
-    private double _gridCacheStartTime;
-    private double _gridCacheEndTime;
-    private float _gridCachePixelsPerSecond;
-    private float _gridCacheRollX;
+    // Time grid line cache. Every input of RebuildGridLineCache must be part of the key.
+    private TimeGridCacheKey? _gridCacheKey;
     private IReadOnlyList<TimeGridLine> _cachedGridLines = Array.Empty<TimeGridLine>();
+
+    private readonly record struct TimeGridCacheKey(
+        TempoMap TempoMap,
+        double StartTime,
+        double EndTime,
+        float PixelsPerSecond,
+        float RollX,
+        BeatSubdivision BeatDivision,
+        bool ShowSeconds)
+    {
+        public bool Matches(in TimeGridCacheKey other) =>
+            ReferenceEquals(TempoMap, other.TempoMap)
+            && Math.Abs(StartTime - other.StartTime) <= 0.001
+            && Math.Abs(EndTime - other.EndTime) <= 0.001
+            && Math.Abs(PixelsPerSecond - other.PixelsPerSecond) <= 0.01f
+            && Math.Abs(RollX - other.RollX) <= 0.5f
+            && BeatDivision == other.BeatDivision
+            && ShowSeconds == other.ShowSeconds;
+    }
 
     private readonly record struct TimeGridLine(double TimeSeconds, bool IsBar, bool IsBeat, bool IsSub, string? Label);
 
@@ -25,13 +40,18 @@ internal partial class PianoRollWindow
         if (tempoMap == null) return;
 
         var view = ctx.View;
-        if (_gridCacheTempoMap != tempoMap
-            || Math.Abs(_gridCacheStartTime - view.StartTime) > 0.001
-            || Math.Abs(_gridCacheEndTime - view.EndTime) > 0.001
-            || Math.Abs(_gridCachePixelsPerSecond - view.PixelsPerSecond) > 0.01f
-            || Math.Abs(_gridCacheRollX - ctx.RollX) > 0.5f)
+        var key = new TimeGridCacheKey(
+            tempoMap,
+            view.StartTime,
+            view.EndTime,
+            view.PixelsPerSecond,
+            ctx.RollX,
+            state.BeatDivision,
+            state.ShowSeconds);
+        if (_gridCacheKey is not { } cached || !cached.Matches(key))
         {
             RebuildGridLineCache(ctx, tempoMap, state);
+            _gridCacheKey = key;
         }
 
         DrawCachedGridLines(ctx, state);
@@ -126,11 +146,6 @@ internal partial class PianoRollWindow
         }
 
         _cachedGridLines = lines;
-        _gridCacheTempoMap = tempoMap;
-        _gridCacheStartTime = viewStart;
-        _gridCacheEndTime = viewEnd;
-        _gridCachePixelsPerSecond = ctx.View.PixelsPerSecond;
-        _gridCacheRollX = ctx.RollX;
     }
 
     private void DrawCachedGridLines(PianoRenderContext ctx, PianoRollState state)

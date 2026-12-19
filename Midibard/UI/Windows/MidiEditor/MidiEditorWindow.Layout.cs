@@ -7,8 +7,15 @@ using Dalamud.Interface.Utility.Raii;
 
 namespace MidiBard;
 
+/// <summary>
+/// Editor layout: the track list with its lanes on top (a horizontal splitter sets its height), and below it the
+/// inspector / event list column next to the piano roll of the focused track.
+/// </summary>
 internal partial class MidiEditorWindow
 {
+    private bool _compactTrackRows;
+    private float _arrangeHeight;
+
     private void DrawEditorPanels(Vector2 available)
     {
         if (available.X <= 0f || available.Y <= 0f)
@@ -17,52 +24,78 @@ internal partial class MidiEditorWindow
         var scale = ImGuiHelpers.GlobalScale;
         EnsureEditorPanelWidths(scale);
 
+        var lowerHeight = available.Y;
+        if (_showTrackPanel)
+        {
+            var arrangeHeight = MidiEditorPanelLayout.ClampArrangeHeight(available.Y, _arrangeHeight, scale);
+            using (_frameTimings.Measure(EditorFrameSection.Tracks))
+                DrawEditorPanelChild("##MidiEditorArrange", available.X, arrangeHeight, DrawTrackListPanel);
+
+            if (DrawHorizontalSplitter("##MidiEditorArrangeSplitter", ref arrangeHeight,
+                    MidiEditorPanelLayout.MinArrangeHeight(scale),
+                    MathF.Max(MidiEditorPanelLayout.MinArrangeHeight(scale), available.Y - MidiEditorPanelLayout.MinEditorHeight(scale))))
+            {
+                _arrangeHeight = arrangeHeight;
+            }
+
+            if (ImGui.IsItemDeactivated())
+            {
+                Config.MidiEditor.ArrangeHeight = _arrangeHeight;
+                Config.PersistViewSettings();
+            }
+
+            lowerHeight = ImGui.GetContentRegionAvail().Y;
+        }
+
+        var showLeftColumn = _showInspector || _showEventPanel;
         var layout = MidiEditorPanelLayout.Calculate(
             available.X,
-            _showTrackPanel,
-            _showEventPanel,
+            showLeftColumn,
+            showEventPanel: false,
             _trackPanelWidth,
             _eventPanelWidth,
             scale);
 
-        if (_showTrackPanel)
+        if (showLeftColumn)
         {
-            DrawEditorPanelChild("##MidiEditorTrackPanel", layout.TrackWidth, available.Y, DrawTrackListPanel);
+            DrawEditorPanelChild("##MidiEditorLeftColumn", layout.TrackWidth, lowerHeight, DrawLeftColumn);
             ImGui.SameLine(0f, 0f);
             DrawEditorPanelSplitter(
-                "##MidiEditorTrackPanelSplitter",
+                "##MidiEditorLeftColumnSplitter",
                 ref _trackPanelWidth,
                 MidiEditorPanelLayout.MinTrackWidth(scale),
-                MidiEditorPanelLayout.MaxTrackResizeWidth(
-                    available.X,
-                    _showEventPanel,
-                    _eventPanelWidth,
-                    scale));
-            ImGui.SameLine(0f, 0f);
-        }
-
-        if (_showEventPanel)
-        {
-            DrawEditorPanelChild("##MidiEditorEventPanel", layout.EventWidth, available.Y, DrawEventListPanel);
-            ImGui.SameLine(0f, 0f);
-            DrawEditorPanelSplitter(
-                "##MidiEditorEventPanelSplitter",
-                ref _eventPanelWidth,
-                MidiEditorPanelLayout.MinEventWidth(scale),
-                MidiEditorPanelLayout.MaxEventResizeWidth(
-                    available.X,
-                    _showTrackPanel,
-                    _trackPanelWidth,
-                    scale));
+                MidiEditorPanelLayout.MaxTrackResizeWidth(available.X, false, _eventPanelWidth, scale));
             ImGui.SameLine(0f, 0f);
         }
 
         DrawEditorPanelChild(
             "##MidiEditorPianoRollPanel",
             layout.PianoRollWidth,
-            available.Y,
+            lowerHeight,
             DrawPianoRollPanel,
             ImGuiWindowFlags.NoScrollbar);
+    }
+
+    /// <summary>Inspector on top; the event list (View > Event List) fills the rest of the column.</summary>
+    private void DrawLeftColumn()
+    {
+        var available = ImGui.GetContentRegionAvail();
+        if (_showInspector && _showEventPanel)
+        {
+            DrawEditorPanelChild("##MidiEditorInspector", available.X, available.Y * 0.45f, DrawInspectorPanel);
+            ImGui.Separator();
+            using (_frameTimings.Measure(EditorFrameSection.EventList))
+                DrawEditorPanelChild("##MidiEditorEventPanel", available.X, ImGui.GetContentRegionAvail().Y, DrawEventListPanel);
+        }
+        else if (_showInspector)
+        {
+            DrawInspectorPanel();
+        }
+        else
+        {
+            using (_frameTimings.Measure(EditorFrameSection.EventList))
+                DrawEventListPanel();
+        }
     }
 
     private void EnsureEditorPanelWidths(float scale)
@@ -80,7 +113,7 @@ internal partial class MidiEditorWindow
         Action draw,
         ImGuiWindowFlags flags = ImGuiWindowFlags.None)
     {
-        using var child = ImRaii.Child(id, new Vector2(MathF.Max(1f, width), height), false, flags);
+        using var child = ImRaii.Child(id, new Vector2(MathF.Max(1f, width), MathF.Max(1f, height)), false, flags);
         if (child)
             draw();
     }
@@ -105,5 +138,30 @@ internal partial class MidiEditorWindow
             panelWidth += ImGui.GetIO().MouseDelta.X;
             panelWidth = Math.Clamp(panelWidth, minWidth, maxWidth);
         }
+    }
+
+    /// <returns>True while the splitter is dragged (the height changed).</returns>
+    private static bool DrawHorizontalSplitter(string id, ref float height, float minHeight, float maxHeight)
+    {
+        var thickness = MidiEditorPanelLayout.SplitterWidth * ImGuiHelpers.GlobalScale;
+        var pos = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        ImGui.InvisibleButton(id, new Vector2(MathF.Max(1f, width), thickness));
+
+        var hovered = ImGui.IsItemHovered();
+        var active = ImGui.IsItemActive();
+        if (hovered || active)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeNs);
+            ImGui.GetWindowDrawList().AddRectFilled(
+                pos, pos + new Vector2(width, thickness),
+                ImGui.GetColorU32(active ? ImGuiCol.SeparatorActive : ImGuiCol.SeparatorHovered));
+        }
+
+        if (!active || !ImGui.IsMouseDragging(ImGuiMouseButton.Left, 0f))
+            return false;
+
+        height = Math.Clamp(height + ImGui.GetIO().MouseDelta.Y, minHeight, MathF.Max(minHeight, maxHeight));
+        return true;
     }
 }

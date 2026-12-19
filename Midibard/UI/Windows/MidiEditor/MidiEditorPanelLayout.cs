@@ -16,6 +16,23 @@ internal static class MidiEditorPanelLayout
     public static float MinTrackWidth(float scale) => 300f * scale;
     public static float MinEventWidth(float scale) => 220f * scale;
     public static float MinPianoRollWidth(float scale) => 180f * scale;
+    public static float MinArrangeHeight(float scale) => 70f * scale;
+    public static float MinEditorHeight(float scale) => 160f * scale;
+    public const float DefaultArrangeShare = 0.35f;
+
+    /// <summary>
+    /// Height of the track/lane area above the piano roll: the requested height (or a share of the window when
+    /// none was set yet), never so tall that the piano roll gets less than its minimum.
+    /// </summary>
+    public static float ClampArrangeHeight(float availableHeight, float requestedHeight, float scale)
+    {
+        scale = MathF.Max(0.01f, scale);
+        availableHeight = MathF.Max(0f, availableHeight);
+        var max = MathF.Max(0f, availableHeight - MinEditorHeight(scale) - SplitterWidth * scale);
+        var min = MathF.Min(MinArrangeHeight(scale), max);
+        var value = requestedHeight > 0f ? requestedHeight : availableHeight * DefaultArrangeShare;
+        return Math.Clamp(value, min, max);
+    }
 
     public static MidiEditorPanelLayoutResult Calculate(
         float availableWidth,

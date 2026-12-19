@@ -188,7 +188,7 @@ internal partial class MidiEditorWindow
                 new TransposeTracksCommand(),
                 CreateEditorCommandContext(),
                 new TransposeTracksOptions(
-                    _selectedTrackIndices.OrderBy(index => index).ToArray(),
+                    TargetTrackIndices.OrderBy(index => index).ToArray(),
                     state.Semitones,
                     state.MinimumNoteNumber,
                     state.MaximumNoteNumber,
@@ -242,7 +242,7 @@ internal partial class MidiEditorWindow
         ImGui.Spacing();
         ImGui.Text("Target track (merge INTO this track's clone):");
 
-        var validIndices = _selectedTrackIndices
+        var validIndices = TargetTrackIndices
             .Where(i => i < _file.Tracks.Count && !_file.Tracks[i].IsConductorTrack)
             .OrderBy(i => i)
             .ToList();
@@ -401,7 +401,7 @@ internal partial class MidiEditorWindow
                     new QuantizeTracksCommand(),
                     CreateEditorCommandContext(),
                     new QuantizeTracksOptions(
-                        _selectedTrackIndices.OrderBy(index => index).ToArray(),
+                        TargetTrackIndices.OrderBy(index => index).ToArray(),
                         grid,
                         settings,
                         state.CreateNewTracks));
@@ -447,7 +447,7 @@ internal partial class MidiEditorWindow
         if (_file == null) return;
 
         var state = GetChangeNoteLengthPopupState();
-        var validIndices = _selectedTrackIndices
+        var validIndices = TargetTrackIndices
             .Where(i => i < _file.Tracks.Count && !_file.Tracks[i].IsConductorTrack)
             .OrderBy(i => i)
             .ToArray();
@@ -524,7 +524,7 @@ internal partial class MidiEditorWindow
         if (_file == null) return;
 
         var state = GetSetTrackProgramPopupState();
-        var validIndices = _selectedTrackIndices
+        var validIndices = TargetTrackIndices
             .Where(i => i < _file.Tracks.Count && !_file.Tracks[i].IsConductorTrack)
             .OrderBy(i => i)
             .ToArray();
@@ -607,7 +607,7 @@ internal partial class MidiEditorWindow
         if (_file == null) return;
 
         var state = GetMapInstrumentsPopupState();
-        var validIndices = _selectedTrackIndices
+        var validIndices = TargetTrackIndices
             .Where(i => i < _file.Tracks.Count && !_file.Tracks[i].IsConductorTrack)
             .OrderBy(i => i)
             .ToArray();

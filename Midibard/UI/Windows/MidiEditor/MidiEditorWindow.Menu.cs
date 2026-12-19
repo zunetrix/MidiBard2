@@ -10,6 +10,10 @@ using MidiBard.Resources;
 
 namespace MidiBard;
 
+/// <summary>
+/// Menu bar: File, Edit, Track, Notes, Bard, View. Track, Notes and Bard act on the checked tracks, or on the
+/// focused track when none is checked; each of those menus names its target on top.
+/// </summary>
 internal partial class MidiEditorWindow
 {
     private void DrawMenuBar()
@@ -20,8 +24,8 @@ internal partial class MidiEditorWindow
         DrawMenuFile();
         DrawMenuEdit();
         DrawMenuTrack();
-        DrawMenuDrums();
-        DrawMenuForge();
+        DrawMenuNotes();
+        DrawMenuBard();
         DrawMenuView();
 
         if (_file?.IsDirty == true)
@@ -36,11 +40,24 @@ internal partial class MidiEditorWindow
         }
     }
 
+    /// <summary>"Acts on: 3 checked tracks" / "Acts on: Trumpet", the first line of Track, Notes and Bard.</summary>
+    private void DrawMenuTargetHeader()
+    {
+        var target = _checkedTrackIndices.Count > 0
+            ? $"Acts on: {_checkedTrackIndices.Count} checked track(s)"
+            : _file != null && (uint)_selectedTrackIndex < (uint)_file.Tracks.Count
+                ? $"Acts on: {_file.Tracks[_selectedTrackIndex].DisplayName}"
+                : "Acts on: no track";
+        ImGui.TextDisabled(target);
+        ImUi.ToolTip(MidiEditorOperationHelp.MenuTarget);
+        ImGui.Separator();
+    }
+
     private void DrawMenuFile()
     {
         if (!ImGui.BeginMenu("File")) return;
 
-        if (ImGui.MenuItem("Open..."))
+        if (ImGui.MenuItem("Open...", "Ctrl+O"))
             OpenMidiFileDialog();
 
         if (ImGui.MenuItem("Open With Options..."))
@@ -52,10 +69,14 @@ internal partial class MidiEditorWindow
         if (ImGui.MenuItem("Import Guitar Tab..."))
             OpenGuitarTabDialog();
 
+        using (ImRaii.Disabled(_file == null))
+            if (ImGui.MenuItem("Merge Song..."))
+                OpenMergeSongPopup();
+
         ImGui.Separator();
 
         using (ImRaii.Disabled(_file is not { IsDirty: true } || string.IsNullOrWhiteSpace(_file.FilePath)))
-            if (ImGui.MenuItem("Save"))
+            if (ImGui.MenuItem("Save", "Ctrl+S"))
                 SaveMidiFile();
 
         using (ImRaii.Disabled(_file == null))
@@ -65,12 +86,6 @@ internal partial class MidiEditorWindow
         using (ImRaii.Disabled(_file == null))
             if (ImGui.MenuItem("Export LRC From MIDI Metadata..."))
                 ExportLrcFromMidiMetadataDialog();
-
-        ImGui.Separator();
-
-        using (ImRaii.Disabled(_file == null))
-            if (ImGui.MenuItem("Merge Song..."))
-                OpenMergeSongPopup();
 
         ImGui.Separator();
 
@@ -85,17 +100,11 @@ internal partial class MidiEditorWindow
     {
         if (!ImGui.BeginMenu("Edit")) return;
 
-        using (ImRaii.Disabled(_file == null || !_history.CanUndo))
-        {
-            if (ImGui.MenuItem("Undo"))
-                UndoMidiEdit();
-        }
+        if (ImGui.MenuItem("Undo", "Ctrl+Z", false, _file != null && _history.CanUndo))
+            UndoMidiEdit();
 
-        using (ImRaii.Disabled(_file == null || !_history.CanRedo))
-        {
-            if (ImGui.MenuItem("Redo"))
-                RedoMidiEdit();
-        }
+        if (ImGui.MenuItem("Redo", "Ctrl+Y", false, _file != null && _history.CanRedo))
+            RedoMidiEdit();
 
         ImGui.Separator();
 
@@ -107,58 +116,29 @@ internal partial class MidiEditorWindow
             && _selectedTrackIndex >= 0
             && _selectedTrackIndex < _file.Tracks.Count
             && !_file.Tracks[_selectedTrackIndex].IsConductorTrack;
-        var hasLoadedTrack = CurrentEvents != null;
 
-        if (ImGui.MenuItem("Select All Notes in Track", default, false, hasLoadedTrack))
+        if (ImGui.MenuItem("Select All Notes", "Ctrl+A", false, CurrentEvents != null))
             SelectAllNotesInTrack();
 
-        ImGui.Separator();
-
-        if (ImGui.MenuItem($"Copy Selected Notes ({selectedNoteCount})", default, false, hasSelNotes))
-            CopySelectedNotes();
-
-        if (ImGui.MenuItem("Paste Notes at Preview Position", default, false, canPasteNotes))
-            PasteCopiedNotes();
-
-        ImGui.Separator();
-
-        if (ImGui.MenuItem("Transpose Selected Notes...", default, false, hasSelNotes))
-            OpenTransposeNotesPopup();
-
-        if (ImGui.MenuItem("Quantize Selected Notes...", default, false, hasSelNotes))
-            OpenQuantizeNotesPopup();
-
-        if (ImGui.MenuItem("Move Selected Notes Left", default, false, hasSelNotes))
-            NudgeSelectedNotesByGrid(-1);
-
-        if (ImGui.MenuItem("Move Selected Notes Right", default, false, hasSelNotes))
-            NudgeSelectedNotesByGrid(1);
-
-        if (ImGui.MenuItem("Delete Selected Notes", default, false, hasSelNotes))
-            DeleteSelectedNotes();
-
-        if (ImGui.MenuItem("Clear Note Selection", default, false, hasSelectedEvents))
+        if (ImGui.MenuItem("Deselect Notes", "Esc", false, hasSelectedEvents))
             ClearEventSelection();
 
-        if (ImGui.MenuItem("Deselect All", default, false, hasSelectedEvents || _selectedTrackIndex >= 0))
-        {
-            _selectedEventIndices.Clear();
-            _selectedTrackIndex = -1;
-            _selectedTrackIndices.Clear();
-            _globalEventsChecked = false;
-            _globalTracksChecked = false;
-            _noteHitList.Clear();
-        }
+        ImGui.Separator();
+
+        if (ImGui.MenuItem($"Copy Notes ({selectedNoteCount})", "Ctrl+C", false, hasSelNotes))
+            CopySelectedNotes();
+
+        if (ImGui.MenuItem("Paste Notes at Playhead", "Ctrl+V", false, canPasteNotes))
+            PasteCopiedNotes();
+
+        if (ImGui.MenuItem($"Delete Notes ({selectedNoteCount})", "Del", false, hasSelNotes))
+            DeleteSelectedNotes();
 
         ImGui.Separator();
 
-        if (ImGui.MenuItem(_pencilModeActive ? "Turn Pencil Mode Off" : "Turn Pencil Mode On"))
-            _pencilModeActive = !_pencilModeActive;
-
-        if (ImGui.MenuItem(_previewState.SnapToGrid ? "Turn Snap to Grid Off" : "Turn Snap to Grid On"))
-            _previewState.SnapToGrid = !_previewState.SnapToGrid;
-
-        ImGui.Separator();
+        var snap = _previewState.SnapToGrid;
+        if (ImGui.MenuItem("Snap to Grid", string.Empty, snap))
+            _previewState.SnapToGrid = !snap;
 
         ImGui.EndMenu();
     }
@@ -168,71 +148,38 @@ internal partial class MidiEditorWindow
         using var disabled = ImRaii.Disabled(_file == null);
         if (!ImGui.BeginMenu("Track")) return;
 
-        var hasSel = _selectedTrackIndices.Count > 0;
-        var selSuffix = hasSel ? $" ({_selectedTrackIndices.Count})" : string.Empty;
+        DrawMenuTargetHeader();
 
-        var selNC = _selectedTrackIndices
-            .Where(i => i < _file!.Tracks.Count && !_file.Tracks[i].IsConductorTrack)
-            .ToList();
-        var hasSelNC = selNC.Count > 0;
+        var targets = GetSelectedPerformanceTrackIndices();
+        var hasTargets = targets.Length > 0;
 
         if (ImGui.MenuItem("Add Blank Track"))
             AddBlankTrackAfterSelection();
 
-        ImGui.Separator();
-
-        if (ImGui.MenuItem($"Clone Selected Tracks{selSuffix}", default, false, hasSelNC))
+        if (ImGui.MenuItem("Clone", default, false, hasTargets))
         {
             var result = _editorCommandExecutor.Execute(
                 new CloneTracksCommand(),
                 CreateEditorCommandContext(),
-                new CloneTracksOptions(selNC));
+                new CloneTracksOptions(targets.ToList()));
             if (result.Succeeded)
                 ApplyEditorCommandRefreshHints();
         }
 
-        var canDelete = hasSel && _selectedTrackIndices.Any(
-            i => i < _file!.Tracks.Count && !_file.Tracks[i].IsConductorTrack);
-
-        if (ImGui.MenuItem($"Delete Selected Tracks{selSuffix}", default, false, canDelete))
+        if (ImGui.MenuItem("Delete", default, false, hasTargets))
             DeleteSelectedTracks();
 
         ImGui.Separator();
 
-        if (ImGui.MenuItem($"Merge Selected Tracks{selSuffix}", default, false, selNC.Count >= 2))
+        if (ImGui.MenuItem("Merge Into One Track...", default, false, targets.Length >= 2))
             OpenMergePopup();
-
-        if (ImGui.MenuItem($"Transpose Selected Tracks{selSuffix}...", default, false, hasSelNC))
-            OpenTransposePopup();
-
-        if (ImGui.MenuItem($"Quantize Selected Tracks{selSuffix}...", default, false, hasSelNC))
-            OpenQuantizePopup();
-
-        if (ImGui.MenuItem($"Change Selected Track Note Length{selSuffix}...", default, false, hasSelNC))
-            OpenChangeNoteLengthPopup();
-
-        if (ImGui.MenuItem($"Set Selected Track MIDI Program{selSuffix}...", default, false, hasSelNC))
-            OpenSetTrackProgramPopup();
-
-        ImGui.Separator();
-
-        if (ImGui.MenuItem($"Map Selected Instruments{selSuffix}...", default, false, hasSelNC))
-            OpenMapInstrumentsPopup();
-
-        if (ImGui.MenuItem($"Standardize Selected Track Names{selSuffix}", default, false, hasSelNC))
-            StandardizeSelectedTrackNames();
-        ImUi.ToolTip(MidiEditorOperationHelp.StandardizeTrackNames);
-
-        if (ImGui.MenuItem($"Clear Selected Track Names{selSuffix}", default, false, hasSelNC))
-            ClearSelectedTrackNames();
-
-        ImGui.Separator();
+        ImUi.ToolTip(MidiEditorOperationHelp.MenuMergeNeedsChecked);
 
         var canSplit = _selectedTrackIndex >= 0
             && _selectedTrackIndex < _file!.Tracks.Count
             && _file.Tracks[_selectedTrackIndex].HasMultipleChannels;
 
-        if (ImGui.MenuItem("Split Selected Track by Channel", default, false, canSplit))
+        if (ImGui.MenuItem("Split Focused Track by Channel", default, false, canSplit))
         {
             var result = _editorCommandExecutor.Execute(
                 new SplitTrackByChannelCommand(),
@@ -244,16 +191,313 @@ internal partial class MidiEditorWindow
 
         ImGui.Separator();
 
-        if (ImGui.MenuItem("Sanitize..."))
+        if (ImGui.MenuItem("Transpose...", default, false, hasTargets))
+            OpenTransposePopup();
+
+        if (ImGui.MenuItem("Quantize...", default, false, hasTargets))
+            OpenQuantizePopup();
+
+        if (ImGui.MenuItem("Change Note Length...", default, false, hasTargets))
+            OpenChangeNoteLengthPopup();
+
+        if (ImGui.MenuItem("Set MIDI Program...", default, false, hasTargets))
+            OpenSetTrackProgramPopup();
+
+        ImGui.Separator();
+
+        if (ImGui.MenuItem("Map Instruments...", default, false, hasTargets))
+            OpenMapInstrumentsPopup();
+
+        if (ImGui.MenuItem("Standardize Names", default, false, hasTargets))
+            StandardizeSelectedTrackNames();
+        ImUi.ToolTip(MidiEditorOperationHelp.StandardizeTrackNames);
+
+        if (ImGui.MenuItem("Clear Names", default, false, hasTargets))
+            ClearSelectedTrackNames();
+
+        ImGui.Separator();
+
+        if (ImGui.MenuItem("Sanitize File..."))
             OpenSanitizePopup();
 
         ImGui.EndMenu();
     }
 
+    private void DrawMenuNotes()
+    {
+        using var disabled = ImRaii.Disabled(_file == null);
+        if (!ImGui.BeginMenu("Notes")) return;
+
+        var selectedNotes = GetSelectedNoteKeys().Count;
+        var hasSelNotes = selectedNotes > 0;
+
+        ImGui.TextDisabled(hasSelNotes ? $"Selected notes ({selectedNotes})" : "Selected notes (none)");
+
+        if (ImGui.MenuItem("Transpose...", default, false, hasSelNotes))
+            OpenTransposeNotesPopup();
+
+        if (ImGui.MenuItem("Quantize...", default, false, hasSelNotes))
+            OpenQuantizeNotesPopup();
+
+        if (ImGui.MenuItem("Move Left by Grid", default, false, hasSelNotes))
+            NudgeSelectedNotesByGrid(-1);
+
+        if (ImGui.MenuItem("Move Right by Grid", default, false, hasSelNotes))
+            NudgeSelectedNotesByGrid(1);
+
+        if (ImGui.MenuItem("Glue...", default, false, hasSelNotes))
+            OpenGlueNotesPopup();
+        ImUi.ToolTip(MidiEditorOperationHelp.GlueNotes);
+
+        if (ImGui.MenuItem("Split in Half", default, false, hasSelNotes))
+            SplitSelectedNotesInHalf();
+        ImUi.ToolTip(MidiEditorOperationHelp.SplitSelectedNotesInHalf);
+
+        if (ImGui.MenuItem("Repeat...", default, false, hasSelNotes))
+            OpenRepeatLoopPopup();
+        ImUi.ToolTip(MidiEditorOperationHelp.RepeatLoop);
+
+        ImGui.Separator();
+        DrawMenuTargetHeader();
+
+        var targets = GetSelectedPerformanceTrackIndices().Length;
+        var hasTargets = targets > 0;
+
+        if (ImGui.BeginMenu("Chords"))
+        {
+            if (ImGui.MenuItem("Split Chords...", default, false, hasTargets))
+                OpenSplitChordsPopup();
+
+            if (ImGui.MenuItem("Limit Simultaneous Notes...", default, false, hasTargets))
+                OpenLimitSimultaneousNotesPopup();
+
+            if (ImGui.MenuItem(hasSelNotes ? $"Strum Notes ({selectedNotes} notes)..." : "Strum Notes...", default, false, hasSelNotes || hasTargets))
+                OpenStrumNotesPopup();
+
+            ImGui.EndMenu();
+        }
+
+        if (ImGui.BeginMenu("Split Notes"))
+        {
+            if (ImGui.MenuItem("By Tone Range...", default, false, hasTargets))
+                OpenSplitNotesByToneRangePopup();
+
+            if (ImGui.MenuItem("By Length Range...", default, false, hasTargets))
+                OpenSplitNotesByLengthRangePopup();
+
+            if (ImGui.MenuItem("Overlapped Notes", default, false, hasTargets))
+                SplitSelectedOverlappedNotes();
+            ImUi.ToolTip(MidiEditorOperationHelp.SplitOverlappedNotes);
+
+            if (ImGui.MenuItem("Equal Notes...", default, false, targets >= 2))
+                OpenSplitEqualNotesPopup();
+
+            if (ImGui.MenuItem("Difference Tracks...", default, false, targets >= 2))
+                OpenDifferenceTracksPopup();
+
+            if (ImGui.MenuItem("Into Tracks...", default, false, hasTargets))
+                OpenSplitNotesIntoTracksPopup();
+
+            ImGui.EndMenu();
+        }
+
+        if (ImGui.BeginMenu("Note Duration"))
+        {
+            if (ImGui.MenuItem("Trim Overlapped Sustained", default, false, hasTargets))
+                TrimSelectedOverlappedSustainedNotes();
+            ImUi.ToolTip(MidiEditorOperationHelp.TrimOverlappedSustainedNotes);
+
+            if (ImGui.MenuItem("Extend Duration...", default, false, hasTargets))
+                OpenExtendNotesDurationPopup();
+
+            ImGui.EndMenu();
+        }
+
+        ImGui.Separator();
+        ImGui.TextDisabled("Song");
+
+        if (ImGui.BeginMenu("Measures"))
+        {
+            if (ImGui.MenuItem("Insert Measures..."))
+                OpenInsertMeasuresPopup();
+            ImUi.ToolTip(MidiEditorOperationHelp.InsertMeasures);
+
+            if (ImGui.MenuItem("Delete Measures..."))
+                OpenDeleteMeasuresPopup();
+            ImUi.ToolTip(MidiEditorOperationHelp.DeleteMeasures);
+
+            ImGui.EndMenu();
+        }
+
+        if (ImGui.BeginMenu("Conductor"))
+        {
+            if (ImGui.MenuItem("Set Tempo at Playhead..."))
+                OpenSetTempoPopup(GetPlaybackCursorTick());
+            ImUi.ToolTip(MidiEditorOperationHelp.ConductorSetTempo);
+
+            if (ImGui.MenuItem("Set Time Signature at Playhead..."))
+                OpenSetTimeSignaturePopup(GetPlaybackCursorTick());
+            ImUi.ToolTip(MidiEditorOperationHelp.ConductorSetTimeSignature);
+
+            ImGui.EndMenu();
+        }
+
+        ImGui.EndMenu();
+    }
+
+    /// <summary>FFXIV performance tools: arranging for bards, the C3-C6 range, guitar tones, pitch bends and drums.</summary>
+    private void DrawMenuBard()
+    {
+        using var disabled = ImRaii.Disabled(_file == null);
+        if (!ImGui.BeginMenu("Bard")) return;
+
+        if (ImGui.MenuItem("Auto Arrange All Tracks..."))
+            OpenPrepareForPlaybackPopup();
+
+        ImGui.Separator();
+        DrawMenuTargetHeader();
+
+        var targets = GetSelectedPerformanceTrackIndices();
+        var hasTargets = targets.Length > 0;
+        var pitchBendTracks = targets.Count(i => MidiForgeAnalysis.AnalyzeTrack(_file!.Tracks[i]).PitchBendCount > 0);
+        var nameTransposeTracks = targets.Count(i => TrackNameParser.GetTranspose(_file!.Tracks[i].Name) != 0);
+
+        if (ImGui.MenuItem("Auto Arrange...", default, false, hasTargets))
+            OpenAutoArrangeSelectedPopup();
+
+        if (ImGui.MenuItem("Fit Only...", default, false, hasTargets))
+            OpenAutoEditPopup();
+
+        ImGui.Separator();
+
+        if (ImGui.MenuItem("Adapt to C3-C6...", default, false, hasTargets))
+            OpenAdaptToRangePopup();
+
+        if (ImGui.MenuItem($"Apply Track-Name Transposes ({nameTransposeTracks})...", default, false, nameTransposeTracks > 0))
+            OpenApplyTrackNameTransposesPopup();
+
+        if (ImGui.MenuItem("Merge Guitar Tone Tracks...", default, false, hasTargets))
+            OpenMergeGuitarToneTracksPopup();
+
+        if (ImGui.MenuItem($"Generate Pitch-Bend Notes ({pitchBendTracks})...", default, false, pitchBendTracks > 0))
+            OpenGeneratePitchBendNotesPopup();
+
+        ImGui.Separator();
+
+        if (ImGui.BeginMenu("Drums"))
+        {
+            var drumkitTracks = GetSelectedDrumkitTrackIndices().Length;
+            var singleNoteTracks = GetSelectedSingleNoteTrackIndices().Length;
+
+            if (ImGui.MenuItem($"Split Drumkit Tracks ({drumkitTracks})...", default, false, drumkitTracks > 0))
+                OpenSplitDrumkitPopup();
+
+            if (ImGui.MenuItem($"Disassemble Drumkit Tracks ({drumkitTracks})...", default, false, drumkitTracks > 0))
+                OpenDisassembleDrumkitPopup();
+
+            if (ImGui.MenuItem($"Retarget Single-Note Drum Tracks ({singleNoteTracks})...", default, false, singleNoteTracks > 0))
+                OpenTransposeSingleNoteTracksToDrumNotePopup();
+
+            ImGui.EndMenu();
+        }
+
+        ImGui.EndMenu();
+    }
+
+    private void DrawMenuView()
+    {
+        using var menu = ImRaii.Menu("View");
+        if (!menu) return;
+
+        var settings = Config.MidiEditor;
+
+        ImGui.TextDisabled("Panels");
+
+        if (ImGui.MenuItem("Tracks and Lanes", string.Empty, _showTrackPanel))
+        {
+            _showTrackPanel = !_showTrackPanel;
+            settings.ShowTrackPanel = _showTrackPanel;
+            Config.PersistViewSettings();
+        }
+
+        if (ImGui.MenuItem("Inspector", string.Empty, _showInspector))
+        {
+            _showInspector = !_showInspector;
+            settings.ShowInspector = _showInspector;
+            Config.PersistViewSettings();
+        }
+
+        if (ImGui.MenuItem("Event List", string.Empty, _showEventPanel))
+        {
+            _showEventPanel = !_showEventPanel;
+            settings.ShowEventPanel = _showEventPanel;
+            Config.PersistViewSettings();
+        }
+
+        if (ImGui.MenuItem("Compact Track Rows", string.Empty, _compactTrackRows))
+        {
+            _compactTrackRows = !_compactTrackRows;
+            settings.ExpandedTrackRows = !_compactTrackRows;
+            Config.PersistViewSettings();
+        }
+
+        if (ImGui.MenuItem("Voice Limit Panel", string.Empty, _previewState.ShowLeftPanel))
+        {
+            _previewState.ShowLeftPanel = !_previewState.ShowLeftPanel;
+            settings.ShowLeftPanel = _previewState.ShowLeftPanel;
+            Config.PersistViewSettings();
+        }
+
+        ImGui.Separator();
+        ImGui.TextDisabled("Piano Roll");
+
+        if (ImGui.MenuItem("Fit C3-C6", "Home"))
+            RequestPitchFit(EditorPitchViewMode.FitPlayableRange);
+
+        if (ImGui.MenuItem("Fit Track Notes"))
+            RequestPitchFit(EditorPitchViewMode.FitTrackNotes);
+
+        var allMuted = AllTracksMuted();
+        if (ImGui.MenuItem(allMuted ? "Unmute All Tracks" : "Mute All Tracks"))
+            SetAllTracksMuted(!allMuted);
+
+        var anyGhosts = AnyGhostNotesShown();
+        if (ImGui.MenuItem(anyGhosts ? "Hide All Ghost Notes" : "Show All Ghost Notes"))
+            SetAllGhostNotes(!anyGhosts);
+        ImUi.ToolTip(MidiEditorOperationHelp.TrackGhost);
+
+        if (ImGui.BeginMenu("Show"))
+        {
+            DrawViewToggle("Note Labels", _previewState.ShowNoteLabel, v => { _previewState.ShowNoteLabel = v; settings.ShowNoteLabel = v; });
+            DrawViewToggle("Note Borders", _previewState.ShowNoteBorder, v => { _previewState.ShowNoteBorder = v; settings.ShowNoteBorder = v; });
+            DrawViewToggle("Time in Seconds", _previewState.ShowSeconds, v => { _previewState.ShowSeconds = v; settings.ShowSeconds = v; });
+            DrawViewToggle("C3-C6 Markers", _previewState.ShowC3C6Range, v => { _previewState.ShowC3C6Range = v; settings.ShowC3C6Range = v; });
+            DrawViewToggle("Program Change Markers", _previewState.ShowProgramChangeMarkers, v => { _previewState.ShowProgramChangeMarkers = v; settings.ShowProgramChangeMarkers = v; });
+            DrawViewToggle("Tempo Markers", _previewState.ShowTempoMarkers, v => { _previewState.ShowTempoMarkers = v; settings.ShowTempoMarkers = v; });
+            DrawViewToggle("Time Signature Markers", _previewState.ShowTimeSignatureMarkers, v => { _previewState.ShowTimeSignatureMarkers = v; settings.ShowTimeSignatureMarkers = v; });
+            DrawViewToggle("Play Notes on Click", _previewState.ShowNotePreview, v => { _previewState.ShowNotePreview = v; settings.ShowNotePreview = v; });
+            ImGui.EndMenu();
+        }
+
+        DrawViewToggle("Invert Vertical Drag", _previewState.InvertVerticalDrag, v => { _previewState.InvertVerticalDrag = v; settings.InvertVerticalDrag = v; });
+
+#if DEBUG
+        ImGui.Separator();
+        ImGui.MenuItem("Show Frame Timings", string.Empty, ref _showFrameTimings);
+#endif
+    }
+
+    private void DrawViewToggle(string label, bool value, System.Action<bool> apply)
+    {
+        if (!ImGui.MenuItem(label, string.Empty, value)) return;
+        apply(!value);
+        Config.PersistViewSettings();
+    }
+
     private int[] GetSelectedPerformanceTrackIndices()
         => _file == null
             ? []
-            : _selectedTrackIndices
+            : TargetTrackIndices
                 .Where(i => i >= 0 && i < _file.Tracks.Count && !_file.Tracks[i].IsConductorTrack)
                 .OrderBy(i => i)
                 .ToArray();
@@ -317,346 +561,6 @@ internal partial class MidiEditorWindow
             ApplyEditorCommandRefreshHints();
     }
 
-    private void DrawMenuForge()
-    {
-        using var disabled = ImRaii.Disabled(_file == null);
-        if (!ImGui.BeginMenu("Forge")) return;
-
-        var selectedPerformanceTracks = _selectedTrackIndices
-            .Count(i => i < _file!.Tracks.Count && !_file.Tracks[i].IsConductorTrack);
-        var selectedPitchBendTracks = _selectedTrackIndices
-            .Count(i => i < _file!.Tracks.Count
-                        && !_file.Tracks[i].IsConductorTrack
-                        && MidiForgeAnalysis.AnalyzeTrack(_file.Tracks[i]).PitchBendCount > 0);
-        var selectedTrackNameTransposeTracks = _selectedTrackIndices
-            .Count(i => i >= 0
-                        && i < _file!.Tracks.Count
-                        && !_file.Tracks[i].IsConductorTrack
-                        && TrackNameParser.GetTranspose(_file.Tracks[i].Name) != 0);
-        var suffix = selectedPerformanceTracks > 0 ? $" ({selectedPerformanceTracks})" : string.Empty;
-        var pitchBendSuffix = selectedPitchBendTracks > 0 ? $" ({selectedPitchBendTracks})" : string.Empty;
-        var trackNameTransposeSuffix = selectedTrackNameTransposeTracks > 0 ? $" ({selectedTrackNameTransposeTracks})" : string.Empty;
-        var hasSelNotes = _selectedEventIndices.Count > 0;
-
-        // --- Auto Arrange ---
-        if (ImGui.BeginMenu("Auto Arrange"))
-        {
-            if (ImGui.MenuItem("All Tracks..."))
-                OpenPrepareForPlaybackPopup();
-
-            if (ImGui.MenuItem($"Selected Tracks{suffix}...", default, false, selectedPerformanceTracks > 0))
-                OpenAutoArrangeSelectedPopup();
-
-            if (ImGui.MenuItem($"Fit Only (Selected Tracks){suffix}...", default, false, selectedPerformanceTracks > 0))
-                OpenAutoEditPopup();
-
-            ImGui.EndMenu();
-        }
-
-        ImGui.Separator();
-
-        // --- Range / Transpose ---
-        if (ImGui.BeginMenu("Range / Transpose"))
-        {
-            if (ImGui.MenuItem($"Adapt to C3-C6{suffix}...", default, false, selectedPerformanceTracks > 0))
-                OpenAdaptToRangePopup();
-
-            if (ImGui.MenuItem($"Apply Track-Name Transposes{trackNameTransposeSuffix}...", default, false, selectedTrackNameTransposeTracks > 0))
-                OpenApplyTrackNameTransposesPopup();
-
-            ImGui.EndMenu();
-        }
-
-        // --- Guitar ---
-        if (ImGui.BeginMenu("Guitar"))
-        {
-            if (ImGui.MenuItem($"Merge Guitar Tone Tracks{suffix}...", default, false, selectedPerformanceTracks > 0))
-                OpenMergeGuitarToneTracksPopup();
-
-            ImGui.EndMenu();
-        }
-
-        // --- Chords ---
-        if (ImGui.BeginMenu("Chords"))
-        {
-            if (ImGui.MenuItem($"Split Chords{suffix}...", default, false, selectedPerformanceTracks > 0))
-                OpenSplitChordsPopup();
-
-            if (ImGui.MenuItem($"Limit Simultaneous Notes{suffix}...", default, false, selectedPerformanceTracks > 0))
-                OpenLimitSimultaneousNotesPopup();
-
-            var selectedNotes = _selectedEventIndices.Count;
-            var strumSuffix = selectedNotes > 0 ? $" ({selectedNotes} notes)" : suffix;
-            if (ImGui.MenuItem($"Strum Notes{strumSuffix}...", default, false, selectedNotes > 0 || selectedPerformanceTracks > 0))
-                OpenStrumNotesPopup();
-
-            ImGui.EndMenu();
-        }
-
-        // --- Split Notes ---
-        if (ImGui.BeginMenu("Split Notes"))
-        {
-            if (ImGui.MenuItem($"By Tone Range{suffix}...", default, false, selectedPerformanceTracks > 0))
-                OpenSplitNotesByToneRangePopup();
-
-            if (ImGui.MenuItem($"By Length Range{suffix}...", default, false, selectedPerformanceTracks > 0))
-                OpenSplitNotesByLengthRangePopup();
-
-            if (ImGui.MenuItem($"Overlapped Notes{suffix}", default, false, selectedPerformanceTracks > 0))
-                SplitSelectedOverlappedNotes();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(MidiEditorOperationHelp.SplitOverlappedNotes);
-
-            if (ImGui.MenuItem($"Equal Notes{suffix}...", default, false, selectedPerformanceTracks >= 2))
-                OpenSplitEqualNotesPopup();
-
-            if (ImGui.MenuItem($"Difference Tracks{suffix}...", default, false, selectedPerformanceTracks >= 2))
-                OpenDifferenceTracksPopup();
-
-            if (ImGui.MenuItem($"Into Tracks{suffix}...", default, false, selectedPerformanceTracks > 0))
-                OpenSplitNotesIntoTracksPopup();
-
-            ImGui.EndMenu();
-        }
-
-        // --- Note Duration ---
-        if (ImGui.BeginMenu("Note Duration"))
-        {
-            if (ImGui.MenuItem($"Trim Overlapped Sustained{suffix}", default, false, selectedPerformanceTracks > 0))
-                TrimSelectedOverlappedSustainedNotes();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(MidiEditorOperationHelp.TrimOverlappedSustainedNotes);
-
-            if (ImGui.MenuItem($"Extend Duration{suffix}...", default, false, selectedPerformanceTracks > 0))
-                OpenExtendNotesDurationPopup();
-
-            ImGui.EndMenu();
-        }
-
-        // --- Pitch Bend ---
-        if (ImGui.BeginMenu("Pitch Bend"))
-        {
-            if (ImGui.MenuItem($"Generate Pitch-Bend Notes{pitchBendSuffix}...", default, false, selectedPitchBendTracks > 0))
-                OpenGeneratePitchBendNotesPopup();
-
-            ImGui.EndMenu();
-        }
-
-        ImGui.Separator();
-
-        // --- Selected Notes ---
-        if (ImGui.BeginMenu("Selected Notes"))
-        {
-            if (ImGui.MenuItem("Glue Notes...", default, false, hasSelNotes))
-                OpenGlueNotesPopup();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(MidiEditorOperationHelp.GlueNotes);
-
-            if (ImGui.MenuItem("Split in Half", default, false, hasSelNotes))
-                SplitSelectedNotesInHalf();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(MidiEditorOperationHelp.SplitSelectedNotesInHalf);
-
-            if (ImGui.MenuItem("Repeat...", default, false, hasSelNotes))
-                OpenRepeatLoopPopup();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(MidiEditorOperationHelp.RepeatLoop);
-
-            ImGui.EndMenu();
-        }
-
-        ImGui.Separator();
-
-        // --- Measures ---
-        if (ImGui.BeginMenu("Measures"))
-        {
-            if (ImGui.MenuItem($"Insert Measures{suffix}...", default, false, _file != null))
-                OpenInsertMeasuresPopup();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(MidiEditorOperationHelp.InsertMeasures);
-
-            if (ImGui.MenuItem($"Delete Measures{suffix}...", default, false, _file != null))
-                OpenDeleteMeasuresPopup();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(MidiEditorOperationHelp.DeleteMeasures);
-
-            ImGui.EndMenu();
-        }
-
-        // --- Conductor ---
-        if (ImGui.BeginMenu("Conductor"))
-        {
-            if (ImGui.MenuItem("Set Tempo...", default, false, _file != null))
-                OpenSetTempoPopup(GetPlaybackCursorTick());
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(MidiEditorOperationHelp.ConductorSetTempo);
-
-            if (ImGui.MenuItem("Set Time Signature...", default, false, _file != null))
-                OpenSetTimeSignaturePopup(GetPlaybackCursorTick());
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(MidiEditorOperationHelp.ConductorSetTimeSignature);
-
-            ImGui.EndMenu();
-        }
-
-        ImGui.EndMenu();
-    }
-
-    private void DrawMenuDrums()
-    {
-        using var disabled = ImRaii.Disabled(_file == null);
-        if (!ImGui.BeginMenu("Drums")) return;
-
-        var selectedDrumkitTracks = GetSelectedDrumkitTrackIndices().Length;
-        var selectedSingleNoteTracks = GetSelectedSingleNoteTrackIndices().Length;
-        var drumkitSuffix = selectedDrumkitTracks > 0 ? $" ({selectedDrumkitTracks})" : string.Empty;
-        var singleNoteSuffix = selectedSingleNoteTracks > 0 ? $" ({selectedSingleNoteTracks})" : string.Empty;
-
-        if (ImGui.MenuItem($"Split Drumkit Tracks{drumkitSuffix}...", default, false, selectedDrumkitTracks > 0))
-            OpenSplitDrumkitPopup();
-
-        if (ImGui.MenuItem($"Disassemble Drumkit Tracks{drumkitSuffix}...", default, false, selectedDrumkitTracks > 0))
-            OpenDisassembleDrumkitPopup();
-
-        if (ImGui.BeginMenu("Repair Tools"))
-        {
-            if (ImGui.MenuItem($"Retarget Single-Note Drum Tracks{singleNoteSuffix}...", default, false, selectedSingleNoteTracks > 0))
-                OpenTransposeSingleNoteTracksToDrumNotePopup();
-
-            ImGui.EndMenu();
-        }
-
-        ImGui.EndMenu();
-    }
-
-    private void DrawMenuView()
-    {
-        using var menu = ImRaii.Menu("View");
-        if (!menu) return;
-
-        var settings = Config.MidiEditor;
-
-        if (ImGui.Checkbox("Show Track Panel##ShowTrackPanel", ref _showTrackPanel))
-        {
-            settings.ShowTrackPanel = _showTrackPanel;
-            Config.PersistViewSettings();
-        }
-
-        if (ImGui.Checkbox("Show Event Panel##ShowEventPanel", ref _showEventPanel))
-        {
-            settings.ShowEventPanel = _showEventPanel;
-            Config.PersistViewSettings();
-        }
-
-        bool showLeftPanel = _previewState.ShowLeftPanel;
-        if (ImGui.Checkbox("Voice Limit Panel##PreviewLeftPanel", ref showLeftPanel))
-        {
-            _previewState.ShowLeftPanel = showLeftPanel;
-            settings.ShowLeftPanel = showLeftPanel;
-            Config.PersistViewSettings();
-        }
-
-        ImGui.Separator();
-        ImGui.TextDisabled("Preview Piano Roll");
-
-        bool showNoteLabel = _previewState.ShowNoteLabel;
-        if (ImGui.Checkbox("Note Label##PreviewNoteLabel", ref showNoteLabel))
-        {
-            _previewState.ShowNoteLabel = showNoteLabel;
-            settings.ShowNoteLabel = showNoteLabel;
-            Config.PersistViewSettings();
-        }
-
-        bool showNoteBorder = _previewState.ShowNoteBorder;
-        if (ImGui.Checkbox("Note Border##PreviewNoteBorder", ref showNoteBorder))
-        {
-            _previewState.ShowNoteBorder = showNoteBorder;
-            settings.ShowNoteBorder = showNoteBorder;
-            Config.PersistViewSettings();
-        }
-
-        bool showSeconds = _previewState.ShowSeconds;
-        if (ImGui.Checkbox("Time Markers##PreviewTimeMarkers", ref showSeconds))
-        {
-            _previewState.ShowSeconds = showSeconds;
-            settings.ShowSeconds = showSeconds;
-            Config.PersistViewSettings();
-        }
-
-        bool showC3C6 = _previewState.ShowC3C6Range;
-        if (ImGui.Checkbox("C3-C6 Markers##PreviewC3C6", ref showC3C6))
-        {
-            _previewState.ShowC3C6Range = showC3C6;
-            settings.ShowC3C6Range = showC3C6;
-            Config.PersistViewSettings();
-        }
-
-        using (ImRaii.Disabled(_previewTracks == null || _previewTracks.Length == 0))
-        {
-            bool useTrackNameTranspose = _previewTracks != null && _previewTracks.Length > 0 && _previewTracks[0].UseTrackNameTranspose;
-            for (int i = 1; useTrackNameTranspose && _previewTracks != null && i < _previewTracks.Length; i++)
-                useTrackNameTranspose = _previewTracks[i].UseTrackNameTranspose;
-            if (ImGui.Checkbox("Track Name Transpose##PreviewNameTranspose", ref useTrackNameTranspose))
-            {
-                if (_previewTracks != null)
-                    foreach (var t in _previewTracks) t.UseTrackNameTranspose = useTrackNameTranspose;
-                settings.UseTrackNameTranspose = useTrackNameTranspose;
-                Config.PersistViewSettings();
-            }
-
-            bool useAutoAdapt = _previewTracks != null && _previewTracks.Length > 0 && _previewTracks[0].UseAutoAdapt;
-            for (int i = 1; useAutoAdapt && _previewTracks != null && i < _previewTracks.Length; i++)
-                useAutoAdapt = _previewTracks[i].UseAutoAdapt;
-            if (ImGui.Checkbox("Auto Adapt to C3-C6##PreviewAutoAdapt", ref useAutoAdapt))
-            {
-                if (_previewTracks != null)
-                    foreach (var t in _previewTracks) t.UseAutoAdapt = useAutoAdapt;
-                settings.UseAutoAdapt = useAutoAdapt;
-                Config.PersistViewSettings();
-            }
-        }
-
-        bool pcMarkers = _previewState.ShowProgramChangeMarkers;
-        if (ImGui.Checkbox("Program Change Markers##previewPCMarkers", ref pcMarkers))
-        {
-            _previewState.ShowProgramChangeMarkers = pcMarkers;
-            settings.ShowProgramChangeMarkers = pcMarkers;
-            Config.PersistViewSettings();
-        }
-
-        bool tempoMarkers = _previewState.ShowTempoMarkers;
-        if (ImGui.Checkbox("Tempo Markers##previewTempoMarkers", ref tempoMarkers))
-        {
-            _previewState.ShowTempoMarkers = tempoMarkers;
-            settings.ShowTempoMarkers = tempoMarkers;
-            Config.PersistViewSettings();
-        }
-
-        bool timeSigMarkers = _previewState.ShowTimeSignatureMarkers;
-        if (ImGui.Checkbox("Time Signature Markers##previewTimeSigMarkers", ref timeSigMarkers))
-        {
-            _previewState.ShowTimeSignatureMarkers = timeSigMarkers;
-            settings.ShowTimeSignatureMarkers = timeSigMarkers;
-            Config.PersistViewSettings();
-        }
-
-        bool showNotePreview = _previewState.ShowNotePreview;
-        if (ImGui.Checkbox("Note Preview##PreviewNotePreview", ref showNotePreview))
-        {
-            _previewState.ShowNotePreview = showNotePreview;
-            settings.ShowNotePreview = showNotePreview;
-            Config.PersistViewSettings();
-        }
-
-        ImGui.Separator();
-        bool invertVertical = _previewState.InvertVerticalDrag;
-        if (ImGui.Checkbox("Invert Vertical Drag##InvertVerticalDrag", ref invertVertical))
-        {
-            _previewState.InvertVerticalDrag = invertVertical;
-            settings.InvertVerticalDrag = invertVertical;
-            Config.PersistViewSettings();
-        }
-    }
 
     // Popup open helpers
     private void QueuePopup(string popupId, Vector2? anchor = null)

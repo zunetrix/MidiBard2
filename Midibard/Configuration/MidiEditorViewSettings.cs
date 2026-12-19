@@ -16,4 +16,11 @@ public class MidiEditorViewSettings
     public bool ShowTimeSignatureMarkers { get; set; } = false;
     public bool ShowNotePreview { get; set; } = true;
     public bool InvertVerticalDrag { get; set; }
+    public bool ShowInspector { get; set; } = true;
+    public bool ExpandedTrackRows { get; set; } = false;
+    public float ArrangeHeight { get; set; } = 0f;
+    public EditorMouseTool LeftTool { get; set; } = EditorMouseTool.Pointer;
+    public EditorMouseTool RightTool { get; set; } = EditorMouseTool.ContextMenu;
+    public bool PencilUseLastLength { get; set; } = true;
+    public bool PencilAutoTrim { get; set; } = true;
 }

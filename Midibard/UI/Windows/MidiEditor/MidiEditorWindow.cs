@@ -48,7 +48,9 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
     private readonly record struct PendingPopup(string PopupId, Vector2? Anchor);
 
     // Batch selection - tracks
-    private readonly HashSet<int> _selectedTrackIndices = new();
+    private readonly HashSet<int> _checkedTrackIndices = new();
+    private readonly HashSet<int> _focusedTargetSet = new();
+    private int _lastFocusedTrackIndex;
     private bool _globalTracksChecked = false;
 
     // Batch selection - events (indices into the selected track's Events list)
@@ -58,7 +60,6 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
     private EditableEvent? _editingEvent;
     private EditableTrack? _editingTrack;
     private string _editTrackName = string.Empty;
-    private bool _editTrackFocusNext = false; // focus the inline edit input on next frame
 
     // Event list visible indices cache (invalidated when track, filter, search, or file version changes)
     private readonly List<int> _visibleEventIndices = new();
@@ -131,13 +132,13 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
         ShowNoteLabel = true,
         ShowLeftPanel = false,
         ShowSeconds = true,
-        PanMode = true, // default: pan; hold Ctrl to select/move/resize
+        PanMode = false, // the editor uses mouse tools (MidiEditorWindow.Tools.cs)
     };
 
     // Piano roll interaction state
-    private enum EditorDragMode { None, Pan, Move, Resize, BoxSelect, PencilDraw, Seeking }
+    private enum EditorDragMode { None, Pan, Move, Resize, BoxSelect, PencilDraw, Seeking, Erase }
     private enum NoteHitZone { None, Body, StartResize, EndResize }
-    private readonly record struct NoteHitEntry(Vector2 RectMin, Vector2 RectMax, int EventIndex);
+    private readonly record struct NoteHitEntry(Vector2 RectMin, Vector2 RectMax, int EventIndex, int DisplayNote);
     private EditorDragMode _editorDragMode = EditorDragMode.None;
     private double _dragOriginSeconds;
     private float _dragOriginNoteOffset;
@@ -155,17 +156,13 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
     private EditableTrack[]? _previewTrackOrder = null;
 
     // Pencil tool state
-    private bool _pencilModeActive = false;
     private bool _pencilAutoTrim = true;    // true = trim to fit; false = block if would overlap
-    private int _pencilNoteDivisionIndex = 2; // default: 1/8 note
+    private bool _pencilUseLastLength = true; // false = the grid length
+    private long _lastNoteLengthTicks;        // length of the last note drawn or resized
     private EditableEvent? _pencilDragEvent;
     private double _pencilDragOriginSec;
     private long _pencilNoteStartTick;
     private long _pencilNoteMaxDur = long.MaxValue; // max allowed duration; set at insert to prevent drag from re-introducing overlap
-    private static readonly string[] PencilDivisionLabels = MidiEditorPencilNoteSizing.DivisionLabels;
-
-    // Track name autocomplete (instruments as suggestions)
-    private readonly ImGuiInputAutocompleteInstrument<MidiEditorTrackNameOption> _trackNameAutocomplete = new();
 
     // GM program names for the combo in the Program Change edit popup
     private static readonly string[] GmProgramComboItems = Enumerable.Range(0, 128)
@@ -225,7 +222,7 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
         FileDialogService = fileDialogService;
         MidiFileConfigManager = midiFileConfigManager;
         _editorCommandSession = new MidiEditorSessionState(_history);
-        _playbackPreview = new MidiEditorPlaybackPreview(Config, timing, IsPreviewTrackVisible);
+        _playbackPreview = new MidiEditorPlaybackPreview(Config, timing, IsPreviewTrackAudible);
         Size = ImGuiHelpers.ScaledVector2(960, 600);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints
@@ -247,6 +244,13 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
         _previewState.ShowTimeSignatureMarkers = settings.ShowTimeSignatureMarkers;
         _previewState.ShowNotePreview = settings.ShowNotePreview;
         _previewState.InvertVerticalDrag = settings.InvertVerticalDrag;
+        _showInspector = settings.ShowInspector;
+        _compactTrackRows = !settings.ExpandedTrackRows;
+        _arrangeHeight = settings.ArrangeHeight;
+        _leftTool = Array.IndexOf(MidiEditorToolMapping.LeftTools, settings.LeftTool) >= 0 ? settings.LeftTool : EditorMouseTool.Pointer;
+        _rightTool = Array.IndexOf(MidiEditorToolMapping.RightTools, settings.RightTool) >= 0 ? settings.RightTool : EditorMouseTool.ContextMenu;
+        _pencilUseLastLength = settings.PencilUseLastLength;
+        _pencilAutoTrim = settings.PencilAutoTrim;
     }
 
     public void Dispose()
@@ -267,12 +271,6 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
         CancelEditorCommandGesture();
         StopPlaybackPreview();
         base.OnClose();
-    }
-
-    private bool IsPreviewTrackVisible(int trackIndex)
-    {
-        var tracks = _previewTracks;
-        return tracks != null && (uint)trackIndex < (uint)tracks.Length && tracks[trackIndex].Visible;
     }
 
     public override void Draw()
@@ -334,17 +332,26 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
         DrawSetTimeSignaturePopup();
 
         DrawMenuBar();
-        DrawToolbar();
-        ImGui.Separator();
 
         if (_file == null)
         {
-            ImGui.TextDisabled("No MIDI file loaded. Use the Open button above to load a file.");
+            ImGui.Spacing();
+            ImGui.TextDisabled("No MIDI file loaded. Use File > Open (Ctrl+O) to load a file.");
+            if (ImGui.Button("Open MIDI File..."))
+                OpenMidiFileDialog();
             return;
         }
 
+        SyncPreviewTracks();
+        EnsureFocusedTrack();
+
+        using (_frameTimings.Measure(EditorFrameSection.TopBar))
+            DrawTopBar();
+        ImGui.Separator();
+
         var available = ImGui.GetContentRegionAvail();
         DrawEditorPanels(available);
+        HandleGlobalEditorShortcuts();
     }
 
     private void CloseFile()
@@ -436,17 +443,20 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
         IsOpen = true;
     }
 
+    /// <summary>
+    /// Focuses a track: the piano roll and the event list show it. There is always a focused track while the file
+    /// has tracks (<see cref="EnsureFocusedTrack"/>); focusing the focused track again keeps it.
+    /// </summary>
     private void SelectTrack(int index)
     {
         if (_file == null) return;
+        if ((uint)index >= (uint)_file.Tracks.Count)
+            index = -1;
+
         if (index == _selectedTrackIndex)
         {
-            if (index >= 0 && index < _file.Tracks.Count)
-                _file.Tracks[index].UnloadEvents();
-            _selectedTrackIndex = -1;
-            _selectedEventIndices.Clear();
-            _eventSearch = string.Empty;
-            _globalEventsChecked = false;
+            if (index >= 0 && _file.Tracks[index].Events == null)
+                LoadFocusedTrackEvents();
             return;
         }
 
@@ -458,9 +468,79 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
         _eventSearch = string.Empty;
         _selectedEventIndices.Clear();
         _globalEventsChecked = false;
+        _noteHitList.Clear();
 
-        if (index >= 0 && index < _file.Tracks.Count)
-            _file.Tracks[index].LoadEvents(_file.TempoMap);
+        if (index >= 0)
+        {
+            _lastFocusedTrackIndex = index;
+            LoadFocusedTrackEvents();
+            if (_pitchViewMode == EditorPitchViewMode.FitPlayableRange)
+                _pitchFitRequested = true;
+        }
+    }
+
+    private void LoadFocusedTrackEvents()
+        => _file!.Tracks[_selectedTrackIndex].LoadEvents(_file.TempoMap);
+
+    /// <summary>Keeps a focused track: the last one, or the nearest playable track when it was removed.</summary>
+    private void EnsureFocusedTrack()
+    {
+        if (_file == null || _file.Tracks.Count == 0) return;
+
+        var tracks = _file.Tracks;
+        if ((uint)_selectedTrackIndex < (uint)tracks.Count)
+        {
+            if (tracks[_selectedTrackIndex].Events == null)
+                SelectTrack(_selectedTrackIndex);
+            return;
+        }
+
+        _selectedTrackIndex = -1;
+        var start = Math.Clamp(_lastFocusedTrackIndex, 0, tracks.Count - 1);
+        for (var d = 0; d < tracks.Count; d++)
+        {
+            foreach (var candidate in new[] { start + d, start - d })
+            {
+                if ((uint)candidate < (uint)tracks.Count && !tracks[candidate].IsConductorTrack)
+                {
+                    SelectTrack(candidate);
+                    return;
+                }
+            }
+        }
+
+        SelectTrack(start);
+    }
+
+    /// <summary>
+    /// The tracks the Track, Notes and Bard operations act on: the checked tracks, or the focused track when none
+    /// is checked.
+    /// </summary>
+    private IReadOnlySet<int> TargetTrackIndices
+    {
+        get
+        {
+            if (_checkedTrackIndices.Count > 0)
+                return _checkedTrackIndices;
+
+            _focusedTargetSet.Clear();
+            if (_file != null && (uint)_selectedTrackIndex < (uint)_file.Tracks.Count)
+                _focusedTargetSet.Add(_selectedTrackIndex);
+            return _focusedTargetSet;
+        }
+    }
+
+    /// <summary>"(3)" with checked tracks, ": Trumpet" for the focused track, for menu labels.</summary>
+    private string TargetTracksSuffix
+    {
+        get
+        {
+            if (_checkedTrackIndices.Count > 0)
+                return $" ({_checkedTrackIndices.Count})";
+            if (_file != null && (uint)_selectedTrackIndex < (uint)_file.Tracks.Count)
+                return $": {_file.Tracks[_selectedTrackIndex].DisplayName}";
+            return string.Empty;
+        }
     }
 
     // Track selection helpers
@@ -468,27 +548,23 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
     {
         if (_file == null) return;
         for (int i = 0; i < _file.Tracks.Count; i++)
-            _selectedTrackIndices.Add(i);
+        {
+            if (!_file.Tracks[i].IsConductorTrack)
+                _checkedTrackIndices.Add(i);
+        }
     }
 
     private void ClearTrackSelection()
     {
-        _selectedTrackIndices.Clear();
+        _checkedTrackIndices.Clear();
         _globalTracksChecked = false;
-    }
-
-    private void ToggleAllTracksVisibility()
-    {
-        for (int i = 0; i < _previewTracks.Length; i++)
-            _previewTracks[i].Visible = !_previewTracks[i].Visible;
-
     }
 
     private void DeleteSelectedTracks()
     {
         if (_file == null) return;
 
-        var tracksToDelete = _selectedTrackIndices
+        var tracksToDelete = TargetTrackIndices
             .Where(i => i < _file.Tracks.Count && !_file.Tracks[i].IsConductorTrack)
             .OrderByDescending(i => i)
             .ToList();

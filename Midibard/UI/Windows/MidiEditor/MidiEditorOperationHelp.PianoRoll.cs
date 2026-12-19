@@ -3,46 +3,75 @@ namespace MidiBard;
 internal static partial class MidiEditorOperationHelp
 {
     public const string PianoRollKeyboardShortcuts = """
-        Keyboard shortcuts:
-        Ctrl + A = Select all notes
-        Ctrl + C / Ctrl + V = Copy or paste selected notes
-        Ctrl + mouse selection = Select or deselect notes (track must be selected)
-
-        Ctrl + Up = Transpose selected notes up 12 semitones
-        Ctrl + Down = Transpose selected notes down 12 semitones
-        Ctrl + Left / Right = Move selected notes by the active grid
-
-        Drag note body = Move selected notes
-        Drag left or right edge = Resize selected notes
+        Mouse:
+        Left and right buttons use the tools picked in the top bar (L and R).
+        Pointer: click a note to select it, drag to move, drag an edge to resize,
+        drag on empty space to box select; Ctrl adds to the selection.
+        Middle drag or Space + drag = Pan
+        Alt + left-click = Draw a note (with the pointer)
+        Alt + right-click = Erase a note
         Hold Shift while dragging = Keep timing fixed
         Hold Alt after drag starts = Keep pitch fixed
 
-        Alt + left-click = Add note
-        Alt + right-click = Delete note
-        Delete = Delete selected notes
+        Wheel = Scroll up/down, Shift + wheel = Scroll left/right
+        Ctrl + wheel = Zoom time, Alt + wheel = Zoom pitch
+
+        Keyboard:
+        1-4 = Left tool (Pointer, Pencil, Eraser, Hand), T = Tool menu
+        Home = Fit C3-C6
+        Ctrl + A = Select all notes
+        Ctrl + C / Ctrl + V = Copy or paste selected notes
+        Ctrl + Up / Down = Transpose selected notes by an octave
+        Ctrl + Left / Right = Move selected notes by the active grid
+        Ctrl + Z / Ctrl + Y = Undo / Redo, Ctrl + S = Save, Ctrl + O = Open
+        Delete = Delete selected notes, Esc = Clear selection
         """;
+
+    public const string LeftTool =
+        "Tool for the left mouse button (keys 1-4, T opens the tool menu).";
+
+    public const string RightTool =
+        "Tool for the right mouse button. Context menu opens the note menu.";
+
+    public const string PencilLength =
+        "On: a new note takes the length of the last note drawn or resized. Off: the grid length.";
+
+    public const string FitPlayableRange =
+        "Fit C3-C6, the range the game plays (Home).";
+
+    public const string FitTrackNotes =
+        "Fit the focused track's notes.";
+
+    public const string ZoomIn = "Zoom in (Ctrl + wheel).";
+
+    public const string ZoomReset =
+        "Reset zoom: default time zoom and the C3-C6 range.";
+
+    public const string ZoomOut = "Zoom out (Ctrl + wheel).";
+
+    public static string OutOfRangeNotes(int above, int below) =>
+        $"{above} note(s) above C6 and {below} below C3: the game cannot play them. Bard > Range / Transpose fixes them.";
+
+    public static string NotesAboveView(int count) =>
+        $"{count} note(s) of this track are above the view. Click to scroll to them.";
+
+    public static string NotesBelowView(int count) =>
+        $"{count} note(s) of this track are below the view. Click to scroll to them.";
+
+    public const string PlayheadPosition = "Bar : beat at the playhead.";
+
+    public const string TopBarTempo = "Tempo at the playhead. Click to set the tempo from here.";
+
+    public const string TopBarTimeSignature = "Time signature at the playhead. Click to change it from here.";
+
+    public const string GridDivision =
+        "Grid: the time lines drawn, and the step that snapping, the pencil and Ctrl + Left/Right use.";
 
     public static string ClearNoteSelection(int count) =>
         $"Clear note selection ({count}).";
 
     public const string DeleteSelectedNotes =
         "Delete selected notes.";
-
-    public const string PencilModeOn =
-        "Pencil: ON - click in the piano roll to add notes.";
-
-    public const string PencilModeOff =
-        "Pencil: OFF";
-
-    public const string PencilMode =
-        """
-        Left-click to add a note.
-        Right-click to delete a note.
-        Outside pencil mode, drag selected notes to move them.
-        """;
-
-    public const string PencilNoteSize =
-        "Sets the note length for newly drawn notes.";
 
     public const string SnapToGridOn =
         "Snap to grid: ON";
@@ -52,9 +81,6 @@ internal static partial class MidiEditorOperationHelp
 
     public const string PencilAutoTrimOn =
         "Auto-trim: ON - new notes are shortened before the next same-pitch note.";
-
-    public const string PencilAutoTrimOff =
-        "Auto-trim: OFF - notes are blocked when they would overlap.";
 
     public const string GlueNotes =
         "Merge selected notes of the same pitch into single notes spanning the full duration of each group.";

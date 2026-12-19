@@ -1,70 +1,144 @@
 using System;
 using System.IO;
+using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
+using Melanchall.DryWetMidi.Interaction;
+
 using MidiBard.Control.MidiControl.Editing.Commands;
 using MidiBard.Control.MidiControl.Editing.Commands.File;
-using MidiBard.Resources;
 
 namespace MidiBard;
 
 internal partial class MidiEditorWindow
 {
-    private void DrawToolbar()
+    private static readonly (BeatSubdivision Division, string Label)[] GridOptions =
+    [
+        (BeatSubdivision.Bars, "Bar"),
+        (BeatSubdivision.Beat, "Beat"),
+        (BeatSubdivision.Half, "1/2"),
+        (BeatSubdivision.Quarter, "1/4"),
+        (BeatSubdivision.Eighth, "1/8"),
+        (BeatSubdivision.Sixteenth, "1/16"),
+        (BeatSubdivision.ThirtySecond, "1/32"),
+        (BeatSubdivision.SixtyFourth, "1/64"),
+        (BeatSubdivision.OneTwentyEighth, "1/128"),
+    ];
+
+    /// <summary>
+    /// One bar for the whole editor: undo/redo, transport, position, tempo and meter at the playhead, grid and
+    /// snap, and the mouse tools. File actions live in the File menu (Ctrl+O, Ctrl+S).
+    /// </summary>
+    private void DrawTopBar()
     {
-        using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, ImGuiHelpers.ScaledVector2(4, 4));
-
-        if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##midiEdOpen", MidiEditorOperationHelp.OpenMidiFile,
-            size: Style.Dimensions.ButtonLarge))
-            OpenMidiFileDialog();
-
-        ImGui.SameLine();
-
-        using (ImRaii.Disabled(_file == null))
-        {
-            if (ImUi.IconButton(FontAwesomeIcon.FolderClosed, "##midiEdClose", Language.common_action_close,
-            size: Style.Dimensions.ButtonLarge))
-                CloseFile();
-        }
-
-        ImGui.SameLine();
-
-        using (ImRaii.Disabled(_file is not { IsDirty: true } || string.IsNullOrWhiteSpace(_file.FilePath)))
-        {
-            if (ImUi.IconButton(FontAwesomeIcon.Save, "##midiEdSave", MidiEditorOperationHelp.SaveMidiFile,
-                size: Style.Dimensions.ButtonLarge))
-                SaveMidiFile();
-        }
-
-        ImGui.SameLine();
-
-        using (ImRaii.Disabled(_file == null))
-        {
-            if (ImUi.IconButton(FontAwesomeIcon.FileExport, "##midiEdSaveAs", MidiEditorOperationHelp.SaveMidiFileAs,
-                size: Style.Dimensions.ButtonLarge))
-                SaveAsDialog();
-        }
-
-        ImGui.SameLine();
+        var scale = ImGuiHelpers.GlobalScale;
+        using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(4f * scale, 4f * scale));
 
         using (ImRaii.Disabled(_file == null || !_history.CanUndo))
         {
-            if (ImUi.IconButton(FontAwesomeIcon.Undo, "##midiEdUndo", MidiEditorOperationHelp.Undo,
-                size: Style.Dimensions.ButtonLarge))
+            if (ImUi.IconButton(FontAwesomeIcon.Undo, "##midiEdUndo", MidiEditorOperationHelp.Undo))
                 UndoMidiEdit();
         }
-
         ImGui.SameLine();
-
         using (ImRaii.Disabled(_file == null || !_history.CanRedo))
         {
-            if (ImUi.IconButton(FontAwesomeIcon.Redo, "##midiEdRedo", MidiEditorOperationHelp.Redo,
-                size: Style.Dimensions.ButtonLarge))
+            if (ImUi.IconButton(FontAwesomeIcon.Redo, "##midiEdRedo", MidiEditorOperationHelp.Redo))
                 RedoMidiEdit();
+        }
+
+        DrawTopBarSeparator();
+        DrawPlaybackPreviewControls();
+
+        DrawTopBarSeparator();
+        DrawPlayheadMusicalPosition();
+
+        DrawTopBarSeparator();
+        DrawGridButtons();
+
+        DrawTopBarSeparator();
+        DrawToolSelectors();
+
+        ImGui.SameLine();
+        ImUi.HelpMarker(MidiEditorOperationHelp.PianoRollKeyboardShortcuts);
+    }
+
+    private static void DrawTopBarSeparator()
+    {
+        ImGui.SameLine(0f, 8f * ImGuiHelpers.GlobalScale);
+        var pos = ImGui.GetCursorScreenPos();
+        var h = ImGui.GetFrameHeight();
+        ImGui.GetWindowDrawList().AddLine(
+            pos + new Vector2(0f, 3f),
+            pos + new Vector2(0f, h - 3f),
+            ImGui.GetColorU32(ImGuiCol.Separator));
+        ImGui.Dummy(new Vector2(1f, h));
+        ImGui.SameLine(0f, 8f * ImGuiHelpers.GlobalScale);
+    }
+
+    /// <summary>Bar:beat, tempo and time signature at the playhead; tempo and meter open their Set popups.</summary>
+    private void DrawPlayheadMusicalPosition()
+    {
+        if (_file == null) return;
+
+        var tmap = _file.TempoMap;
+        var seconds = Math.Max(0, _playbackPreview.PositionSeconds);
+        var metric = new MetricTimeSpan((long)(seconds * 1_000_000.0));
+        var tick = TimeConverter.ConvertFrom(metric, tmap);
+        var bbt = TimeConverter.ConvertTo<BarBeatTicksTimeSpan>(tick, tmap);
+        var bpm = tmap.GetTempoAtTime(metric).BeatsPerMinute;
+        var timeSig = tmap.GetTimeSignatureAtTime(metric);
+
+        ImGui.AlignTextToFramePadding();
+        using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Yellow))
+            ImGui.TextUnformatted($"{bbt.Bars + 1} : {bbt.Beats + 1}");
+        ImUi.ToolTip(MidiEditorOperationHelp.PlayheadPosition);
+
+        ImGui.SameLine();
+        if (ImGui.SmallButton($"{bpm:0} BPM##topTempo"))
+            OpenSetTempoPopup(tick);
+        ImUi.ToolTip(MidiEditorOperationHelp.TopBarTempo);
+
+        ImGui.SameLine();
+        if (ImGui.SmallButton($"{timeSig.Numerator}/{timeSig.Denominator}##topTimeSig"))
+            OpenSetTimeSignaturePopup(tick);
+        ImUi.ToolTip(MidiEditorOperationHelp.TopBarTimeSignature);
+    }
+
+    /// <summary>One "Grid" combo (the division of the time grid, used by snap and the pencil) and the snap toggle.</summary>
+    private void DrawGridButtons()
+    {
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Grid");
+        ImGui.SameLine();
+
+        var current = Array.FindIndex(GridOptions, o => o.Division == _previewState.BeatDivision);
+        var preview = current >= 0 ? GridOptions[current].Label : "?";
+        ImGui.SetNextItemWidth(ImGui.CalcTextSize("1/128").X + ImGui.GetFrameHeight() + ImGui.GetStyle().FramePadding.X * 2f);
+        using (var combo = ImRaii.Combo("##gridDivision", preview))
+        {
+            if (combo)
+            {
+                foreach (var (division, label) in GridOptions)
+                {
+                    if (ImGui.Selectable(label, _previewState.BeatDivision == division))
+                        _previewState.BeatDivision = division;
+                }
+            }
+        }
+        ImUi.ToolTip(MidiEditorOperationHelp.GridDivision);
+
+        ImGui.SameLine();
+        bool snapActive = _previewState.SnapToGrid;
+        using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonBlueNormal, snapActive)
+            .Push(ImGuiCol.ButtonHovered, Style.Components.ButtonBlueHovered, snapActive))
+        {
+            if (ImUi.IconButton(FontAwesomeIcon.Magnet, "##topSnapGrid",
+                snapActive ? MidiEditorOperationHelp.SnapToGridOn : MidiEditorOperationHelp.SnapToGridOff))
+                _previewState.SnapToGrid = !_previewState.SnapToGrid;
         }
     }
 

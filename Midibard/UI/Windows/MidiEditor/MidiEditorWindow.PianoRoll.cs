@@ -8,8 +8,6 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
-using Melanchall.DryWetMidi.Core;
-
 using MidiBard.Control.MidiControl.Editing.Commands;
 using MidiBard.Control.MidiControl.Editing.Commands.Preview;
 using MidiBard.Extensions.Time;
@@ -26,86 +24,7 @@ internal partial class MidiEditorWindow
         if (!child) return;
 
         _previewState.RefreshColorCaches();
-
-        // Rebuild preview tracks when the file reference or its content changes
-        if (_file != _previewFile || _file?.Version != _previewFileVersion)
-        {
-            bool isNewFile = _file != _previewFile;
-            var oldTracks = isNewFile ? null : _previewTracks;
-            _previewFile = _file;
-            _previewFileVersion = _file?.Version ?? -1;
-            if (_file != null)
-            {
-                var previewSnapshot = _previewQueryExecutor.Execute(
-                    new BuildPreviewSnapshotQuery(),
-                    CreatePreviewQueryContext(),
-                    new EditorOperationEmptyOptions());
-                if (previewSnapshot.Succeeded)
-                {
-                    _previewTracks = CreatePreviewTrackDisplayStates(previewSnapshot.Result!.Value);
-                    ApplyPreviewTrackNames(_previewTracks, _file.Tracks);
-                    _previewMaxTime = previewSnapshot.Result.Value.MaxTimeSeconds;
-                }
-                else
-                {
-                    _previewTracks = [];
-                    _previewMaxTime = 10;
-                }
-
-                _previewTempoMap = _file.TempoMap;
-                if (oldTracks != null && _previewTrackOrder != null)
-                {
-                    // Match by EditableTrack reference using the PREVIOUS frame's track order,
-                    // so display settings survive DnD reorders (list is mutated in-place).
-                    var oldStateByTrack = new Dictionary<EditableTrack, TrackDisplayState>(_previewTrackOrder.Length);
-                    for (int i = 0; i < oldTracks.Length && i < _previewTrackOrder.Length; i++)
-                        oldStateByTrack[_previewTrackOrder[i]] = oldTracks[i];
-
-                    for (int i = 0; i < _previewTracks.Length && i < _file.Tracks.Count; i++)
-                    {
-                        if (oldStateByTrack.TryGetValue(_file.Tracks[i], out var old))
-                        {
-                            _previewTracks[i].UseTrackNameTranspose = old.UseTrackNameTranspose;
-                            _previewTracks[i].UseAutoAdapt = old.UseAutoAdapt;
-                            _previewTracks[i].Color = old.Color;
-                            _previewTracks[i].Visible = old.Visible;
-                            _previewTracks[i].IsLocked = old.IsLocked;
-                        }
-                    }
-                }
-                else
-                {
-                    _previewState.CheckAllTracks = true;
-                    ApplyPersistedTrackViewSettings();
-                    _previewState.SelectedVoiceLimitItem = 0;
-                }
-                _previewTrackOrder = _file.Tracks.ToArray(); // snapshot current order for next rebuild
-                RefreshPreviewVoiceLimits();
-                var prevPosition = _playbackPreview.PositionSeconds;
-                var wasPlaying = _playbackPreview.IsPlaying;
-                _playbackPreview.Prepare(_file, _previewMaxTime);
-                if (wasPlaying || prevPosition > 0)
-                {
-                    _playbackPreview.Seek(prevPosition);
-                    if (wasPlaying)
-                        _playbackPreview.Play();
-                }
-            }
-            else
-            {
-                _previewTracks = null;
-                _previewTempoMap = null;
-                _previewState.VoiceLimitRegions = new List<(double, double, int)>();
-                _playbackPreview.Prepare(null, 0.0);
-            }
-            // Only reset camera when switching to a different file
-            if (isNewFile)
-            {
-                _previewState.CameraTime = 0;
-                if (_previewTracks != null)
-                    CenterPreviewCamera();
-            }
-        }
+        _playbackPreview.Update();
 
         if (_previewTracks == null)
         {
@@ -113,25 +32,7 @@ internal partial class MidiEditorWindow
             return;
         }
 
-        _playbackPreview.Update();
-
-        // Sync selected track's notes from live events so dragged positions render immediately.
-        // Only needed during active drag; the snapshot is correct when idle.
-        if (_editorDragMode is EditorDragMode.Move or EditorDragMode.Resize or EditorDragMode.PencilDraw &&
-            _selectedTrackIndex >= 0 && _selectedTrackIndex < _previewTracks.Length &&
-            _file != null && _previewTempoMap != null)
-        {
-            var liveTrack = _file.Tracks[_selectedTrackIndex];
-            if (liveTrack.Events != null)
-            {
-                _previewTracks[_selectedTrackIndex].Notes = liveTrack.Events
-                    .Where(ev => ev.NoteOffSource != null && ev.Source.Event is NoteOnEvent)
-                    .Select(ev => (ev.StartSeconds, ev.EndSeconds, (int)(byte)((NoteOnEvent)ev.Source.Event).NoteNumber))
-                    .ToArray();
-            }
-        }
-
-        DrawPreviewToolbar();
+        using var timing = _frameTimings.Measure(EditorFrameSection.PianoRoll);
 
         var contentRegion = ImGui.GetContentRegionAvail();
         const float splitterWidth = 5f;
@@ -142,21 +43,14 @@ internal partial class MidiEditorWindow
 
         float trackPanelWidth = _previewState.ShowLeftPanel ? _previewLeftPanelWidth : 0f;
         float effectiveSplitter = _previewState.ShowLeftPanel ? splitterWidth : 0f;
-        float pianoRollWidth = contentRegion.X - trackPanelWidth - effectiveSplitter - pianoKeyWidth;
-        float pianoRollHeight = contentRegion.Y;
+        float rollAreaWidth = contentRegion.X - trackPanelWidth - effectiveSplitter;
+        float pianoRollWidth = rollAreaWidth - pianoKeyWidth;
 
         var pianoRoll = Windows.Get<PianoRollWindow>();
 
         if (_previewState.ShowLeftPanel)
         {
             ImGui.BeginChild("##PreviewLeftPanel", new Vector2(_previewLeftPanelWidth, contentRegion.Y), true, ImGuiWindowFlags.NoScrollbar);
-
-            // float maxListHeight = contentRegion.Y * 0.5f;
-            // float trackChildHeight = Math.Clamp(_previewTrackListContentHeight, ImGui.GetFrameHeightWithSpacing(), maxListHeight);
-            // ImGui.BeginChild("##PreviewTrackListArea", new Vector2(0, trackChildHeight), false);
-            // DrawPreviewTrackList(pianoRollWidth);
-            // _previewTrackListContentHeight = ImGui.GetCursorPosY();
-            // ImGui.EndChild();
 
             ImGui.BeginChild("##PreviewVoiceLimitArea", new Vector2(0, -1), false);
             DrawPreviewVoiceLimitList(pianoRollWidth);
@@ -168,15 +62,31 @@ internal partial class MidiEditorWindow
             ImGui.SameLine();
         }
 
-        if (pianoRollWidth <= 0 || pianoRollHeight <= 0) return;
+        if (pianoRollWidth <= 0 || contentRegion.Y <= 0) return;
         _pianoRollWidthCache = pianoRollWidth;
 
-        ImGui.BeginChild("##PreviewRollArea", new Vector2(contentRegion.X - trackPanelWidth - effectiveSplitter, contentRegion.Y), false);
+        ImGui.BeginChild("##PreviewRollArea", new Vector2(rollAreaWidth, contentRegion.Y), false,
+            ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+
+        DrawPianoRollHeader();
+
+        var style = ImGui.GetStyle();
+        var scrollbarHeight = MathF.Round(10f * ImGuiHelpers.GlobalScale);
+        float pianoRollHeight = ImGui.GetContentRegionAvail().Y - scrollbarHeight - style.ItemSpacing.Y;
+        if (pianoRollHeight <= 20f)
+        {
+            ImGui.EndChild();
+            return;
+        }
+
         var drawList = ImGui.GetWindowDrawList();
         var cursor = ImGui.GetCursorScreenPos();
 
+        UpdatePitchView(pianoRollHeight);
         FollowPlaybackPreview(pianoRollWidth);
         var view = BuildPreviewViewport(pianoRollWidth, pianoRollHeight);
+        _lastViewStartNote = view.StartNote;
+        _lastViewEndNote = view.EndNote;
         var ctx = new PianoRenderContext
         {
             DrawList = drawList,
@@ -191,20 +101,18 @@ internal partial class MidiEditorWindow
             PianoKeysX = cursor.X,
         };
 
-        // InvisibleButton must come before HandleEditorInteraction so IsItemActive/IsItemHovered refer to it
+        // InvisibleButton must come before HandleEditorInteraction so IsItemActive/IsItemHovered refer to it.
+        // The hit list is also what the focused track is drawn from, so it is built every frame.
         ImGui.SetCursorScreenPos(ctx.CanvasMin);
         ImGui.InvisibleButton("##preview_roll", new Vector2(pianoRollWidth, pianoRollHeight),
             ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonMiddle | ImGuiButtonFlags.MouseButtonRight);
-        bool isRollHovered = ImGui.IsItemHovered();
-        if (isRollHovered || _editorDragMode is not EditorDragMode.None || _selectedEventIndices.Count > 0)
-            BuildNoteHitList(ctx);
+        BuildNoteHitList(ctx);
         HandleEditorInteraction(ctx);
 
-        // Open context menu on right-click (non-pencil mode). Two paths:
+        // Context menu on right-click when the right tool is "Context menu". Two paths:
         // 1. Deferred open: when a right-click was captured while a popup was already
         //    open (ImGui consumed the click to close it), reopen at the new position.
         // 2. Normal open: first right-click on the InvisibleButton.
-        bool pencilEffective = _pencilModeActive || ImGui.GetIO().KeyAlt;
         var contextMenuState = GetPianoRollContextMenuState();
         if (contextMenuState.Requested)
         {
@@ -212,28 +120,34 @@ internal partial class MidiEditorWindow
             ImGui.SetNextWindowPos(contextMenuState.MousePos, ImGuiCond.Appearing);
             ImGui.OpenPopup("##PianoRollContextMenu");
         }
-        else if (!pencilEffective)
+        else if (IsRightToolContextMenu())
         {
             ImGui.OpenPopupOnItemClick("##PianoRollContextMenu", ImGuiPopupFlags.MouseButtonRight);
         }
         DrawPianoRollContextMenu();
 
-        ImGui.SetCursorScreenPos(cursor);
-
         drawList.AddRectFilled(ctx.CanvasMin, ctx.CanvasMax, _previewState.GridDarkColorU32);
         drawList.PushClipRect(ctx.CanvasMin, ctx.CanvasMax, true);
         pianoRoll.DrawNoteGrid(ctx, _previewState);
+        DrawPlayableBandShade(ctx);
         pianoRoll.DrawTimeGrid(ctx, _previewTempoMap, _previewState);
         pianoRoll.DrawRangeMarkers(ctx, _previewState);
-        pianoRoll.DrawNotes(ctx, _previewTracks, _previewState);
+        DrawGhostNotes(ctx, pianoRoll);
+        DrawFocusedTrackNotes(ctx, pianoRoll);
         DrawEditorOverlay(ctx);
         if (_previewState.ShowProgramChangeMarkers) DrawProgramChangeMarkers(ctx);
         if (_previewState.ShowTempoMarkers) DrawTempoMarkers(ctx);
         if (_previewState.ShowTimeSignatureMarkers) DrawTimeSignatureMarkers(ctx);
         pianoRoll.DrawVoiceLimitRegions(ctx, _previewState.VoiceLimitRegions);
+        DrawFrameTimingsOverlay(ctx);
         drawList.PopClipRect();
 
+        // The keys are clipped to the canvas: the top key is partly above the view and must not cover the header.
+        var keysMin = new Vector2(cursor.X, cursor.Y);
+        var keysMax = new Vector2(cursor.X + pianoKeyWidth, cursor.Y + pianoRollHeight);
+        drawList.PushClipRect(keysMin, keysMax, true);
         pianoRoll.DrawPianoKeys(ctx);
+        drawList.PopClipRect();
 
         // Piano key hover + click-to-play
         ImGui.SetCursorScreenPos(new Vector2(cursor.X, cursor.Y));
@@ -253,8 +167,8 @@ internal partial class MidiEditorWindow
                     var top = ctx.GetNoteTopY(note);
                     var bottom = top + ctx.View.NoteHeight;
                     drawList.AddRectFilled(
-                        new Vector2(cursor.X, top),
-                        new Vector2(cursor.X + pianoKeyWidth, bottom),
+                        new Vector2(cursor.X, MathF.Max(top, keysMin.Y)),
+                        new Vector2(cursor.X + pianoKeyWidth, MathF.Min(bottom, keysMax.Y)),
                         overlayColor);
                 }
             }
@@ -273,146 +187,15 @@ internal partial class MidiEditorWindow
             }
         }
 
+        DrawTimeScrollbar(
+            new Vector2(ctx.CanvasMin.X, ctx.CanvasMax.Y + style.ItemSpacing.Y),
+            pianoRollWidth,
+            scrollbarHeight,
+            pianoRollWidth);
+
+        DrawToolCursorHint(ctx);
         HandleEditorKeyboard();
         ImGui.EndChild();
-    }
-
-    // private float _previewTrackListContentHeight;
-    private void DrawPreviewToolbar()
-    {
-        DrawPlaybackPreviewControls();
-
-        ImGui.SameLine();
-
-        // Beat division
-        ImGui.SetNextItemWidth(100 * ImGuiHelpers.GlobalScale);
-        var beatDivision = _previewState.BeatDivision;
-        ImUi.EnumCombo("##PreviewBeatDivision", ref beatDivision,
-            labelsOverride: ["Bar", "1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64", "1/128"]);
-        _previewState.BeatDivision = beatDivision;
-
-        ImUi.HelpMarker(MidiEditorOperationHelp.PianoRollKeyboardShortcuts);
-
-        ImGui.SameLine();
-
-        // Program change markers toggle
-        // ImGui.SameLine();
-        // bool pcMarkers = _previewState.ShowProgramChangeMarkers;
-        // using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonBlueNormal, pcMarkers))
-        // {
-        //     if (ImUi.IconButton(FontAwesomeIcon.Guitar, "##previewPCMarkers",
-        //         pcMarkers ? "Program change markers: ON" : "Program change markers: OFF",
-        //         size: Style.Dimensions.ButtonLarge))
-        //         _previewState.ShowProgramChangeMarkers = !_previewState.ShowProgramChangeMarkers;
-        // }
-
-
-        // Clear note selection
-        using (ImRaii.Disabled(_selectedEventIndices.Count == 0))
-        {
-            if (ImUi.IconButton(FontAwesomeIcon.Eraser, "##previewClearNoteSel",
-                MidiEditorOperationHelp.ClearNoteSelection(_selectedEventIndices.Count),
-                size: Style.Dimensions.ButtonLarge))
-                _selectedEventIndices.Clear();
-        }
-
-        ImGui.SameLine();
-
-        using (ImRaii.Disabled(!HasSelectedNotes()))
-        {
-            if (ImUi.IconButtonStyled(FontAwesomeIcon.Trash, ImUiTone.Danger, "##previewDeleteSelectedNotes",
-                MidiEditorOperationHelp.DeleteSelectedNotes,
-                size: Style.Dimensions.ButtonLarge))
-                DeleteSelectedNotes();
-        }
-
-        ImGui.SameLine();
-
-        // Pencil mode toggle
-        using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonBlueNormal, _pencilModeActive)
-                .Push(ImGuiCol.ButtonHovered, Style.Components.ButtonBlueNormal, _pencilModeActive))
-        {
-            if (ImUi.IconButton(FontAwesomeIcon.Pen, "##previewPencilMode",
-                _pencilModeActive ? MidiEditorOperationHelp.PencilModeOn : MidiEditorOperationHelp.PencilModeOff,
-                size: Style.Dimensions.ButtonLarge))
-                _pencilModeActive = !_pencilModeActive;
-        }
-        ImUi.ToolTip(MidiEditorOperationHelp.PencilMode);
-
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(65 * ImGuiHelpers.GlobalScale);
-        ImGui.Combo("##pencilNoteSize", ref _pencilNoteDivisionIndex, PencilDivisionLabels, PencilDivisionLabels.Length);
-        ImUi.ToolTip(MidiEditorOperationHelp.PencilNoteSize);
-
-        ImGui.SameLine();
-
-        // Snap to grid toggle
-        bool snapActive = _previewState.SnapToGrid;
-        using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonBlueNormal, snapActive))
-        {
-            if (ImUi.IconButton(FontAwesomeIcon.Magnet, "##previewSnapGrid",
-                snapActive ? MidiEditorOperationHelp.SnapToGridOn : MidiEditorOperationHelp.SnapToGridOff,
-                size: Style.Dimensions.ButtonLarge))
-                _previewState.SnapToGrid = !_previewState.SnapToGrid;
-        }
-
-        ImGui.SameLine();
-        using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonBlueNormal, _pencilAutoTrim)
-            .Push(ImGuiCol.ButtonHovered, Style.Components.ButtonBlueNormal, _pencilAutoTrim))
-        {
-            if (ImUi.IconButton(FontAwesomeIcon.Cut, "##pencilAutoTrim",
-                _pencilAutoTrim
-                    ? MidiEditorOperationHelp.PencilAutoTrimOn
-                    : MidiEditorOperationHelp.PencilAutoTrimOff,
-                size: Style.Dimensions.ButtonLarge))
-                _pencilAutoTrim = !_pencilAutoTrim;
-        }
-
-        ImGui.SameLine();
-
-        // Time scale
-        ImUi.IconButton(FontAwesomeIcon.ArrowsLeftRight, "##PreviewTimescaleIcon");
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(80 * ImGuiHelpers.GlobalScale);
-        float timePixels = _previewState.TimePixelsPerSecond;
-        if (ImGui.DragFloat("##PreviewTimeScale", ref timePixels, 0.5f, 5f, 700f, "%.0f px/s"))
-            _previewState.TimePixelsPerSecond = timePixels;
-        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-            _previewState.TimePixelsPerSecond = 350f;
-
-        ImGui.SameLine();
-
-        // Note scale
-        ImUi.IconButton(FontAwesomeIcon.ArrowsUpDown, "##PreviewNotescaleIcon");
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(70 * ImGuiHelpers.GlobalScale);
-        float noteHeight = _previewState.NoteMinHeight;
-        if (ImGui.DragFloat("##PreviewNoteScale", ref noteHeight, 0.2f, 4f, 200f, "%.0f px"))
-            _previewState.NoteMinHeight = noteHeight;
-        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-            _previewState.NoteMinHeight = 20f;
-
-        ImGui.SameLine();
-
-        // Camera timeline slider
-        ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
-        float cameraProgress = _previewMaxTime > 0 ? (float)(_previewState.CameraTime / _previewMaxTime) : 0f;
-        if (ImGui.SliderFloat("##PreviewCameraSlider", ref cameraProgress, 0f, 1f,
-                _previewState.CameraTime.FormatSecondsToTime()))
-            _previewState.CameraTime = cameraProgress * _previewMaxTime;
-
-        ImGui.SameLine();
-
-        // Reset
-        if (ImGui.Button("Reset View##PreviewReset"))
-        {
-            _previewState.CameraTime = 0;
-            _previewState.TimePixelsPerSecond = 350f;
-            _previewState.NoteMinHeight = 20f;
-            CenterPreviewCamera();
-        }
-
-        ImGuiHelpers.ScaledDummy(0, 2);
     }
 
     private void DrawPlaybackPreviewControls()
@@ -476,112 +259,43 @@ internal partial class MidiEditorWindow
     private void StopPlaybackPreview()
         => ExecutePreviewTransportCommand(new StopPreviewCommand(), new EditorOperationEmptyOptions());
 
-    private void DrawPreviewTrackList(float pianoRollWidth)
-    {
-        if (_previewTracks == null) return;
-
-        if (ImGui.CollapsingHeader($"Tracks##PreviewTracksHeader", ImGuiTreeNodeFlags.DefaultOpen))
-        {
-            bool checkAll = _previewState.CheckAllTracks;
-            if (ImGui.Checkbox("##PreviewCheckAll", ref checkAll))
-            {
-                _previewState.CheckAllTracks = checkAll;
-                foreach (var t in _previewTracks) t.Visible = checkAll;
-                RefreshPreviewVoiceLimits();
-            }
-            ImGui.SameLine();
-            ImGui.Text("Tracks");
-
-            foreach (var track in _previewTracks)
-            {
-                var tinfo = track.TrackInfo;
-                bool visible = track.Visible;
-                var color = track.Color ?? PianoRollWindow.GetTrackColor(tinfo.Index, _previewTracks.Length);
-
-                if (ImGui.ColorButton($"##prevcol{tinfo.Index}", color, ImGuiColorEditFlags.NoTooltip, new Vector2(16, 16)))
-                    ImGui.OpenPopup($"##prevColorPicker{tinfo.Index}");
-                if (ImGui.IsItemHovered())
-                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-
-                ImGui.SameLine();
-                if (ImGui.Checkbox($"[{tinfo.Index + 1:00}] {tinfo.TrackName}##prevTrack{tinfo.Index}", ref visible))
-                {
-                    track.Visible = visible;
-                    RefreshPreviewVoiceLimits();
-                }
-                if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-                    ImGui.OpenPopup($"##prevTrackOpts{tinfo.Index}");
-                ImUi.ToolTip("Right-click for options");
-
-                if (ImGui.BeginPopup($"##prevColorPicker{tinfo.Index}"))
-                {
-                    var pickerColor = track.Color ?? PianoRollWindow.GetTrackColor(tinfo.Index, _previewTracks.Length);
-                    if (ImGui.ColorPicker4($"##prevpicker{tinfo.Index}", ref pickerColor, ImGuiColorEditFlags.AlphaBar))
-                    {
-                        track.Color = pickerColor;
-                        track.AutoColorU32 = ImGui.ColorConvertFloat4ToU32(pickerColor);
-                    }
-                    if (track.Color.HasValue && ImGui.Button("Reset##prevColorReset"))
-                    {
-                        track.Color = null;
-                        track.AutoColorU32 = ImGui.ColorConvertFloat4ToU32(
-                            PianoRollWindow.GetTrackColor(tinfo.Index, _previewTracks.Length));
-                    }
-                    ImGui.EndPopup();
-                }
-
-                if (ImGui.BeginPopup($"##prevTrackOpts{tinfo.Index}"))
-                {
-                    bool useTrackNameTranspose = track.UseTrackNameTranspose;
-                    if (ImGui.Checkbox($"Track Name Transpose##prevNameTranspose{tinfo.Index}", ref useTrackNameTranspose))
-                        track.UseTrackNameTranspose = useTrackNameTranspose;
-
-                    bool useAutoAdapt = track.UseAutoAdapt;
-                    if (ImGui.Checkbox($"Auto Adapt to C3-C6##prevAutoAdapt{tinfo.Index}", ref useAutoAdapt))
-                        track.UseAutoAdapt = useAutoAdapt;
-                    ImGui.EndPopup();
-                }
-            }
-        }
-    }
-
     private void DrawPreviewVoiceLimitList(float pianoRollWidth)
     {
         if (_previewTracks == null) return;
 
         var regions = _previewState.VoiceLimitRegions;
 
-        if (ImGui.CollapsingHeader($"Voice Limit ({regions.Count})##PreviewVoiceLimitHeader"))
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted($"Voice Limit ({regions.Count})");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(80 * ImGuiHelpers.GlobalScale);
+        int maxVoices = _previewState.MaxVoiceLimit;
+        if (ImGui.InputInt("Max##PreviewMaxVoice", ref maxVoices, 1, 1))
         {
-            ImGui.SetNextItemWidth(80 * ImGuiHelpers.GlobalScale);
-            int maxVoices = _previewState.MaxVoiceLimit;
-            if (ImGui.InputInt("Max##PreviewMaxVoice", ref maxVoices, 1, 1))
-            {
-                _previewState.MaxVoiceLimit = Math.Clamp(maxVoices, 1, 30);
-                RefreshPreviewVoiceLimits();
-            }
+            _previewState.MaxVoiceLimit = Math.Clamp(maxVoices, 1, 30);
+            RefreshPreviewVoiceLimits();
+        }
+        ImGui.Separator();
 
-            for (int i = 0; i < regions.Count; i++)
+        using var list = ImRaii.Child("##PreviewVoiceLimitList");
+        if (!list) return;
+
+        for (int i = 0; i < regions.Count; i++)
+        {
+            var r = regions[i];
+            bool selected = _previewState.SelectedVoiceLimitItem == i;
+            using (ImRaii.PushColor(ImGuiCol.Header, Style.Components.ButtonBlueHovered, selected)
+                .Push(ImGuiCol.HeaderHovered, Style.Components.ButtonBlueHovered, selected)
+                .Push(ImGuiCol.HeaderActive, Style.Components.ButtonBlueHovered, selected))
             {
-                var r = regions[i];
-                bool selected = _previewState.SelectedVoiceLimitItem == i;
-                using (ImRaii.PushColor(ImGuiCol.Header, Style.Components.ButtonBlueHovered, selected)
-                    .Push(ImGuiCol.HeaderHovered, Style.Components.ButtonBlueHovered, selected)
-                    .Push(ImGuiCol.HeaderActive, Style.Components.ButtonBlueHovered, selected))
+                string label = $"{i + 1:000} - {r.start.GetDurationString()} ({r.noteCount})##prevVL_{i}";
+                if (ImGui.Selectable(label, selected))
                 {
-                    string label = $"{i + 1:000} - {r.start.GetDurationString()} ({r.noteCount})##prevVL_{i}";
-                    if (ImGui.Selectable(label, selected))
-                    {
-                        _previewState.SelectedVoiceLimitItem = i;
-                        CenterPreviewViewOnTime(r.start, pianoRollWidth);
-                    }
+                    _previewState.SelectedVoiceLimitItem = i;
+                    CenterPreviewViewOnTime(r.start, pianoRollWidth);
                 }
             }
         }
-
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.Spacing();
     }
 
     private void RefreshPreviewVoiceLimits()
@@ -682,30 +396,6 @@ internal partial class MidiEditorWindow
             var color = t.Color ?? PianoRollWindow.GetTrackColor(t.TrackInfo.Index, count);
             t.AutoColorU32 = ImGui.ColorConvertFloat4ToU32(color);
         }
-    }
-
-    private void CenterPreviewCamera()
-    {
-        if (_previewTracks == null || _previewTracks.Length == 0) return;
-
-        int minNote = 127, maxNote = 0;
-        foreach (var t in _previewTracks)
-        {
-            if (!t.Visible || t.Notes.Length == 0) continue;
-            foreach (var (_, _, n) in t.Notes)
-            {
-                if (n < minNote) minNote = n;
-                if (n > maxNote) maxNote = n;
-            }
-        }
-        if (minNote > maxNote) return;
-
-        float midNote = (minNote + maxNote) / 2f;
-        float noteHeight = Math.Max(_previewState.NoteMinHeight, 4f);
-        float visibleNotes = ImGui.GetContentRegionAvail().Y / noteHeight;
-        float halfVisible = visibleNotes * 0.5f;
-
-        _previewState.CameraTopNote = Math.Clamp(midNote + halfVisible, 20f, 127f);
     }
 
     private PianoViewport BuildPreviewViewport(float width, float height)

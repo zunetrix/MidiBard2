@@ -129,4 +129,79 @@ internal partial class PianoRollWindow
             }
         }
     }
+
+    /// <summary>
+    /// Draws one track dimmed, in one color, without borders or labels (the editor's ghost notes). Uses the same
+    /// binary search as <see cref="DrawNotes"/>, so only the notes in view cost anything.
+    /// </summary>
+    internal void DrawGhostNotes(PianoRenderContext ctx, TrackDisplayState track, uint color)
+    {
+        var notes = track.Notes;
+        if (notes is not { Length: > 0 })
+            return;
+
+        int lastIdx = BinarySearchNoteUpper(notes, ctx.View.EndTime);
+        int firstIdx = Math.Max(0, BinarySearchNoteLower(notes, ctx.View.StartTime) - 200);
+        var transpose = track.UseTrackNameTranspose ? track.TrackInfo.TransposeFromTrackName : 0;
+        var dl = ctx.DrawList;
+
+        for (int ni = firstIdx; ni < lastIdx; ni++)
+        {
+            var (start, end, noteNum) = notes[ni];
+            if (end < ctx.View.StartTime) continue;
+
+            int displayNote = TrackInfo.TranslateNoteNumber(noteNum, transpose, track.UseAutoAdapt) + 48;
+            if (!ctx.IsNoteVisible(start, end, displayNote))
+                continue;
+
+            Vector2 min = ctx.NoteRectMin(start, displayNote);
+            Vector2 max = ctx.NoteRectMax(end, displayNote);
+            if (max.X - min.X < 2f) max.X = min.X + 2f;
+            max.Y -= 2f;
+
+            dl.PrimReserve(6, 4);
+            dl.PrimRect(min, max, color);
+        }
+    }
+
+    /// <summary>Call once per frame before <see cref="DrawSingleNote"/> when labels are on.</summary>
+    internal void PrepareNoteLabels(PianoRollState state)
+    {
+        if (state.ShowNoteLabel)
+            EnsureNoteLabelSizes();
+    }
+
+    /// <summary>One note body with the border and label options of <paramref name="state"/>, and an optional outline.</summary>
+    internal static void DrawSingleNote(
+        PianoRenderContext ctx,
+        Vector2 min,
+        Vector2 max,
+        int displayNote,
+        uint color,
+        PianoRollState state,
+        uint outlineColor = 0)
+    {
+        var dl = ctx.DrawList;
+        float noteWidth = max.X - min.X;
+
+        dl.PrimReserve(6, 4);
+        dl.PrimRect(min, max, color);
+
+        var borderColor = outlineColor != 0 ? outlineColor : state.NoteBorderColorU32;
+        if ((state.ShowNoteBorder || outlineColor != 0) && noteWidth >= 3f && max.Y - min.Y >= 4f)
+        {
+            dl.PrimReserve(24, 16);
+            dl.PrimRect(new Vector2(min.X, min.Y), new Vector2(max.X, min.Y + 1f), borderColor);
+            dl.PrimRect(new Vector2(min.X, max.Y - 1f), new Vector2(max.X, max.Y), borderColor);
+            dl.PrimRect(new Vector2(min.X, min.Y), new Vector2(min.X + 1f, max.Y), borderColor);
+            dl.PrimRect(new Vector2(max.X - 1f, min.Y), new Vector2(max.X, max.Y), borderColor);
+        }
+
+        if (state.ShowNoteLabel && (uint)displayNote < 128u)
+        {
+            float noteHeight = max.Y - min.Y;
+            if (noteHeight > 15f && noteWidth > NoteLabelSizes[displayNote].X + 4f)
+                dl.AddText(new Vector2(min.X + 2f, min.Y + 1f), state.NoteLabelColorU32, NoteLabels[displayNote]);
+        }
+    }
 }

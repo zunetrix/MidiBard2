@@ -31,10 +31,9 @@ internal partial class MidiEditorWindow
         var events = CurrentEvents;
         if (events == null || _file == null) return;
 
-        // No hit-testing for locked tracks
-        var trackDisplayState = (_previewTracks != null && _selectedTrackIndex < _previewTracks.Length)
+        // The focused track is the only editable one: no lock check (the editor has no lock any more).
+        var trackDisplayState = (_previewTracks != null && (uint)_selectedTrackIndex < (uint)_previewTracks.Length)
             ? _previewTracks[_selectedTrackIndex] : null;
-        if (trackDisplayState?.IsLocked == true) return;
 
         // Use the same display-note formula as DrawNotes so hit rects match rendered positions.
         int transposeFromName = trackDisplayState?.UseTrackNameTranspose == true
@@ -45,10 +44,11 @@ internal partial class MidiEditorWindow
         double viewStart = ctx.View.StartTime;
         double viewEnd = ctx.View.EndTime;
 
-        // Binary search: find first event whose StartSeconds could be in the viewport.
-        // Step back 100 indices to catch long notes that started before the viewport.
-        int firstIdx = FindFirstEventIndexByStartSeconds(events, viewStart);
-        firstIdx = Math.Max(0, firstIdx - 100);
+        // While notes are dragged the list is no longer sorted by time: scan it all (no allocation, a few
+        // thousand events at most). Otherwise binary search to the first event that could be in view, stepping
+        // back 100 indices to catch long notes that started before the viewport, and stop past the view end.
+        var dragging = _editorDragMode is EditorDragMode.Move or EditorDragMode.Resize or EditorDragMode.PencilDraw;
+        int firstIdx = dragging ? 0 : Math.Max(0, FindFirstEventIndexByStartSeconds(events, viewStart) - 100);
 
         for (int i = firstIdx; i < events.Count; i++)
         {
@@ -56,14 +56,17 @@ internal partial class MidiEditorWindow
             if (ev.NoteOffSource == null) continue;
             if (ev.Source.Event is not NoteOnEvent noteOn) continue;
 
-            // Early exit: events are sorted by StartSeconds, so once we pass the viewport end we're done.
-            if (ev.StartSeconds > viewEnd) break;
+            if (ev.StartSeconds > viewEnd)
+            {
+                if (dragging) continue;
+                break;
+            }
 
             int displayNote = TrackInfo.TranslateNoteNumber((byte)noteOn.NoteNumber, transposeFromName, autoAdapt) + 48;
 
             if (!ctx.IsNoteVisible(ev.StartSeconds, ev.EndSeconds, displayNote)) continue;
 
-            _noteHitList.Add(new NoteHitEntry(ctx.NoteRectMin(ev.StartSeconds, displayNote), ctx.NoteRectMax(ev.EndSeconds, displayNote), i));
+            _noteHitList.Add(new NoteHitEntry(ctx.NoteRectMin(ev.StartSeconds, displayNote), ctx.NoteRectMax(ev.EndSeconds, displayNote), i, displayNote));
         }
     }
 
@@ -135,11 +138,10 @@ internal partial class MidiEditorWindow
         var mousePos = io.MousePos;
         bool isHovered = ImGui.IsItemHovered();
         bool isActive = ImGui.IsItemActive();
-        bool leftDown = ImGui.IsMouseDown(ImGuiMouseButton.Left);
         bool leftClicked = ImGui.IsMouseClicked(ImGuiMouseButton.Left);
         bool rightClicked = ImGui.IsMouseClicked(ImGuiMouseButton.Right);
-        // Alt held → temporarily enable pencil mode regardless of the toolbar button
-        bool pencilEffective = _pencilModeActive || io.KeyAlt;
+        bool dragDown = ImGui.IsMouseDown(_dragButton);
+        bool spaceHeld = !io.WantTextInput && ImGui.IsKeyDown(ImGuiKey.Space);
 
         // Middle-drag pan (always available)
         if (isActive && ImGui.IsMouseDown(ImGuiMouseButton.Middle))
@@ -152,199 +154,38 @@ internal partial class MidiEditorWindow
 
         switch (_editorDragMode)
         {
-            // Idle - decide what to start on click
+            // Idle - the pressed button's tool decides what to start
             case EditorDragMode.None:
                 {
                     if (isHovered)
-                    {
-                        if (IsMouseNearPlaybackLine(ctx, mousePos))
-                        {
-                            ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeEw);
-                        }
-                        else if (pencilEffective)
-                        {
-                            ImGui.SetMouseCursor(ImGuiMouseCursor.Arrow);
-                        }
-                        else
-                        {
-                            var (hoverIdx, hoverZone) = HitTestNote(mousePos);
-                            ImGui.SetMouseCursor(hoverIdx >= 0
-                                ? (hoverZone is NoteHitZone.StartResize or NoteHitZone.EndResize ? ImGuiMouseCursor.ResizeEw : ImGuiMouseCursor.Arrow)
-                                : ImGuiMouseCursor.Hand);
-                        }
-                    }
+                        UpdateCanvasHoverCursor(ctx, mousePos, spaceHeld);
 
-                    if (isHovered && leftClicked)
+                    ImGuiMouseButton? pressed = !isHovered ? null
+                        : leftClicked ? ImGuiMouseButton.Left
+                        : rightClicked ? ImGuiMouseButton.Right
+                        : null;
+
+                    if (pressed is { } button)
                     {
-                        if (IsMouseNearPlaybackLine(ctx, mousePos))
+                        if (button == ImGuiMouseButton.Left && IsMouseNearPlaybackLine(ctx, mousePos))
                         {
                             _playbackPreview.Seek(ctx.ScreenXToTime(mousePos.X));
+                            _dragButton = ImGuiMouseButton.Left;
                             _editorDragMode = EditorDragMode.Seeking;
+                            break;
                         }
-                        else if (pencilEffective)
-                        {
-                            // Pencil tool: insert a note at click position
-                            if (_file != null && _selectedTrackIndex >= 0 && _selectedTrackIndex < _file.Tracks.Count)
-                            {
-                                var track = _file.Tracks[_selectedTrackIndex];
-                                if (track.Events != null && !track.IsConductorTrack)
-                                {
-                                    var tmap = _file.TempoMap;
-                                    int noteNum = Math.Clamp((int)Math.Ceiling(ctx.View.TopNote - (mousePos.Y - ctx.Y) / ctx.View.NoteHeight), 0, 127);
-                                    double sec = ctx.ScreenXToTime(mousePos.X);
-                                    long tick = TimeConverter.ConvertFrom(new MetricTimeSpan((long)(Math.Max(0.0, sec) * 1_000_000.0)), tmap);
-                                    tick = SnapTickToGrid(tick, tmap);
-                                    // Block insertion if the click lands inside an existing same-pitch note.
-                                    if (InsertNoteCommand.FindOverlapEndTick(track.Events, noteNum, tick) != tick) break;
-                                    int ppqn = _file.Source.TimeDivision is TicksPerQuarterNoteTimeDivision td ? td.TicksPerQuarterNote : 480;
-                                    long duration = MidiEditorPencilNoteSizing.GetDurationTicks(ppqn, _pencilNoteDivisionIndex);
 
-                                    // Check if the initial duration would overlap the next same-pitch note
-                                    long nextStart = InsertNoteCommand.FindNextNoteStartAfter(track.Events, null, noteNum, tick);
-                                    // Store the max allowed duration so PencilDraw drag cannot re-introduce overlap
-                                    _pencilNoteMaxDur = nextStart == long.MaxValue ? long.MaxValue : nextStart - tick;
-                                    if (nextStart < tick + duration)
-                                    {
-                                        if (_pencilAutoTrim)
-                                            duration = nextStart - tick;  // trim to fit
-                                        else
-                                            duration = 0;                  // block: refuse to insert
-                                    }
-
-                                    if (duration > 0)
-                                    {
-                                        BeginEditorCommandGesture();
-                                        _pencilNoteStartTick = tick;
-                                        _pencilDragOriginSec = sec;
-                                        var insertResult = _editorCommandExecutor.Execute(
-                                            new InsertNoteCommand(),
-                                            CreateEditorCommandContext(),
-                                            new InsertNoteOptions(
-                                                _selectedTrackIndex,
-                                                tick,
-                                                noteNum,
-                                                80,
-                                                duration,
-                                                PreventOverlap: true,
-                                                TrimToFit: _pencilAutoTrim));
-                                        var insertedIdx = insertResult.Result?.Value.InsertedEventIndex ?? -1;
-                                        _pencilDragEvent = insertedIdx >= 0 && insertedIdx < track.Events.Count
-                                            ? track.Events[insertedIdx]
-                                            : null;
-
-                                        if (insertResult.Succeeded && insertResult.Changed && _pencilDragEvent != null)
-                                        {
-                                            track.RefreshEventMetricTimes(_file.TempoMap);
-                                            // Shift any selected indices that were pushed back by the insertion
-                                            if (insertedIdx >= 0 && _selectedEventIndices.Count > 0)
-                                            {
-                                                var shifted = new HashSet<int>();
-                                                foreach (var selIdx in _selectedEventIndices)
-                                                    shifted.Add(selIdx >= insertedIdx ? selIdx + 1 : selIdx);
-                                                _selectedEventIndices.Clear();
-                                                _selectedEventIndices.UnionWith(shifted);
-                                            }
-                                            _editorDragMode = EditorDragMode.PencilDraw;
-                                        }
-                                        else
-                                        {
-                                            _pencilDragEvent = null;
-                                            CancelEditorCommandGesture();
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        else
-                        {
-                            var (hitIdx, hitZone) = HitTestNote(mousePos);
-
-                            if (io.KeyCtrl)
-                            {
-                                // Ctrl+click note: toggle selection
-                                if (hitIdx >= 0)
-                                {
-                                    if (!_selectedEventIndices.Remove(hitIdx))
-                                        _selectedEventIndices.Add(hitIdx);
-                                }
-                                else
-                                {
-                                    // Ctrl+click empty: additive box select
-                                    _boxSelectInitialSelection = new HashSet<int>(_selectedEventIndices);
-                                    _boxSelectA = _boxSelectB = mousePos;
-                                    _editorDragMode = EditorDragMode.BoxSelect;
-                                }
-                            }
-                            else if (hitIdx >= 0)
-                            {
-                                // Click on note: select + begin move or resize
-                                if (hitZone is NoteHitZone.StartResize or NoteHitZone.EndResize)
-                                {
-                                    if (!_selectedEventIndices.Contains(hitIdx))
-                                    { _selectedEventIndices.Clear(); _selectedEventIndices.Add(hitIdx); }
-                                    SnapshotPreDragState();
-                                    BeginEditorCommandGesture();
-                                    _dragOriginSeconds = ctx.ScreenXToTime(mousePos.X);
-                                    _resizeFromStart = hitZone == NoteHitZone.StartResize;
-                                    _editorDragMode = EditorDragMode.Resize;
-                                }
-                                else
-                                {
-                                    if (!_selectedEventIndices.Contains(hitIdx))
-                                    {
-                                        _selectedEventIndices.Clear();
-                                        _selectedEventIndices.Add(hitIdx);
-                                        TriggerScrollToEvent(hitIdx);
-                                    }
-                                    SnapshotPreDragState();
-                                    BeginEditorCommandGesture();
-                                    _dragOriginSeconds = ctx.ScreenXToTime(mousePos.X);
-                                    _dragOriginNoteOffset = ctx.View.TopNote - (mousePos.Y - ctx.Y) / ctx.View.NoteHeight;
-                                    _editorDragMode = EditorDragMode.Move;
-                                }
-                            }
-                            else
-                            {
-                                // Click on empty space: begin pan drag (selection is preserved)
-                                _editorDragMode = EditorDragMode.Pan;
-                            }
-                        } // end else (!_pencilModeActive)
+                        var tool = GetToolForButton(button, io.KeyAlt, spaceHeld);
+                        var (hitIdx, hitZone) = HitTestNote(mousePos);
+                        var action = MidiEditorToolMapping.Resolve(tool, ToEditorHitZone(hitZone));
+                        _dragButton = button;
+                        StartToolAction(action, ctx, mousePos, hitIdx, io.KeyCtrl);
                     }
 
-                    // Pencil right-click: delete note under cursor
-                    if (isHovered && rightClicked && pencilEffective)
-                    {
-                        var (hitIdx, _) = HitTestNote(mousePos);
-                        var noteKey = TryCreateNoteSelectionKey(hitIdx);
-                        if (noteKey.HasValue && _file != null && _selectedTrackIndex >= 0 && _selectedTrackIndex < _file.Tracks.Count)
-                        {
-                            var track = _file.Tracks[_selectedTrackIndex];
-                            if (track.Events != null && hitIdx < track.Events.Count)
-                            {
-                                var result = _editorCommandExecutor.Execute(
-                                    new DeleteNoteCommand(),
-                                    CreateEditorCommandContext(),
-                                    new DeleteNoteOptions(_selectedTrackIndex, noteKey.Value));
-                                if (result.Succeeded && result.Changed)
-                                {
-                                    _selectedEventIndices.Remove(hitIdx);
-                                    // Shift selection indices down for all notes after the deleted one
-                                    var shiftedDown = new HashSet<int>();
-                                    foreach (var selIdx in _selectedEventIndices)
-                                        shiftedDown.Add(selIdx > hitIdx ? selIdx - 1 : selIdx);
-                                    _selectedEventIndices.Clear();
-                                    _selectedEventIndices.UnionWith(shiftedDown);
-                                    ApplyEditorCommandRefreshHints();
-                                }
-                            }
-                        }
-                    }
-
-                    // Non-pencil right-click: capture tick for context menu.
-                    // Use canvas bounds instead of isHovered so the capture still fires
-                    // when a popup is already open (ImGui consumes the click to close the
-                    // popup, preventing IsItemHovered from returning true).
-                    if (rightClicked && !pencilEffective
+                    // Right tool "Context menu": capture the tick for the menu. Use canvas bounds instead of
+                    // isHovered so the capture still fires when a popup is already open (ImGui consumes the
+                    // click to close the popup, preventing IsItemHovered from returning true).
+                    if (rightClicked && IsRightToolContextMenu()
                         && mousePos.X >= ctx.CanvasMin.X && mousePos.X <= ctx.CanvasMax.X
                         && mousePos.Y >= ctx.CanvasMin.Y && mousePos.Y <= ctx.CanvasMax.Y)
                     {
@@ -353,9 +194,21 @@ internal partial class MidiEditorWindow
                     break;
                 }
 
+            case EditorDragMode.Erase:
+                if (dragDown && isActive)
+                {
+                    EraseNoteAt(mousePos);
+                }
+                else
+                {
+                    _editorDragMode = EditorDragMode.None;
+                    CommitEditorCommandGesture();
+                }
+                break;
+
             // Pan drag (started by clicking empty space without Ctrl)
             case EditorDragMode.Pan:
-                if (leftDown && isActive)
+                if (dragDown && isActive)
                 {
                     ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                     _previewState.CameraTime -= io.MouseDelta.X / ctx.View.PixelsPerSecond;
@@ -369,7 +222,7 @@ internal partial class MidiEditorWindow
                 break;
 
             case EditorDragMode.Move:
-                if (leftDown && isActive)
+                if (dragDown && isActive)
                 {
                     ApplyNoteMoveFromDrag(ctx, mousePos);
                     ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeAll);
@@ -383,7 +236,7 @@ internal partial class MidiEditorWindow
                 break;
 
             case EditorDragMode.Resize:
-                if (leftDown && isActive)
+                if (dragDown && isActive)
                 {
                     ApplyNoteResizeFromDrag(ctx, mousePos, _resizeFromStart);
                     ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeEw);
@@ -392,13 +245,14 @@ internal partial class MidiEditorWindow
                 {
                     _editorDragMode = EditorDragMode.None;
                     _resizeFromStart = false;
+                    RememberResizedNoteLength();
                     CommitEditorCommandGesture();
                     _preDragSnapshot.Clear();
                 }
                 break;
 
             case EditorDragMode.BoxSelect:
-                if (leftDown)
+                if (dragDown)
                 {
                     _boxSelectB = mousePos;
                     UpdateBoxSelection();
@@ -410,7 +264,7 @@ internal partial class MidiEditorWindow
                 break;
 
             case EditorDragMode.PencilDraw:
-                if (leftDown && isActive)
+                if (dragDown && isActive)
                 {
                     if (_pencilDragEvent != null && _file != null)
                     {
@@ -422,7 +276,7 @@ internal partial class MidiEditorWindow
                         long endTick = TimeConverter.ConvertFrom(new MetricTimeSpan((long)(endSec * 1_000_000.0)), tmap);
                         if (_previewState.SnapToGrid) endTick = SnapTickToGrid(endTick, tmap);
                         int ppqn = _file.Source.TimeDivision is TicksPerQuarterNoteTimeDivision td ? td.TicksPerQuarterNote : 480;
-                        long minDur = MidiEditorPencilNoteSizing.GetDurationTicks(ppqn, _pencilNoteDivisionIndex);
+                        long minDur = GetPencilNoteLengthTicks(_pencilNoteStartTick, tmap, ppqn);
                         // Cap at the next same-pitch note to prevent overlap; track whether capped
                         bool cappedByNext = false;
                         if (_pencilDragEvent.Source.Event is NoteOnEvent pencilNoteOn)
@@ -452,13 +306,15 @@ internal partial class MidiEditorWindow
                 else
                 {
                     _editorDragMode = EditorDragMode.None;
+                    if (_pencilDragEvent != null)
+                        _lastNoteLengthTicks = _pencilDragEvent.DurationTicks;
                     CommitEditorCommandGesture();
                     _pencilDragEvent = null;
                 }
                 break;
 
             case EditorDragMode.Seeking:
-                if (leftDown && isActive)
+                if (dragDown && isActive)
                 {
                     ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeEw);
                     var seekTime = ctx.ScreenXToTime(mousePos.X);
@@ -482,7 +338,7 @@ internal partial class MidiEditorWindow
                 break;
         }
 
-        if (isHovered && io.MouseWheel != 0) ApplyPreviewZoom(io.MouseWheel);
+        if (isHovered && io.MouseWheel != 0) HandleCanvasWheel(ctx, io);
     }
 
     // Camera helpers
@@ -491,13 +347,6 @@ internal partial class MidiEditorWindow
         float visibleNotes = ctx.Height / ctx.View.NoteHeight;
         _previewState.CameraTopNote = Math.Clamp(_previewState.CameraTopNote, Math.Min(visibleNotes, 127f), 127f);
         _previewState.CameraTime = Math.Clamp(_previewState.CameraTime, 0, _previewMaxTime);
-    }
-
-    private void ApplyPreviewZoom(float wheel)
-    {
-        float z = MathF.Pow(1.1f, wheel);
-        _previewState.NoteMinHeight = Math.Clamp(_previewState.NoteMinHeight * z, 4f, 200f);
-        _previewState.TimePixelsPerSecond = Math.Clamp(_previewState.TimePixelsPerSecond * z, 5f, 700f);
     }
 
     // Note mutations
@@ -908,8 +757,7 @@ internal partial class MidiEditorWindow
                 break;
             case MidiEditorKeyboardAction.DeselectAll:
                 _selectedEventIndices.Clear();
-                _selectedTrackIndex = -1;
-                _selectedTrackIndices.Clear();
+                _checkedTrackIndices.Clear();
                 _globalEventsChecked = false;
                 _globalTracksChecked = false;
                 break;

@@ -8,69 +8,111 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
-using Melanchall.DryWetMidi.Interaction;
-
 using MidiBard.Control.MidiControl.Editing;
 using MidiBard.Control.MidiControl.Editing.Commands.Track;
+using Melanchall.DryWetMidi.Interaction;
 using MidiBard.Util;
 
 namespace MidiBard;
 
+/// <summary>
+/// The track list: one row per track with its lane (a thumbnail of the whole song) in the same row. Click a row to
+/// focus the track in the piano roll; the checkboxes choose the tracks the Track, Notes and Bard menus act on.
+/// </summary>
 internal partial class MidiEditorWindow
 {
-    private const float TrackInstrumentIconScale = 1.45f;
-    private const float TrackRowMinHeight = 30f;
-    private const float TrackBadgeSize = 11f;
-    private const float TrackBadgeGap = 2f;
-    private const float TrackInlineToolAlpha = 0.85f;
+    private const float TrackIconScale = 1.0f;
+    private int _lastCheckedTrackIndex = -1;
+    private bool _focusTrackNameInput;
 
-    private static Vector2 TrackInlineToolFramePadding()
-        => new(2f * ImGuiHelpers.GlobalScale, 0f);
+    private float GetTrackRowHeight()
+    {
+        var frame = ImGui.GetFrameHeight();
+        return _compactTrackRows
+            ? frame
+            : frame + ImGui.GetTextLineHeight() + 2f * ImGuiHelpers.GlobalScale;
+    }
 
     private void DrawTrackListPanel()
     {
-        var available = ImGui.GetContentRegionAvail();
-        using var child = ImRaii.Child("##TrackListChild", available, false);
-        if (!child) return;
+        if (_file == null) return;
 
-        var frameH = ImGui.GetFrameHeight();
         var scale = ImGuiHelpers.GlobalScale;
-        var fixedNR = ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize;
-        var tableFlags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV
-                       | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.SizingFixedFit
-                       | ImGuiTableFlags.ScrollY;
+        var frameH = ImGui.GetFrameHeight();
+        var tableFlags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.Resizable
+                       | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.ScrollY;
 
-        var tableAvailable = ImGui.GetContentRegionAvail();
-        using var table = ImRaii.Table("##TrackTable", 3, tableFlags, tableAvailable);
+        using var table = ImRaii.Table("##TrackTable", 3, tableFlags, ImGui.GetContentRegionAvail());
         if (!table) return;
 
-        ImGui.TableSetupScrollFreeze(0, 1);
-        ImGui.TableSetupColumn("##chk", fixedNR, frameH);
-        ImGui.TableSetupColumn("##color", fixedNR, 20f * scale);
-        ImGui.TableSetupColumn("Track", ImGuiTableColumnFlags.WidthStretch);
+        // Ctrl + wheel over a lane zooms the lanes: keep the list where it was
+        var io = ImGui.GetIO();
+        if (_laneCtrlWheelHovered && io.KeyCtrl && io.MouseWheel != 0f)
+            ImGui.SetScrollY(_trackListScrollY);
+        else
+            _trackListScrollY = ImGui.GetScrollY();
+        _laneCtrlWheelHovered = false;
 
-        // Manual header row with global checkbox in the ##chk column
+        ImGui.TableSetupScrollFreeze(0, 1);
+        ImGui.TableSetupColumn("##chk", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, frameH);
+        ImGui.TableSetupColumn("Track", ImGuiTableColumnFlags.WidthFixed, 300f * scale);
+        ImGui.TableSetupColumn("Lane", ImGuiTableColumnFlags.WidthStretch);
+
+        DrawTrackListHeaderRow();
+
+        var tracks = _file.Tracks;
+        if (_trackDisplayNumbers == null || _trackDisplayNumbers.Length != tracks.Count)
+            RebuildTrackDisplayNumbers();
+
+        var rowHeight = GetTrackRowHeight();
+        var clipper = new ImGuiListClipper();
+        clipper.Begin(tracks.Count, rowHeight + ImGui.GetStyle().CellPadding.Y * 2f);
+        while (clipper.Step())
+        {
+            for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
+                DrawTrackEntry(tracks[i], i, rowHeight);
+        }
+        clipper.End();
+    }
+
+    private void DrawTrackListHeaderRow()
+    {
         ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
         ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(ImGuiCol.TableHeaderBg));
 
         ImGui.TableNextColumn();
+        var playable = _file!.Tracks.Count(t => !t.IsConductorTrack);
+        _globalTracksChecked = playable > 0 && _checkedTrackIndices.Count >= playable;
         if (ImGui.Checkbox("##GlobTrackChk", ref _globalTracksChecked))
         {
             if (_globalTracksChecked) SelectAllTracks();
             else ClearTrackSelection();
         }
-        ImUi.ToolTip(MidiEditorOperationHelp.TrackSelectAll);
+        ImUi.ToolTip(MidiEditorOperationHelp.TrackCheckAll);
 
         ImGui.TableNextColumn();
-
-        ImGui.TableNextColumn();
-        ImGui.Text("Name");
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Tracks");
         ImGui.SameLine();
-        if (ImUi.IconButtonStyled(FontAwesomeIcon.Eye, ImUiTone.Primary, "##ToggleAllTracksVisibility", MidiEditorOperationHelp.ToggleAllTracksVisibility))
-            ToggleAllTracksVisibility();
+        if (ImUi.IconButton(FontAwesomeIcon.Plus, "##addBlankTrack", MidiEditorOperationHelp.TrackAddBlank))
+            AddBlankTrackAfterSelection();
 
-        // Batch action bar
-        using (ImRaii.Disabled(_selectedTrackIndices.Count == 0))
+        ImGui.SameLine();
+        var allMuted = AllTracksMuted();
+        if (ImUi.IconButton(allMuted ? FontAwesomeIcon.VolumeUp : FontAwesomeIcon.VolumeMute, "##muteAllTracks",
+                allMuted ? MidiEditorOperationHelp.TrackUnmuteAll : MidiEditorOperationHelp.TrackMuteAll))
+            SetAllTracksMuted(!allMuted);
+
+        ImGui.SameLine();
+        var anyGhosts = AnyGhostNotesShown();
+        using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonBlueNormal, anyGhosts))
+        {
+            if (ImUi.IconButton(anyGhosts ? FontAwesomeIcon.EyeSlash : FontAwesomeIcon.Eye, "##ghostAllTracks",
+                    anyGhosts ? MidiEditorOperationHelp.TrackGhostHideAll : MidiEditorOperationHelp.TrackGhostShowAll))
+                SetAllGhostNotes(!anyGhosts);
+        }
+
+        using (ImRaii.Disabled(_checkedTrackIndices.Count == 0))
         {
             ImGui.SameLine();
             if (ImUi.IconButtonStyled(FontAwesomeIcon.Eraser, ImUiTone.Primary, "##clearTrackSel", MidiEditorOperationHelp.TrackClearSelection))
@@ -78,306 +120,374 @@ internal partial class MidiEditorWindow
 
             ImGui.SameLine();
             if (ImUi.GuardIconButton(FontAwesomeIcon.Trash, "##batchDelTracks", tooltip: MidiEditorOperationHelp.TrackDeleteSelected, tone: ImUiTone.Danger))
-            {
                 DeleteSelectedTracks();
-            }
         }
 
-        var tracks = _file!.Tracks;
+        if (_checkedTrackIndices.Count > 0)
+        {
+            ImGui.SameLine();
+            ImGui.TextDisabled($"{_checkedTrackIndices.Count} checked");
+        }
 
-        // Ensure display numbers are built before the loop
-        if (_trackDisplayNumbers == null || _trackDisplayNumbers.Length != tracks.Count)
-            RebuildTrackDisplayNumbers();
-
-        // No list clipper: a MIDI file has few tracks, and rows differ in height (the inline
-        // name edit row is two lines tall). A clipper with one fixed item height undercounts
-        // the content height, which cut off the last tracks from the scroll range.
-        for (int i = 0; i < tracks.Count; i++)
-            DrawTrackEntry(tracks[i], i);
+        ImGui.TableNextColumn();
+        DrawLaneRuler();
     }
 
-    private void DrawTrackEntry(EditableTrack track, int index)
+    private void DrawTrackEntry(EditableTrack track, int index, float rowHeight)
     {
-        ImGui.TableNextRow();
-        ImGui.PushID(index);
+        ImGui.TableNextRow(ImGuiTableRowFlags.None, rowHeight);
+        using var id = ImRaii.PushId(index);
 
-        var isRowSelected = _selectedTrackIndex == index;
-        bool isEditingThis = _editingTrack == track;
-        bool anyEditing = _editingTrack != null;
-        int trackCount = _file?.Tracks.Count ?? 1;
+        var isFocused = _selectedTrackIndex == index;
+        var isEditingThis = _editingTrack == track;
         var displayState = (_previewTracks != null && index < _previewTracks.Length) ? _previewTracks[index] : null;
+        var muted = displayState is { Visible: false };
+        var style = ImGui.GetStyle();
+        var scale = ImGuiHelpers.GlobalScale;
 
-        // Checkbox column - skipped for conductor track and during inline edit
+        if (isFocused)
+            ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, ImGui.GetColorU32(Style.Components.ButtonBlueHovered with { W = 0.35f }));
+
+        // ---- Checkbox column
         ImGui.TableNextColumn();
-        if (!track.IsConductorTrack && !isEditingThis)
+        if (!track.IsConductorTrack)
         {
-            bool isChecked = _selectedTrackIndices.Contains(index);
+            bool isChecked = _checkedTrackIndices.Contains(index);
             if (ImGui.Checkbox("##trkChk", ref isChecked))
-            {
-                if (isChecked) _selectedTrackIndices.Add(index);
-                else _selectedTrackIndices.Remove(index);
-            }
+                SetTrackChecked(index, isChecked, ImGui.GetIO().KeyShift);
+            ImUi.ToolTip(MidiEditorOperationHelp.TrackChecked);
         }
 
-        // Color column
+        // ---- Track column: a full-row selectable underneath, then the row content on top of it
         ImGui.TableNextColumn();
-        if (displayState != null && !track.IsConductorTrack)
+        var cellStart = ImGui.GetCursorPos();
+        var rowMinScreen = ImGui.GetCursorScreenPos();
+        var cellWidth = ImGui.GetContentRegionAvail().X;
+
+        if (isFocused)
         {
-            var autoColor = PianoRollWindow.GetTrackColor(index, trackCount);
-            var trackColor = displayState.Color ?? autoColor;
-            if (ImGui.ColorButton($"##prevcol{index}", trackColor, ImGuiColorEditFlags.NoTooltip,
-                new Vector2(16f * ImGuiHelpers.GlobalScale, 16f * ImGuiHelpers.GlobalScale)))
-            {
-                ImGui.OpenPopup($"##prevColorPicker{index}");
-            }
-            if (ImGui.BeginPopup($"##prevColorPicker{index}"))
-            {
-                var pickerColor = displayState.Color ?? autoColor;
-                if (ImGui.ColorPicker4($"##prevpicker{index}", ref pickerColor, ImGuiColorEditFlags.AlphaBar))
-                    displayState.Color = pickerColor;
-                if (displayState.Color.HasValue && ImGui.Button("Reset##prevColorReset"))
-                    displayState.Color = null;
-                ImGui.EndPopup();
-            }
+            // focus bar on the left edge of the track cell
+            var color = displayState != null ? displayState.AutoColorU32 : ImGui.GetColorU32(ImGuiCol.CheckMark);
+            ImGui.GetWindowDrawList().AddRectFilled(
+                rowMinScreen - new Vector2(style.CellPadding.X, 0f),
+                rowMinScreen + new Vector2(-style.CellPadding.X + 3f * scale, rowHeight),
+                color);
         }
 
-        // Track details + actions column
+        using (ImRaii.PushColor(ImGuiCol.Header, new Vector4(0f, 0f, 0f, 0f))
+            .Push(ImGuiCol.HeaderHovered, Style.Components.FrameBgHovered with { W = 0.35f })
+            .Push(ImGuiCol.HeaderActive, Style.Components.FrameBgActive with { W = 0.45f }))
+        {
+            if (ImGui.Selectable("##trackRow", false, ImGuiSelectableFlags.AllowItemOverlap, new Vector2(cellWidth, rowHeight)))
+                SelectTrack(index);
+        }
+
+        var rowHovered = ImGui.IsItemHovered();
+        if (rowHovered && !isEditingThis && !ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+            ImUi.ToolTip(MidiEditorOperationHelp.TrackRow);
+        if (rowHovered && !track.IsConductorTrack && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+            BeginTrackNameEdit(track);
+
+        ImGui.OpenPopupOnItemClick("##TrackContextMenu", ImGuiPopupFlags.MouseButtonRight);
+        DrawTrackDragAndDrop(track, index, isEditingThis);
+        DrawTrackContextMenu(track, index);
+
+        // Row content
+        ImGui.SetCursorPos(cellStart);
+        DrawTrackRowContent(track, index, displayState, isFocused, isEditingThis, muted, cellWidth, rowHeight, rowHovered);
+
+        // ---- Lane column
         ImGui.TableNextColumn();
+        DrawTrackLane(track, index, displayState, isFocused, rowHeight);
+    }
+
+    private void DrawTrackRowContent(
+        EditableTrack track,
+        int index,
+        TrackDisplayState? displayState,
+        bool isFocused,
+        bool isEditingThis,
+        bool muted,
+        float cellWidth,
+        float rowHeight,
+        bool rowHovered)
+    {
+        var style = ImGui.GetStyle();
+        var scale = ImGuiHelpers.GlobalScale;
+        var startX = ImGui.GetCursorPosX();
+        var lineY = ImGui.GetCursorPosY();
+        var rightEdge = startX + cellWidth;
+
+        // number
+        ImGui.AlignTextToFramePadding();
+        using (ImRaii.PushColor(ImGuiCol.Text, Style.Components.TextDisabled))
+            ImGui.TextUnformatted(GetCachedTrackDisplayNumber(index));
+        ImGui.SameLine();
+
+        // instrument icon (opens the instrument picker)
+        if (DrawTrackNameInstrumentPicker(track, index))
+            ImGui.SameLine();
+
+        // trailing buttons: M S ghost delete
+        var buttonsWidth = 0f;
+        if (!track.IsConductorTrack && displayState != null)
+        {
+            var mW = ImGui.CalcTextSize("M").X + 8f * scale;
+            var sW = ImGui.CalcTextSize("S").X + 8f * scale;
+            var ghostW = ImUi.GetIconButtonWidth(FontAwesomeIcon.Eye);
+            var delW = ImUi.GetIconButtonWidth(FontAwesomeIcon.Times);
+            buttonsWidth = mW + sW + ghostW + delW + style.ItemSpacing.X * 4f;
+            if (_compactTrackRows)
+                buttonsWidth += ImGui.GetFrameHeight() + style.ItemSpacing.X; // diagnostics icon
+        }
+
+        var nameX = ImGui.GetCursorPosX();
+        var nameWidth = MathF.Max(20f * scale, rightEdge - nameX - buttonsWidth - style.ItemSpacing.X);
+
         if (isEditingThis)
         {
-            if (_editTrackFocusNext)
-            {
-                _trackNameAutocomplete.RequestOpen();
-                _editTrackFocusNext = false;
-            }
-            ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-            var iconDrawn = DrawResolvedTrackInstrumentIcon(track, index);
-            if (iconDrawn)
-            {
-                ImGui.SameLine();
-                ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-            }
-            bool confirmed = _trackNameAutocomplete.Draw(
-                "##inlineTrackNameEdit",
-                ref _editTrackName,
-                GetTrackNameOptions(),
-                i => i.DisplayName,
-                i => i.IconId);
-            if (confirmed)
-            {
-                SaveTrackName();
-                ImGui.PopID();
-                return;
-            }
-            if (ImGui.IsKeyPressed(ImGuiKey.Escape))
-                _editingTrack = null;
-
-            if (ImGui.IsKeyPressed(ImGuiKey.Enter) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter))
-            {
-                SaveTrackName();
-                ImGui.PopID();
-                return;
-            }
-
-            if (!track.IsConductorTrack)
-            {
-                if (ImUi.IconButtonStyled(FontAwesomeIcon.Check, ImUiTone.Primary, "##saveTrackName", MidiEditorOperationHelp.TrackSaveName))
-                    SaveTrackName();
-
-                ImGui.SameLine();
-
-                if (ImUi.IconButtonStyled(FontAwesomeIcon.Times, ImUiTone.Danger, "##cancelTrackName", MidiEditorOperationHelp.TrackCancelNameEdit))
-                    _editingTrack = null;
-            }
+            DrawInlineTrackNameInput(nameWidth);
         }
         else
         {
-            var rowMin = ImGui.GetCursorScreenPos();
-            var rowWidth = ImGui.GetContentRegionAvail().X;
-            var rowHovered = ImGui.IsMouseHoveringRect(rowMin, rowMin + new Vector2(rowWidth, GetTrackRowHeight()), true);
-            var showTools = rowHovered && !track.IsConductorTrack && displayState != null;
-
-            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 4f * ImGuiHelpers.GlobalScale);
+            var nameColor = track.IsConductorTrack
+                ? Style.Colors.Blue
+                : muted
+                    ? Vector4.Lerp(Style.Components.TextDisabled, Style.Components.Text, 0.35f)
+                    : isFocused ? Style.Components.Text : Vector4.Lerp(Style.Components.TextDisabled, Style.Components.Text, 0.85f);
             ImGui.AlignTextToFramePadding();
-            var trackNumber = GetCachedTrackDisplayNumber(index);
-            var numberStartX = ImGui.GetCursorPosX();
-            var numberWidth = MathF.Max(
-                ImGui.CalcTextSize("00").X,
-                ImGui.CalcTextSize(trackNumber).X);
-            using (ImRaii.PushColor(ImGuiCol.Text, Style.Components.TextDisabled))
-                ImGui.Text(trackNumber);
-            ImGui.SameLine();
-            ImGui.SetCursorPosX(numberStartX + numberWidth + ImGui.GetStyle().ItemInnerSpacing.X);
-
-            var iconDrawn = DrawTrackNameInstrumentPicker(track, index);
-            if (iconDrawn)
-                ImGui.SameLine();
-
-            var trackNameStartX = ImGui.GetCursorPosX();
-            var style = ImGui.GetStyle();
-            var scale = ImGuiHelpers.GlobalScale;
-
-            var diagWidth = ImGui.GetFrameHeight();
-            var channelWidth = track.IsConductorTrack
-                ? 0f
-                : ImGui.CalcTextSize(FormatTrackChannelLabel(9)).X + style.FramePadding.X * 2f;
-
-            var hoverToolsWidth = showTools
-                ? GetTrackHoverToolsWidth() + style.ItemSpacing.X
-                : 0f;
-
-            var baseTrailingWidth = diagWidth + style.ItemSpacing.X + channelWidth;
-
-            var rightEdgeX = trackNameStartX + ImGui.GetContentRegionAvail().X;
-            var minUsefulNameWidth = 32f * scale;
-            var canShowTools = showTools &&
-                rightEdgeX - trackNameStartX >= baseTrailingWidth + hoverToolsWidth + minUsefulNameWidth;
-
-            if (!canShowTools)
-                hoverToolsWidth = 0f;
-
-            var showBadges = !canShowTools && displayState != null && (displayState.IsLocked || !displayState.Visible);
-            var badgeWidth = showBadges
-                ? GetTrackStateBadgeRailInlineWidth(displayState) + style.ItemSpacing.X
-                : 0f;
-
-            var trailingWidth =
-                hoverToolsWidth +
-                badgeWidth +
-                baseTrailingWidth;
-
-            var trailingStartX = MathF.Max(
-                trackNameStartX,
-                rightEdgeX - trailingWidth);
-
-            var nameWidth = MathF.Max(
-                0f,
-                trailingStartX - trackNameStartX - style.ItemSpacing.X);
-
-            var trackNameColor = Style.Components.Text;
-            if (track.IsConductorTrack)
-                trackNameColor = Style.Colors.Blue;
-            else if (displayState != null && !displayState.Visible)
-                trackNameColor = Vector4.Lerp(Style.Components.TextDisabled, Style.Components.Text, 0.45f);
-
-            using (ImRaii.PushColor(ImGuiCol.Header, Style.Components.ButtonBlueHovered, isRowSelected)
-               .Push(ImGuiCol.HeaderHovered, Style.Components.ButtonBlueHovered, isRowSelected)
-               .Push(ImGuiCol.HeaderActive, Style.Components.ButtonBlueHovered, isRowSelected)
-               .Push(ImGuiCol.Text, trackNameColor))
+            using (ImRaii.PushColor(ImGuiCol.Text, nameColor))
             {
-                if (ImGui.Selectable($"{track.DisplayName}##DndTrack_{index}", isRowSelected,
-                    ImGuiSelectableFlags.None, new Vector2(nameWidth, 0)))
-                    SelectTrack(index);
-            }
-
-            var trackNameHovered = ImGui.IsItemHovered();
-            if (!track.IsConductorTrack && !anyEditing && trackNameHovered && !ImGui.IsMouseDragging(ImGuiMouseButton.Left))
-            {
-                var tooltip = MidiEditorOperationHelp.TrackDragToReorder
-                    + "\nDouble-click to edit"
-                    + "\nRight-click for track actions";
-                ImUi.ToolTip(tooltip);
-            }
-
-            if (!track.IsConductorTrack && !anyEditing && trackNameHovered
-                && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
-            {
-                BeginTrackNameEdit(track);
-            }
-
-            ImGui.OpenPopupOnItemClick("##TrackContextMenu", ImGuiPopupFlags.MouseButtonRight);
-            DrawTrackContextMenu(track, index);
-
-            if (!track.IsConductorTrack && !anyEditing && ImGui.BeginDragDropSource())
-            {
-                unsafe
-                {
-                    int from = index;
-                    ImGui.SetDragDropPayload("DND_MIDI_TRACK",
-                        new System.ReadOnlySpan<byte>(&from, sizeof(int)), ImGuiCond.None);
-                }
-                ImGui.Text($"Track {index + 1}: {track.DisplayName}");
-                ImGui.EndDragDropSource();
-            }
-
-            if (!track.IsConductorTrack && !anyEditing)
-            {
-                using (ImRaii.PushColor(ImGuiCol.DragDropTarget, Style.Components.DragDropTarget))
-                {
-                    if (ImGui.BeginDragDropTarget())
-                    {
-                        var payload = ImGui.AcceptDragDropPayload("DND_MIDI_TRACK");
-                        if (!payload.IsNull && payload.IsDelivery())
-                        {
-                            unsafe
-                            {
-                                int fromIdx = *(int*)payload.Data;
-                                if (fromIdx != index)
-                                {
-                                    var result = _editorCommandExecutor.Execute(
-                                        new ReorderTrackCommand(),
-                                        CreateEditorCommandContext(),
-                                        new ReorderTrackOptions(fromIdx, index));
-                                    if (result.Succeeded)
-                                    {
-                                        if (_selectedTrackIndex == fromIdx)
-                                            _selectedTrackIndex = index;
-                                        ApplyEditorCommandRefreshHints();
-                                    }
-                                }
-                            }
-                        }
-                        ImGui.EndDragDropTarget();
-                    }
-                }
-            }
-
-            if (!track.IsConductorTrack)
-            {
-                ImGui.SameLine();
-                ImGui.SetCursorPosX(trailingStartX);
-
-                if (canShowTools)
-                {
-                    DrawTrackInlineHoverTools(track, index, displayState!, anyEditing);
-                    ImGui.SameLine();
-                }
-                else if (showBadges)
-                {
-                    DrawTrackStateBadgeRailInline(displayState);
-                    ImGui.SameLine();
-                }
-
-                DrawTrackDiagnosticsIndicator(track);
-                ImGui.SameLine();
-                DrawTrackChannelPicker(track, index, channelWidth);
+                var clipMin = ImGui.GetCursorScreenPos();
+                ImGui.PushClipRect(clipMin, clipMin + new Vector2(nameWidth, rowHeight), true);
+                ImGui.TextUnformatted(track.DisplayName);
+                ImGui.PopClipRect();
             }
         }
 
-        ImGui.PopID();
+        if (!track.IsConductorTrack && displayState != null)
+        {
+            ImGui.SameLine(MathF.Max(nameX + nameWidth + style.ItemSpacing.X, rightEdge - buttonsWidth + style.ItemSpacing.X));
+            ImGui.SetCursorPosY(lineY);
+
+            if (_compactTrackRows)
+            {
+                DrawTrackDiagnosticsIndicator(track);
+                ImGui.SameLine();
+            }
+
+            DrawTrackRowButtons(index, displayState, rowHovered);
+        }
+
+        // second line: channel, note count, diagnostics
+        if (!_compactTrackRows)
+        {
+            ImGui.SetCursorPos(new Vector2(nameX, lineY + ImGui.GetFrameHeight() - style.FramePadding.Y));
+            if (track.IsConductorTrack)
+            {
+                ImGui.TextDisabled("Tempo and time signature");
+            }
+            else
+            {
+                var analysis = GetTrackAnalysis(track);
+                var notes = analysis?.NoteCount ?? 0;
+                var subtitle = muted
+                    ? $"{FormatTrackChannelLabel(track.Channel)} · {notes} notes · muted"
+                    : $"{FormatTrackChannelLabel(track.Channel)} · {notes} notes";
+                ImGui.TextDisabled(subtitle);
+                if (_trackDiagnosticsStringsByIndex.TryGetValue(track.Index, out var diag) && diag.Warnings.Count > 0)
+                {
+                    ImGui.SameLine();
+                    DrawTrackDiagnosticsIcon(track);
+                }
+            }
+        }
     }
+
+    private void DrawTrackRowButtons(int index, TrackDisplayState displayState, bool rowHovered)
+    {
+        using var framePadding = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(4f * ImGuiHelpers.GlobalScale, ImGui.GetStyle().FramePadding.Y));
+        var transparent = new Vector4(0f, 0f, 0f, 0f);
+
+        var muted = !displayState.Visible;
+        using (ImRaii.PushColor(ImGuiCol.Button, muted ? Style.Colors.Red with { W = 0.75f } : transparent)
+            .Push(ImGuiCol.Text, muted ? Vector4.One : Style.Components.TextDisabled))
+        {
+            if (ImGui.Button("M##mute"))
+                ToggleTrackMute(index);
+        }
+        ImUi.ToolTip(MidiEditorOperationHelp.TrackMute);
+
+        ImGui.SameLine();
+        var solo = displayState.IsSolo;
+        using (ImRaii.PushColor(ImGuiCol.Button, solo ? Style.Colors.Yellow with { W = 0.8f } : transparent)
+            .Push(ImGuiCol.Text, solo ? new Vector4(0f, 0f, 0f, 1f) : Style.Components.TextDisabled))
+        {
+            if (ImGui.Button("S##solo"))
+                ToggleTrackSolo(index);
+        }
+        ImUi.ToolTip(MidiEditorOperationHelp.TrackSolo);
+
+        ImGui.SameLine();
+        var ghost = displayState.ShowGhost;
+        var isFocused = index == _selectedTrackIndex;
+        using (ImRaii.PushColor(ImGuiCol.Button, ghost ? Style.Components.ButtonBlueNormal : transparent)
+            .Push(ImGuiCol.Text, ghost ? Vector4.One : rowHovered ? Style.Components.TextDisabled : transparent))
+        using (ImRaii.Disabled(isFocused))
+        {
+            if (ImUi.IconButton(FontAwesomeIcon.Eye, "##ghost", MidiEditorOperationHelp.TrackGhost))
+                displayState.ShowGhost = !displayState.ShowGhost;
+        }
+
+        ImGui.SameLine();
+        using (ImRaii.PushColor(ImGuiCol.Button, transparent)
+            .Push(ImGuiCol.Text, rowHovered ? Style.Colors.Red : transparent))
+        {
+            if (ImUi.GuardIconButton(FontAwesomeIcon.Times, "##delTrack", tooltip: MidiEditorOperationHelp.TrackDelete))
+            {
+                var result = _editorCommandExecutor.Execute(
+                    new DeleteTracksCommand(),
+                    CreateEditorCommandContext(),
+                    new DeleteTracksOptions(new[] { index }));
+                if (result.Succeeded)
+                    ApplyEditorCommandRefreshHints();
+            }
+        }
+    }
+
+    private void SetTrackChecked(int index, bool isChecked, bool range)
+    {
+        if (range && _lastCheckedTrackIndex >= 0 && _file != null)
+        {
+            var (from, to) = _lastCheckedTrackIndex < index ? (_lastCheckedTrackIndex, index) : (index, _lastCheckedTrackIndex);
+            for (var i = from; i <= to && i < _file.Tracks.Count; i++)
+            {
+                if (_file.Tracks[i].IsConductorTrack) continue;
+                if (isChecked) _checkedTrackIndices.Add(i);
+                else _checkedTrackIndices.Remove(i);
+            }
+        }
+        else if (isChecked)
+        {
+            _checkedTrackIndices.Add(index);
+        }
+        else
+        {
+            _checkedTrackIndices.Remove(index);
+        }
+
+        _lastCheckedTrackIndex = index;
+    }
+
+    private void DrawTrackDragAndDrop(EditableTrack track, int index, bool isEditing)
+    {
+        if (track.IsConductorTrack || isEditing)
+            return;
+
+        if (ImGui.BeginDragDropSource())
+        {
+            unsafe
+            {
+                int from = index;
+                ImGui.SetDragDropPayload("DND_MIDI_TRACK",
+                    new ReadOnlySpan<byte>(&from, sizeof(int)), ImGuiCond.None);
+            }
+            ImGui.Text($"Track {GetCachedTrackDisplayNumber(index)}: {track.DisplayName}");
+            ImGui.EndDragDropSource();
+        }
+
+        using (ImRaii.PushColor(ImGuiCol.DragDropTarget, Style.Components.DragDropTarget))
+        {
+            if (!ImGui.BeginDragDropTarget())
+                return;
+
+            var payload = ImGui.AcceptDragDropPayload("DND_MIDI_TRACK");
+            if (!payload.IsNull && payload.IsDelivery())
+            {
+                int fromIdx;
+                unsafe { fromIdx = *(int*)payload.Data; }
+                if (fromIdx != index)
+                {
+                    var result = _editorCommandExecutor.Execute(
+                        new ReorderTrackCommand(),
+                        CreateEditorCommandContext(),
+                        new ReorderTrackOptions(fromIdx, index));
+                    if (result.Succeeded)
+                    {
+                        if (_selectedTrackIndex == fromIdx)
+                            _selectedTrackIndex = index;
+                        _checkedTrackIndices.Clear();
+                        ApplyEditorCommandRefreshHints();
+                    }
+                }
+            }
+            ImGui.EndDragDropTarget();
+        }
+    }
+
+    // ==================== Rename ====================
+
+    private void BeginTrackNameEdit(EditableTrack track)
+    {
+        _editingTrack = track;
+        _editTrackName = track.Name;
+        _focusTrackNameInput = true;
+    }
+
+    /// <summary>Plain text rename in the row: Enter or clicking away saves, Esc cancels.</summary>
+    private void DrawInlineTrackNameInput(float width)
+    {
+        if (_focusTrackNameInput)
+        {
+            ImGui.SetKeyboardFocusHere();
+            _focusTrackNameInput = false;
+        }
+
+        ImGui.SetNextItemWidth(width);
+        var enter = ImGui.InputText("##inlineTrackName", ref _editTrackName, 256,
+            ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.AutoSelectAll);
+        ImUi.ToolTip(MidiEditorOperationHelp.InspectorName);
+
+        if (ImGui.IsItemActive() && ImGui.IsKeyPressed(ImGuiKey.Escape))
+        {
+            _editingTrack = null;
+            return;
+        }
+
+        if (enter || ImGui.IsItemDeactivated())
+            SaveTrackName();
+    }
+
+    private void SaveTrackName()
+    {
+        if (_editingTrack == null) return;
+        var track = _editingTrack;
+        _editingTrack = null;
+
+        var newName = _editTrackName.Trim();
+        if (track.Name == newName)
+            return;
+
+        var result = _editorCommandExecutor.Execute(
+            new RenameTrackCommand(),
+            CreateEditorCommandContext(),
+            new RenameTrackOptions(track.Index, newName));
+        if (result.Succeeded)
+            ApplyEditorCommandRefreshHints();
+    }
+
+    // ==================== Channel / diagnostics ====================
 
     private void DrawTrackChannelPicker(EditableTrack track, int index, float width)
     {
         string chPopupId = $"##chPop_{index}";
-        if (ImGui.Selectable(
-                $"{FormatTrackChannelLabel(track.Channel)}{chPopupId}",
-                false,
-                ImGuiSelectableFlags.None,
-                new Vector2(width, 0f)))
-            ImGui.OpenPopup(chPopupId);
-        ImUi.ToolTip(MidiEditorOperationHelp.TrackChangeChannel);
-
-        using var popupBorder = ImUi.PushPopupBorder();
-        if (!ImGui.BeginPopup(chPopupId))
-            return;
-
-        for (int c = 0; c < 16; c++)
+        ImGui.SetNextItemWidth(width);
+        if (ImGui.BeginCombo(chPopupId, FormatTrackChannelLabel(track.Channel)))
         {
-            var optionLabel = $"{FormatTrackChannelLabel(c)}{(c + 1 == 10 ? " (Drums)" : "")}##chOpt_{index}_{c}";
-            if (ImGui.Selectable(optionLabel, track.Channel == c))
+            for (int c = 0; c < 16; c++)
             {
-                if (track.Channel != c)
+                var optionLabel = $"{FormatTrackChannelLabel(c)}{(c + 1 == 10 ? " (Drums)" : "")}##chOpt_{index}_{c}";
+                if (ImGui.Selectable(optionLabel, track.Channel == c) && track.Channel != c)
                 {
                     var result = _editorCommandExecutor.Execute(
                         new SetTrackChannelCommand(),
@@ -386,10 +496,11 @@ internal partial class MidiEditorWindow
                     if (result.Succeeded)
                         ApplyEditorCommandRefreshHints();
                 }
+                if (track.Channel == c) ImGui.SetItemDefaultFocus();
             }
-            if (track.Channel == c) ImGui.SetItemDefaultFocus();
+            ImGui.EndCombo();
         }
-        ImGui.EndPopup();
+        ImUi.ToolTip(MidiEditorOperationHelp.TrackChangeChannel);
     }
 
     private static string FormatTrackChannelLabel(int zeroBasedChannel)
@@ -398,14 +509,18 @@ internal partial class MidiEditorWindow
     private void DrawTrackDiagnosticsIndicator(EditableTrack track)
     {
         if (track.IsConductorTrack) return;
+        ImGui.AlignTextToFramePadding();
+        DrawTrackDiagnosticsIcon(track);
+    }
 
+    private void DrawTrackDiagnosticsIcon(EditableTrack track)
+    {
         var analysis = GetTrackAnalysis(track);
         if (analysis == null) return;
 
         if (!_trackDiagnosticsStringsByIndex.TryGetValue(track.Index, out var strings))
             return;
 
-        ImGui.AlignTextToFramePadding();
         ImUi.TextIcon(FontAwesomeIcon.InfoCircle, strings.Warnings.Count > 0 ? Style.Colors.Yellow : Style.Colors.Gray);
         ImUi.ToolTip(string.Join("\n", strings.TooltipLines));
     }
@@ -461,30 +576,19 @@ internal partial class MidiEditorWindow
         _trackDiagnosticsStringsByIndex = stringsDict;
     }
 
-    private bool DrawResolvedTrackInstrumentIcon(EditableTrack track, int index)
+    // ==================== Instrument icon / picker ====================
+
+    private bool DrawTrackNameInstrumentPicker(EditableTrack track, int index, float iconScale = TrackIconScale)
     {
         if (!TryResolveTrackInstrumentIcon(track, index, out var iconId, out var instrumentName))
             return false;
 
-        var iconSize = ImGuiHelpers.ScaledVector2(ImGui.GetFrameHeight() * TrackInstrumentIconScale);
-        DalamudApi.TextureProvider.DrawIcon(iconId, iconSize);
-        if (ImGui.IsItemHovered())
-            ImUi.ToolTip(BuildTrackInstrumentIconTooltip(instrumentName, includePickerHelp: false));
-
-        return true;
-    }
-
-    private bool DrawTrackNameInstrumentPicker(EditableTrack track, int index)
-    {
-        if (!TryResolveTrackInstrumentIcon(track, index, out var iconId, out var instrumentName))
-            return false;
-
+        var iconSize = new Vector2(ImGui.GetFrameHeight() * iconScale);
         _frameQuickPickerOptions ??= MidiEditorTrackNameOptions.GetQuickPickerOptions(GetTrackNameOptions());
         _framePickerItems ??= BuildTrackNamePickerItems(_frameQuickPickerOptions);
         var items = _framePickerItems;
         if (items.Count == 0)
         {
-            var iconSize = ImGuiHelpers.ScaledVector2(ImGui.GetFrameHeight() * TrackInstrumentIconScale);
             DalamudApi.TextureProvider.DrawIcon(iconId, iconSize);
             if (ImGui.IsItemHovered())
                 ImUi.ToolTip(BuildTrackInstrumentIconTooltip(instrumentName, includePickerHelp: false));
@@ -496,7 +600,8 @@ internal partial class MidiEditorWindow
                 iconId,
                 BuildTrackInstrumentIconTooltip(instrumentName, includePickerHelp: true),
                 items,
-                out var selectedValue))
+                out var selectedValue,
+                iconSize))
         {
             var selectedIndex = (int)selectedValue;
             if ((uint)selectedIndex < (uint)_frameQuickPickerOptions.Count)
@@ -505,193 +610,6 @@ internal partial class MidiEditorWindow
 
         return true;
     }
-
-    private static void DrawTrackStateBadge(
-        Vector2 min,
-        float size,
-        FontAwesomeIcon icon,
-        Vector4 iconColor,
-        string? tooltip = null)
-    {
-        var drawList = ImGui.GetWindowDrawList();
-        var max = min + new Vector2(size, size);
-
-        drawList.AddRectFilled(
-            min,
-            max,
-            ImGui.ColorConvertFloat4ToU32(new Vector4(0f, 0f, 0f, 0.62f)),
-            size * 0.25f);
-
-        var iconFont = UiBuilder.IconFont;
-        var targetFontSize = MathF.Max(1f, size * 0.88f);
-
-        using var font = ImRaii.PushFont(iconFont);
-        var text = icon.ToIconString();
-        var textSize = ImGui.CalcTextSize(text);
-        var scaleRatio = targetFontSize / ImGui.GetFontSize();
-        var scaledSize = textSize * scaleRatio;
-        var textPos = min + (new Vector2(size, size) - scaledSize) * 0.5f;
-
-        drawList.AddText(
-            iconFont,
-            targetFontSize,
-            textPos,
-            ImGui.ColorConvertFloat4ToU32(iconColor),
-            text);
-
-        if (!string.IsNullOrWhiteSpace(tooltip) &&
-            ImGui.IsMouseHoveringRect(min, max))
-        {
-            ImUi.ToolTip(tooltip);
-        }
-    }
-
-    private static void DrawTrackStateBadgeRailInline(TrackDisplayState displayState)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var badgeSize = TrackBadgeSize * scale;
-        var badgeGap = TrackBadgeGap * scale;
-        var frameHeight = ImGui.GetFrameHeight();
-        var y = ImGui.GetCursorScreenPos().Y + MathF.Max(0f, frameHeight - badgeSize) * 0.5f;
-
-        if (displayState.IsLocked)
-        {
-            var cursor = ImGui.GetCursorScreenPos();
-            DrawTrackStateBadge(new Vector2(cursor.X, y), badgeSize, FontAwesomeIcon.Lock, TrackLockBadgeIconColor(), "Locked");
-            ImGui.Dummy(new Vector2(badgeSize, frameHeight));
-            if (!displayState.Visible)
-                ImGui.SameLine(0f, badgeGap);
-        }
-
-        if (!displayState.Visible)
-        {
-            var cursor = ImGui.GetCursorScreenPos();
-            DrawTrackStateBadge(new Vector2(cursor.X, y), badgeSize, FontAwesomeIcon.EyeSlash, TrackHiddenBadgeIconColor(), "Hidden");
-            ImGui.Dummy(new Vector2(badgeSize, frameHeight));
-        }
-    }
-
-    private static float GetTrackStateBadgeRailInlineWidth(TrackDisplayState displayState)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var badgeSize = TrackBadgeSize * scale;
-        var badgeGap = TrackBadgeGap * scale;
-        var count = 0;
-        if (displayState.IsLocked)
-            count++;
-        if (!displayState.Visible)
-            count++;
-
-        return count == 0
-            ? 0f
-            : badgeSize * count + badgeGap * (count - 1);
-    }
-
-    private void DrawTrackInlineHoverTools(
-        EditableTrack track,
-        int index,
-        TrackDisplayState displayState,
-        bool anyEditing)
-    {
-        using var framePadding = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, TrackInlineToolFramePadding());
-
-        var secondaryActionColor = Vector4.Lerp(
-            Style.Components.TextDisabled,
-            Style.Components.Text,
-            TrackInlineToolAlpha);
-
-        using var colors = ImRaii.PushColor(ImGuiCol.Button, new Vector4(0f, 0f, 0f, 0f))
-            .Push(ImGuiCol.ButtonHovered, Style.Components.FrameBgHovered with { W = 0.45f })
-            .Push(ImGuiCol.ButtonActive, Style.Components.FrameBgActive with { W = 0.55f })
-            .Push(ImGuiCol.Text, secondaryActionColor);
-
-        if (displayState.IsLocked)
-        {
-            using (ImRaii.PushColor(ImGuiCol.Text, TrackLockBadgeIconColor()))
-            {
-                if (ImUi.IconButton(FontAwesomeIcon.Lock, "##lockTrack", "Track locked (click to unlock)"))
-                    displayState.IsLocked = false;
-            }
-        }
-        else if (ImUi.IconButton(FontAwesomeIcon.LockOpen, "##lockTrack", "Lock track (prevents note selection)"))
-        {
-            displayState.IsLocked = true;
-        }
-
-        ImGui.SameLine();
-
-        var visibleIcon = displayState.Visible
-            ? FontAwesomeIcon.Eye
-            : FontAwesomeIcon.EyeSlash;
-
-        var visTooltip = displayState.Visible
-            ? MidiEditorOperationHelp.TrackVisibleInPianoRoll
-            : MidiEditorOperationHelp.TrackHiddenInPianoRoll;
-
-        if (ImUi.IconButton(visibleIcon, "##ShwHideTrack", visTooltip))
-        {
-            displayState.Visible = !displayState.Visible;
-            RefreshPreviewVoiceLimits();
-        }
-
-        ImGui.SameLine();
-
-        using (ImRaii.Disabled(anyEditing))
-        {
-            if (ImUi.IconButton(FontAwesomeIcon.Edit, "##editTrack", MidiEditorOperationHelp.TrackEditName))
-            {
-                _editingTrack = track;
-                _editTrackName = track.Name;
-                _editTrackFocusNext = true;
-            }
-
-            ImGui.SameLine();
-
-            if (ImUi.GuardIconButton(FontAwesomeIcon.Trash, "##delTrack", tooltip: MidiEditorOperationHelp.TrackDelete))
-            {
-                if (!track.IsConductorTrack)
-                {
-                    var result = _editorCommandExecutor.Execute(
-                        new DeleteTracksCommand(),
-                        CreateEditorCommandContext(),
-                        new DeleteTracksOptions(new[] { index }));
-                    if (result.Succeeded)
-                        ApplyEditorCommandRefreshHints();
-                    ImGui.PopID();
-                    return;
-                }
-            }
-        }
-    }
-
-    private static float GetTrackRowHeight()
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var style = ImGui.GetStyle();
-        var iconSize = ImGui.GetFrameHeight() * TrackInstrumentIconScale;
-        return MathF.Max(
-            TrackRowMinHeight * scale,
-            iconSize + style.CellPadding.Y * 2f);
-    }
-
-    private static float GetTrackHoverToolsWidth()
-    {
-        var fp2 = TrackInlineToolFramePadding().X * 2f;
-        var sp = ImGui.GetStyle().ItemSpacing.X;
-
-        var lockW = ImUi.CalcIconSize(FontAwesomeIcon.Lock).X + fp2;
-        var eyeW = ImUi.CalcIconSize(FontAwesomeIcon.Eye).X + fp2;
-        var editW = ImUi.CalcIconSize(FontAwesomeIcon.Edit).X + fp2;
-        var deleteW = ImUi.CalcIconSize(FontAwesomeIcon.Trash).X + fp2;
-
-        return lockW + sp + eyeW + sp + editW + sp + deleteW;
-    }
-
-    private static Vector4 TrackLockBadgeIconColor()
-        => Vector4.Lerp(Style.Components.TextDisabled, Style.Colors.Red, 0.72f) with { W = 0.9f };
-
-    private static Vector4 TrackHiddenBadgeIconColor()
-        => Style.Components.ButtonBlueActive with { W = 0.9f };
 
     private bool TryResolveTrackInstrumentIcon(
         EditableTrack track,
@@ -752,12 +670,22 @@ internal partial class MidiEditorWindow
         return items;
     }
 
-    private void RenameTrackFromInstrumentPicker(int trackIndex, string trackName)
+    /// <summary>Renames the track to the picked instrument, keeping the name's octave suffix.</summary>
+    private void RenameTrackFromInstrumentPicker(int trackIndex, string pickedName)
     {
         if (_file == null || (uint)trackIndex >= (uint)_file.Tracks.Count)
             return;
 
-        if (string.Equals(_file.Tracks[trackIndex].Name, trackName, System.StringComparison.Ordinal))
+        var trackName = MidiEditorTrackNaming.WithPickedInstrument(pickedName, _file.Tracks[trackIndex].Name);
+        RenameTrack(trackIndex, trackName);
+    }
+
+    private void RenameTrack(int trackIndex, string trackName)
+    {
+        if (_file == null || (uint)trackIndex >= (uint)_file.Tracks.Count)
+            return;
+
+        if (string.Equals(_file.Tracks[trackIndex].Name, trackName, StringComparison.Ordinal))
             return;
 
         var result = _editorCommandExecutor.Execute(
@@ -767,6 +695,8 @@ internal partial class MidiEditorWindow
         if (result.Succeeded)
             ApplyEditorCommandRefreshHints();
     }
+
+    // ==================== Display numbers ====================
 
     internal static string GetTrackDisplayNumber(IReadOnlyList<EditableTrack> tracks, int index)
     {
@@ -814,6 +744,8 @@ internal partial class MidiEditorWindow
         return "--";
     }
 
+    // ==================== Context menu ====================
+
     private void DrawTrackContextMenu(EditableTrack track, int index)
     {
         using var popup = ImUi.Popup("##TrackContextMenu");
@@ -828,7 +760,7 @@ internal partial class MidiEditorWindow
 
         ImGui.Separator();
 
-        if (ImGui.MenuItem("Edit Name", default, false, !track.IsConductorTrack && _editingTrack == null))
+        if (ImGui.MenuItem("Rename", default, false, !track.IsConductorTrack && _editingTrack == null))
             BeginTrackNameEdit(track);
 
         if (ImGui.MenuItem("Add Blank Track After", default, false, !track.IsConductorTrack))
@@ -846,11 +778,17 @@ internal partial class MidiEditorWindow
 
         DrawDeleteTrackMenuItem(index, track);
 
-        ImGui.Separator();
-
         var displayState = (_previewTracks != null && index < _previewTracks.Length) ? _previewTracks[index] : null;
         if (displayState != null && !track.IsConductorTrack)
-            DrawTrackDisplayStateMenuItems(displayState, index);
+        {
+            ImGui.Separator();
+            if (ImGui.MenuItem("Mute", default, !displayState.Visible))
+                ToggleTrackMute(index);
+            if (ImGui.MenuItem("Solo", default, displayState.IsSolo))
+                ToggleTrackSolo(index);
+            if (ImGui.MenuItem("Ghost Notes", default, displayState.ShowGhost, index != _selectedTrackIndex))
+                displayState.ShowGhost = !displayState.ShowGhost;
+        }
 
         ImGui.Separator();
 
@@ -869,13 +807,6 @@ internal partial class MidiEditorWindow
 
         if (ImGui.MenuItem("Transpose Down 1 Octave", default, false, !track.IsConductorTrack))
             TransposeTrackFromContextMenu(index, -12);
-    }
-
-    private void BeginTrackNameEdit(EditableTrack track)
-    {
-        _editingTrack = track;
-        _editTrackName = track.Name;
-        _editTrackFocusNext = true;
     }
 
     private void DrawDeleteTrackMenuItem(int index, EditableTrack track)
@@ -898,53 +829,6 @@ internal partial class MidiEditorWindow
         }
     }
 
-    private void DrawTrackDisplayStateMenuItems(TrackDisplayState displayState, int index)
-    {
-        bool isLocked = displayState.IsLocked;
-        var lockText = isLocked ? "Unlock Track" : "Lock Track";
-        if (ImGui.MenuItem(lockText))
-            displayState.IsLocked = !isLocked;
-
-        bool isVisible = displayState.Visible;
-        var visibleText = isVisible ? "Hide Track" : "Show Track";
-        if (ImGui.MenuItem(visibleText))
-        {
-            displayState.Visible = !isVisible;
-            RefreshPreviewVoiceLimits();
-        }
-
-        if (ImGui.MenuItem("Hide This and Tracks Below"))
-            SetVisibilityFromTrackDown(index, false);
-
-        if (ImGui.MenuItem("Show This and Tracks Below"))
-            SetVisibilityFromTrackDown(index, true);
-
-        bool useTrackNameTranspose = displayState.UseTrackNameTranspose;
-        if (ImGui.Checkbox($"Track Name Transpose##TrackNameTranspose_{index}", ref useTrackNameTranspose))
-            displayState.UseTrackNameTranspose = useTrackNameTranspose;
-
-        bool useAutoAdapt = displayState.UseAutoAdapt;
-        if (ImGui.Checkbox($"Auto Adapt to C3-C6##AutoAdapt_{index}", ref useAutoAdapt))
-            displayState.UseAutoAdapt = useAutoAdapt;
-    }
-
-    // Shows or hides the given track and every track after it in the list; the conductor track is skipped.
-    private void SetVisibilityFromTrackDown(int startIndex, bool visible)
-    {
-        if (_previewTracks == null || _file == null) return;
-
-        var changed = false;
-        for (var i = startIndex; i < _previewTracks.Length && i < _file.Tracks.Count; i++)
-        {
-            if (_file.Tracks[i].IsConductorTrack || _previewTracks[i].Visible == visible) continue;
-            _previewTracks[i].Visible = visible;
-            changed = true;
-        }
-
-        if (changed)
-            RefreshPreviewVoiceLimits();
-    }
-
     private void TransposeTrackFromContextMenu(int trackIndex, int semitones)
     {
         var result = _editorCommandExecutor.Execute(
@@ -954,23 +838,5 @@ internal partial class MidiEditorWindow
 
         if (result.Succeeded)
             ApplyEditorCommandRefreshHints();
-    }
-
-    private void SaveTrackName()
-    {
-        if (_editingTrack == null) return;
-        if (_editingTrack.Name == _editTrackName)
-        {
-            _editingTrack = null;
-            return;
-        }
-
-        var result = _editorCommandExecutor.Execute(
-            new RenameTrackCommand(),
-            CreateEditorCommandContext(),
-            new RenameTrackOptions(_editingTrack.Index, _editTrackName));
-        if (result.Succeeded)
-            ApplyEditorCommandRefreshHints();
-        _editingTrack = null;
     }
 }

@@ -32,6 +32,10 @@ public class TrackDisplayState
     public bool Visible { get; set; } = true;
     /// <summary>Prevent note selection/interaction in the piano roll editor.</summary>
     public bool IsLocked { get; set; } = false;
+    /// <summary>MIDI editor: only soloed tracks play in the preview while any track is soloed.</summary>
+    public bool IsSolo { get; set; }
+    /// <summary>MIDI editor: draw this track dimmed behind the focused track (ghost notes).</summary>
+    public bool ShowGhost { get; set; }
     /// <summary>User-chosen color. Null means auto-generated HSV color.</summary>
     public Vector4? Color { get; set; }
     /// <summary>Pre-computed RGBA uint for the effective note color (user Color or auto HSV). Invalidated when Color or track count changes.</summary>

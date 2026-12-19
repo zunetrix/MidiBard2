@@ -472,7 +472,7 @@ internal partial class MidiEditorWindow
         if (_file == null) return;
 
         var state = GetAdaptToRangePopupState();
-        var validIndices = _selectedTrackIndices
+        var validIndices = TargetTrackIndices
             .Where(i => i >= 0 && i < _file.Tracks.Count && !_file.Tracks[i].IsConductorTrack)
             .OrderBy(i => i)
             .ToArray();
@@ -529,7 +529,7 @@ internal partial class MidiEditorWindow
         if (_file == null) return;
 
         var state = GetApplyTrackNameTransposesPopupState();
-        var validIndices = _selectedTrackIndices
+        var validIndices = TargetTrackIndices
             .Where(i => i >= 0 && i < _file.Tracks.Count && !_file.Tracks[i].IsConductorTrack)
             .OrderBy(i => i)
             .ToArray();
@@ -584,7 +584,7 @@ internal partial class MidiEditorWindow
         if (!popup) return;
         if (_file == null) return;
 
-        var validIndices = _selectedTrackIndices
+        var validIndices = TargetTrackIndices
             .Where(i => i >= 0 && i < _file.Tracks.Count && !_file.Tracks[i].IsConductorTrack)
             .OrderBy(i => i)
             .ToArray();
@@ -707,7 +707,7 @@ internal partial class MidiEditorWindow
         if (_file == null) return;
 
         var state = GetAutoEditPopupState();
-        var validIndices = _selectedTrackIndices
+        var validIndices = TargetTrackIndices
             .Where(i => i >= 0 && i < _file.Tracks.Count && !_file.Tracks[i].IsConductorTrack)
             .OrderBy(i => i)
             .ToArray();
@@ -795,7 +795,7 @@ internal partial class MidiEditorWindow
         if (_file == null) return;
 
         var state = GetSplitChordsPopupState();
-        var validIndices = _selectedTrackIndices
+        var validIndices = TargetTrackIndices
             .Where(i => i < _file.Tracks.Count && !_file.Tracks[i].IsConductorTrack)
             .OrderBy(i => i)
             .ToArray();
@@ -1424,7 +1424,7 @@ internal partial class MidiEditorWindow
         if (_file == null) return;
 
         var state = GetGeneratePitchBendNotesPopupState();
-        var validIndices = _selectedTrackIndices
+        var validIndices = TargetTrackIndices
             .Where(i => i < _file.Tracks.Count
                         && !_file.Tracks[i].IsConductorTrack
                         && MidiForgeAnalysis.AnalyzeTrack(_file.Tracks[i]).PitchBendCount > 0)

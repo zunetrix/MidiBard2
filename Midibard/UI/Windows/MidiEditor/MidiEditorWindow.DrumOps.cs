@@ -61,7 +61,7 @@ internal partial class MidiEditorWindow
         if (_file == null)
             return [];
 
-        return _selectedTrackIndices
+        return TargetTrackIndices
             .Where(index => index >= 0
                 && index < _file.Tracks.Count
                 && !_file.Tracks[index].IsConductorTrack
@@ -75,7 +75,7 @@ internal partial class MidiEditorWindow
         if (_file == null)
             return [];
 
-        return _selectedTrackIndices
+        return TargetTrackIndices
             .Where(index => index >= 0
                 && index < _file.Tracks.Count
                 && !_file.Tracks[index].IsConductorTrack

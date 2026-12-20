@@ -39,14 +39,6 @@ internal partial class SongCollectionView
         using var menu = ImRaii.Menu(Language.playlist_menu_file);
         if (!menu) return;
 
-        ImUi.TextIcon(FontAwesomeIcon.FileImport);
-        ImGui.SameLine();
-        if (ImGui.Selectable(Language.playlist_menu_import_rules))
-        {
-            Windows.Toggle<ExtractionRulesWindow>();
-        }
-        ImUi.ToolTip(Language.playlist_menu_import_rules_tooltip);
-
         ImUi.TextIcon(FontAwesomeIcon.FileExport);
         ImGui.SameLine();
         if (ImGui.Selectable(Language.playlist_menu_export))
@@ -58,7 +50,7 @@ internal partial class SongCollectionView
         ImGui.SameLine();
         if (ImGui.Selectable("Backup"))
         {
-            Windows.Toggle<BackupWindow>();
+            Windows.Get<SettingsWindow>().OpenPage(SettingsWindow.BackupPage);
         }
     }
 
@@ -260,7 +252,7 @@ internal partial class SongCollectionView
             // ImGui.SameLine();
             // if (ImUi.IconButton(FontAwesomeIcon.Database, "##SongsBackupBtn", "Backup", size: Style.Dimensions.ButtonLarge))
             // {
-            //     Windows.Toggle<BackupWindow>();
+            //     Windows.Get<SettingsWindow>().OpenPage(SettingsWindow.BackupPage);
             // }
 
             // ImGui.SameLine();

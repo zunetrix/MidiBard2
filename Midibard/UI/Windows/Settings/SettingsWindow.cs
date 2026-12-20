@@ -39,6 +39,7 @@ internal class SettingsWindow : ThemedWindow
         _widgetManager.Add(RemoteControlPage, () => Language.setting_remote_title, FontAwesomeIcon.Wifi, () => ActivatorUtilities.CreateInstance<RemoteControlSettingsWidget>(services));
         _widgetManager.Add("midi-devices", () => Language.setting_midi_devices_title, FontAwesomeIcon.Keyboard, () => ActivatorUtilities.CreateInstance<MidiDeviceSettingsWidget>(services));
         _widgetManager.Add(MidiMapsPage, () => Language.setting_midi_maps_title, FontAwesomeIcon.Map, () => ActivatorUtilities.CreateInstance<MidiMapsSettingsWidget>(services));
+        _widgetManager.Add(BackupPage, () => "Backup", FontAwesomeIcon.Database, () => ActivatorUtilities.CreateInstance<BackupSettingsWidget>(services));
         _widgetManager.Add("slash-commands", () => Language.setting_slash_commands_title, FontAwesomeIcon.Terminal, () => ActivatorUtilities.CreateInstance<SlashCommandsSettingsWidget>(services));
         _widgetManager.Add("about", () => Language.setting_about_title, FontAwesomeIcon.InfoCircle, () => ActivatorUtilities.CreateInstance<AboutSettingsWidget>(services));
     }
@@ -48,6 +49,9 @@ internal class SettingsWindow : ThemedWindow
 
     /// <summary>Performance page id, for <see cref="OpenPage"/>.</summary>
     public const string PerformancePage = "performance";
+
+    /// <summary>Backup page id, for <see cref="OpenPage"/>.</summary>
+    public const string BackupPage = "backup";
 
     /// <summary>MIDI Maps page id, for <see cref="OpenPage"/>.</summary>
     public const string MidiMapsPage = "midi-maps";

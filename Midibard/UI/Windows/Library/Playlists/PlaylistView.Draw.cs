@@ -44,12 +44,6 @@ internal partial class PlaylistView
         using var menu = ImRaii.Menu(Language.playlist_menu_file);
         if (!menu) return;
 
-        ImUi.TextIcon(FontAwesomeIcon.FileImport);
-        ImGui.SameLine();
-        if (ImGui.Selectable(Language.playlist_menu_import_rules))
-            Windows.Toggle<ExtractionRulesWindow>();
-        ImUi.ToolTip(Language.playlist_menu_import_rules_tooltip);
-
         ImUi.TextIcon(FontAwesomeIcon.FileExport);
         ImGui.SameLine();
         if (ImGui.Selectable(Language.playlist_menu_export))

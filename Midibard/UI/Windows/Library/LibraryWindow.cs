@@ -138,6 +138,10 @@ internal sealed class LibraryWindow : ThemedWindow, IDisposable
             if (ImGui.MenuItem(Language.playlist_menu_tags))
                 _windows.Toggle<TagsWindow>();
 
+            if (ImGui.MenuItem(Language.playlist_menu_import_rules))
+                _windows.Toggle<ExtractionRulesWindow>();
+            ImUi.ToolTip(Language.playlist_menu_import_rules_tooltip);
+
             if (ImGui.MenuItem(Language.playlist_menu_columns))
                 ActiveView.OpenColumnsPopup();
         }

@@ -9,14 +9,14 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
-using Dalamud.Interface.Windowing;
 
 using MidiBard.Ipc;
 using MidiBard.Resources;
 
 namespace MidiBard;
 
-internal class BackupWindow : ThemedWindow
+/// <summary>Settings page: backup folder, retention, the backup list, restore and import.</summary>
+internal sealed class BackupSettingsWidget : Widget
 {
     private const string RestorePopupId = "##RestoreConfirmPopup";
 
@@ -46,23 +46,18 @@ internal class BackupWindow : ThemedWindow
 
     private readonly DatabaseAccessor _database;
 
-    public BackupWindow(Configuration config, IpcProvider ipcProvider, FileDialogService fileDialogService, DatabaseAccessor database) : base($"{Plugin.Name} Backup###BackupWindow")
+    public BackupSettingsWidget(Configuration config, IpcProvider ipcProvider, FileDialogService fileDialogService, DatabaseAccessor database)
     {
         _database = database;
         Config = config;
         IpcProvider = ipcProvider;
         FileDialogService = fileDialogService;
-        Size = ImGuiHelpers.ScaledVector2(560, 520);
-        SizeCondition = ImGuiCond.FirstUseEver;
-        SizeConstraints = new WindowSizeConstraints
-        {
-            MinimumSize = ImGuiHelpers.ScaledVector2(440, 380),
-        };
     }
 
-    public override void OnOpen()
+    public override string? Subtitle => "Copies of the song library database: automatic on startup, manual, restore and import.";
+
+    public override void OnShow()
     {
-        base.OnOpen();
         ReloadBackups();
         RefreshCurrentSummary();
     }
@@ -77,21 +72,20 @@ internal class BackupWindow : ThemedWindow
 
         using (ImRaii.Disabled(_busy))
         {
-            DrawFolderSection();
-            ImGuiHelpers.ScaledDummy(0, 2);
-            ImGui.Separator();
-            ImGuiHelpers.ScaledDummy(0, 2);
+            using (ImUi.Card(Language.backup_folder_label, FontAwesomeIcon.Folder))
+            {
+                DrawFolderSection();
+                ImGuiHelpers.ScaledDummy(0, 2);
+                DrawRetentionSection();
+            }
 
-            DrawRetentionSection();
-            ImGuiHelpers.ScaledDummy(0, 2);
-            ImGui.Separator();
-            ImGuiHelpers.ScaledDummy(0, 2);
-
-            DrawActions();
-            ImGuiHelpers.ScaledDummy(0, 2);
-
-            DrawBackupTable();
-            DrawDetails();
+            using (ImUi.Card("Backups##BackupList", FontAwesomeIcon.Database, trailing: _backups.Count.ToString()))
+            {
+                DrawActions();
+                ImGuiHelpers.ScaledDummy(0, 2);
+                DrawBackupTable();
+                DrawDetails();
+            }
         }
 
         if (_openRestorePopup)
@@ -107,8 +101,6 @@ internal class BackupWindow : ThemedWindow
 
     private void DrawFolderSection()
     {
-        ImGui.Text(Language.backup_folder_label);
-
         float buttonWidth = Style.Dimensions.ButtonLarge.X * 2 + ImGui.GetStyle().ItemSpacing.X;
         ImGui.SetNextItemWidth(-buttonWidth - ImGui.GetStyle().ItemSpacing.X);
         var folder = Config.DefaultBackupFolder;
@@ -197,10 +189,7 @@ internal class BackupWindow : ThemedWindow
 
     private void DrawBackupTable()
     {
-        ImGui.Text(string.Format(Language.backup_list_title, _backups.Count));
-
-        var detailsHeight = ImGui.GetTextLineHeightWithSpacing() * 4 + ImGui.GetStyle().WindowPadding.Y * 2;
-        using var child = ImRaii.Child("##BackupListScrollable", new Vector2(0, -detailsHeight), true);
+        using var child = ImRaii.Child("##BackupListScrollable", ImGuiHelpers.ScaledVector2(0, 240), true);
         if (!child) return;
 
         if (_backups.Count == 0)
@@ -258,9 +247,7 @@ internal class BackupWindow : ThemedWindow
 
     private void DrawDetails()
     {
-        using var child = ImRaii.Child("##BackupDetails", Vector2.Zero, true);
-        if (!child) return;
-
+        ImGuiHelpers.ScaledDummy(0, 2);
         ImGui.TextDisabled(Language.backup_current_db + ":");
         ImGui.SameLine();
         ImGui.TextUnformatted(_currentSummary is { } current ? FormatSummary(current, null) : "-");

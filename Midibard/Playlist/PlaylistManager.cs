@@ -204,8 +204,11 @@ internal class PlaylistManager
     /// When the playlist itself changed elsewhere (songs deleted from the library, removed from or added to this
     /// playlist in the Library), the in-memory list would keep stale entries and write them back on its next save:
     /// the playlist is reloaded whole instead, here and on the IPC clients. The temp playlist is not in the database.
+    /// The other clients only learn of writes made here through IPC: when <paramref name="songDataChanged"/> (songs or
+    /// tags edited, e.g. a sync of the song collection) they reload the playlist too. A playlist-only change (order,
+    /// played flags) has its own IPC messages and is not sent again.
     /// </summary>
-    public async Task RefreshCurrentPlaylistSongsAsync()
+    public async Task RefreshCurrentPlaylistSongsAsync(bool songDataChanged = true)
     {
         var current = CurrentPlaylist;
         if (current == null || current.IsTemp || current.Id <= 0)
@@ -246,6 +249,11 @@ internal class PlaylistManager
             if (reload)
             {
                 await ReloadAsync();
+                _ipc.LoadPlaylist(current.Id);
+            }
+            else if (songDataChanged && ReferenceEquals(CurrentPlaylist, current))
+            {
+                // a load on the other clients only reads the database: no write there, so no change comes back
                 _ipc.LoadPlaylist(current.Id);
             }
         }

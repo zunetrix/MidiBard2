@@ -49,6 +49,7 @@ internal sealed class PluginEventWiring(
     {
         // Playlists: songs removed from or added to the current playlist outside the player (Library, song collection)
         if ((change & (LibraryChange.Songs | LibraryChange.Tags | LibraryChange.Playlists)) != 0)
-            _ = playlistManager.RefreshCurrentPlaylistSongsAsync();
+            _ = playlistManager.RefreshCurrentPlaylistSongsAsync(
+                songDataChanged: (change & (LibraryChange.Songs | LibraryChange.Tags)) != 0);
     }
 }

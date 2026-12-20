@@ -25,11 +25,6 @@ internal partial class PianoRollWindow : ThemedWindow
     internal static readonly bool[] IsBlackKey = { false, true, false, true, false, false, true, false, true, false, true, false };
 
     // Pre-computed RGBA uint constants - avoids repeated ColorConvertFloat4ToU32 of fixed values inside loops
-    private static readonly uint BlackKeyColorU32 = ToU32(0.15f, 0.20f, 0.25f, 1f);
-    private static readonly uint WhiteKeyColorU32 = ToU32(0.70f, 0.80f, 0.90f, 1f);
-    private static readonly uint PianoKeyBorderU32 = ToU32(0f, 0f, 0f, 0.4f);
-    private static readonly uint BlackKeyTextU32 = ToU32(1f, 1f, 1f, 1f);
-    private static readonly uint WhiteKeyTextU32 = ToU32(0f, 0f, 0f, 1f);
     private static readonly uint BarLineU32 = ToU32(1f, 1f, 1f, 0.25f);
     private static readonly uint SecondLineU32 = ToU32(1f, 1f, 1f, 0.10f);
     private static readonly uint VoiceLimitMarkU32 = ToU32(1f, 0f, 0f, 0.15f);

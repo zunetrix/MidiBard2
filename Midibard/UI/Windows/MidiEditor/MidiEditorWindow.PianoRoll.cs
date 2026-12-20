@@ -146,44 +146,26 @@ internal partial class MidiEditorWindow
         var keysMin = new Vector2(cursor.X, cursor.Y);
         var keysMax = new Vector2(cursor.X + pianoKeyWidth, cursor.Y + pianoRollHeight);
         drawList.PushClipRect(keysMin, keysMax, true);
-        pianoRoll.DrawPianoKeys(ctx);
+        var hoverKey = _previewState.ShowNotePreview ? _hoveredPianoKey : -1;
+        var keyUnderMouse = pianoRoll.DrawPianoKeys(ctx, hoverKey < 0 ? null : n => n == hoverKey ? HoveredKeyColor(n) : null);
         drawList.PopClipRect();
 
-        // Piano key hover + click-to-play
+        // Piano key hover + click-to-play (the key shape decides the note: past a black key is the white one)
         ImGui.SetCursorScreenPos(new Vector2(cursor.X, cursor.Y));
         ImGui.InvisibleButton("##piano_key_click", new Vector2(pianoKeyWidth, pianoRollHeight),
             ImGuiButtonFlags.MouseButtonLeft);
+        _hoveredPianoKey = ImGui.IsItemHovered() ? keyUnderMouse : -1;
 
-        if (_previewState.ShowNotePreview)
+        if (_previewState.ShowNotePreview && _hoveredPianoKey >= 0)
         {
-            if (ImGui.IsItemHovered())
-            {
-                var mousePos = ImGui.GetMousePos();
-                var note = ctx.ScreenYToNote(mousePos.Y);
-                if (note >= 0 && note < 128)
-                {
-                    var isBlack = PianoRollWindow.IsBlackKey[note % 12];
-                    var overlayColor = isBlack ? 0x60FFFFFFu : 0x304296F9u;
-                    var top = ctx.GetNoteTopY(note);
-                    var bottom = top + ctx.View.NoteHeight;
-                    drawList.AddRectFilled(
-                        new Vector2(cursor.X, MathF.Max(top, keysMin.Y)),
-                        new Vector2(cursor.X + pianoKeyWidth, MathF.Min(bottom, keysMax.Y)),
-                        overlayColor);
-                }
-            }
+            ImUi.ToolTip(PianoKeyboard.Label(_hoveredPianoKey));
 
             if (ImGui.IsItemClicked(ImGuiMouseButton.Left))
             {
-                var mousePos = ImGui.GetMousePos();
-                var note = ctx.ScreenYToNote(mousePos.Y);
-                if (note >= 0 && note < 128)
-                {
-                    var instrumentId = _selectedTrackIndex >= 0
-                        ? _playbackPreview.GetTrackInstrumentId(_selectedTrackIndex)
-                        : 2u;
-                    _playbackPreview.AuditionNote(note, 0, instrumentId, 700);
-                }
+                var instrumentId = _selectedTrackIndex >= 0
+                    ? _playbackPreview.GetTrackInstrumentId(_selectedTrackIndex)
+                    : 2u;
+                _playbackPreview.AuditionNote(_hoveredPianoKey, 0, instrumentId, 700);
             }
         }
 
@@ -197,6 +179,12 @@ internal partial class MidiEditorWindow
         HandleEditorKeyboard();
         ImGui.EndChild();
     }
+
+    private int _hoveredPianoKey = -1;
+
+    private static uint HoveredKeyColor(int note) => ImGui.GetColorU32(PianoKeyboard.IsBlack(note)
+        ? new Vector4(0.38f, 0.45f, 0.55f, 1f)
+        : new Vector4(0.55f, 0.72f, 0.97f, 1f));
 
     private void DrawPlaybackPreviewControls()
     {

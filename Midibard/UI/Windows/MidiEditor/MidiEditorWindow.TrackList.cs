@@ -24,6 +24,7 @@ internal partial class MidiEditorWindow
     private const float TrackIconScale = 1.0f;
     private int _lastCheckedTrackIndex = -1;
     private bool _focusTrackNameInput;
+    private float _trackRowPitch; // measured distance between two track rows (0 until measured)
 
     private float GetTrackRowHeight()
     {
@@ -64,15 +65,28 @@ internal partial class MidiEditorWindow
         if (_trackDisplayNumbers == null || _trackDisplayNumbers.Length != tracks.Count)
             RebuildTrackDisplayNumbers();
 
+        // The clipper places the rows it skips (and the end of the list) with this height: a row drawn taller than it
+        // (an instrument button with frame padding, an icon on the second line) would leave the last track outside
+        // the scroll range. So the pitch measured between drawn rows is used once known.
         var rowHeight = GetTrackRowHeight();
+        var estimate = rowHeight + ImGui.GetStyle().CellPadding.Y * 2f;
         var clipper = new ImGuiListClipper();
-        clipper.Begin(tracks.Count, rowHeight + ImGui.GetStyle().CellPadding.Y * 2f);
+        clipper.Begin(tracks.Count, MathF.Max(estimate, _trackRowPitch));
+        var measured = 0f;
         while (clipper.Step())
         {
+            var previousTop = float.NaN;
             for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
-                DrawTrackEntry(tracks[i], i, rowHeight);
+            {
+                var top = DrawTrackEntry(tracks[i], i, rowHeight);
+                if (!float.IsNaN(previousTop))
+                    measured = MathF.Max(measured, top - previousTop);
+                previousTop = top;
+            }
         }
         clipper.End();
+        if (measured > 0f)
+            _trackRowPitch = measured;
     }
 
     private void DrawTrackListHeaderRow()
@@ -133,7 +147,8 @@ internal partial class MidiEditorWindow
         DrawLaneRuler();
     }
 
-    private void DrawTrackEntry(EditableTrack track, int index, float rowHeight)
+    /// <summary>Draws one track row; returns the screen Y of its first cell (to measure the row pitch).</summary>
+    private float DrawTrackEntry(EditableTrack track, int index, float rowHeight)
     {
         ImGui.TableNextRow(ImGuiTableRowFlags.None, rowHeight);
         using var id = ImRaii.PushId(index);
@@ -150,6 +165,7 @@ internal partial class MidiEditorWindow
 
         // ---- Checkbox column
         ImGui.TableNextColumn();
+        var rowTop = ImGui.GetCursorScreenPos().Y;
         if (!track.IsConductorTrack)
         {
             bool isChecked = _checkedTrackIndices.Contains(index);
@@ -199,6 +215,7 @@ internal partial class MidiEditorWindow
         // ---- Lane column
         ImGui.TableNextColumn();
         DrawTrackLane(track, index, displayState, isFocused, rowHeight);
+        return rowTop;
     }
 
     private void DrawTrackRowContent(

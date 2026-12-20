@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using MidiBard.Util.Lyrics;
+
+using ZuneCommon.Game.Party;
 
 namespace MidiBard.Tests.Lyrics;
 
@@ -23,8 +26,52 @@ public class LyricPostersTests
         },
     ];
 
+    private static readonly Dictionary<ulong, string> Names = new()
+    {
+        [AliceCid] = "Alice Smith", [AliceAltCid] = "Alt One", [AliceAlt2Cid] = "Alt Two", [BobCid] = "Bob Jones",
+    };
+
     private static bool Posts(string performer, string me, ulong myCid, params ulong[] party)
-        => LyricLine.ShouldPost([performer], me, myCid, Members, party);
+        => PostsLine([performer], me, myCid, party);
+
+    private static bool PostsLine(string[] performers, string me, ulong myCid, params ulong[] party)
+        => LyricLine.ShouldPost(performers, me, myCid, Members, Party(party));
+
+    private static PartyMember[] Party(params ulong[] cids)
+        => cids.Select(cid => new PartyMember(cid, Names[cid], 0, "", 0, 0, false)).ToArray();
+
+    [Fact]
+    public void OtherPerformerOfTheLineInParty_LinkedMemberStaysSilent()
+    {
+        // "Alice,Bob:..." with Alice absent: Bob posts, Alice's linked member does not post it a second time
+        PostsLine(["Alice", "Bob"], "Bob Jones", BobCid, AliceAltCid, BobCid).ShouldBeTrue();
+        PostsLine(["Alice", "Bob"], "Alt One", AliceAltCid, AliceAltCid, BobCid).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void OtherConfiguredPerformerOfTheLineInParty_LinkedMemberStaysSilent()
+    {
+        var members = new List<EnsembleMemberConfig>(Members) { new() { Cid = BobCid, Name = "Bob Jones" } };
+        var party = Party(AliceAltCid, BobCid);
+
+        LyricLine.ShouldPost(["Alice", "Bob"], "Bob Jones", BobCid, members, party).ShouldBeTrue();
+        LyricLine.ShouldPost(["Alice", "Bob"], "Alt One", AliceAltCid, members, party).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AllPerformersOfTheLineInParty_AllPost()
+    {
+        PostsLine(["Alice", "Bob"], "Alice Smith", AliceCid, AliceCid, BobCid).ShouldBeTrue();
+        PostsLine(["Alice", "Bob"], "Bob Jones", BobCid, AliceCid, BobCid).ShouldBeTrue();
+        PostsLine(["Alice", "Bob"], "Alt One", AliceAltCid, AliceCid, AliceAltCid, BobCid).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void NobodyOfTheLineInParty_OnlyOneLinkedMemberPosts()
+    {
+        PostsLine(["Alice", "Bob"], "Alt One", AliceAltCid, AliceAltCid, AliceAlt2Cid).ShouldBeTrue();
+        PostsLine(["Alice", "Bob"], "Alt Two", AliceAlt2Cid, AliceAltCid, AliceAlt2Cid).ShouldBeFalse();
+    }
 
     [Fact]
     public void MainMemberInParty_PostsItself_LinkedDoNot()

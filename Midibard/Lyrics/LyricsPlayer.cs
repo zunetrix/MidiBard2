@@ -242,13 +242,15 @@ internal sealed class LyricsPlayer : IDisposable
                 }
             }
 
+            var partyMembers = isInParty ? party.Members : Array.Empty<PartyMember>();
+
             // every line due since the last tick, in order (lines with the same time included)
             for (var i = from; i < dueLines; i++)
             {
                 var (performers, lyric) = LyricLine.Split(lyrics.LrcLines[i].Text);
                 var shouldPost = performers.Length > 0 && !postsEveryLine
                     ? LyricLine.ShouldPost(performers, DalamudApi.PlayerState.CharacterName, DalamudApi.PlayerState.ContentId,
-                        _config.EnsembleMemberConfigs, isInParty ? party.MemberCids : Array.Empty<ulong>())
+                        _config.EnsembleMemberConfigs, partyMembers)
                     : postsUnnamedLines;
 
                 DalamudApi.PluginLog.Debug($"Lyric ({i}) Performers: [{string.Join(", ", performers)}], Lyric: {lyric}, post: {shouldPost}");

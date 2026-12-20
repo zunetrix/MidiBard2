@@ -60,36 +60,50 @@ public static class LyricLine
         => performers.Any(p => NamesCharacter(p, characterName));
 
     /// <summary>
-    /// True when this character posts a line for <paramref name="performers"/>. Like the ensemble track assignment,
-    /// a line for a configured member (<see cref="EnsembleMemberConfig"/>) is posted by that member when in the
-    /// party, otherwise by the first of its linked members in the party: one character posts it, never two.
+    /// True when this character posts a line for <paramref name="performers"/>, deciding for the whole line:
+    /// <list type="number">
+    /// <item>Performers in the party post it themselves (a configured member, <see cref="EnsembleMemberConfig"/>,
+    /// by its content id; any other performer by name). Linked members then stay silent, so the line is not
+    /// posted twice when one performer is absent and its linked member stands in for another performer.</item>
+    /// <item>When no performer of the line is in the party, the first linked member in the party of the first
+    /// configured performer that has one posts it (like the ensemble track assignment): one character, never two.</item>
+    /// <item>Otherwise the named character posts it.</item>
+    /// </list>
     /// </summary>
-    /// <param name="partyCids">Content ids of the party; empty when not in a party.</param>
-    public static bool ShouldPost(IEnumerable<string> performers, string? characterName, ulong characterCid,
-        IReadOnlyList<EnsembleMemberConfig>? members, IReadOnlyCollection<ulong> partyCids)
+    /// <param name="party">Members of the party; empty when not in a party.</param>
+    public static bool ShouldPost(IReadOnlyCollection<string> performers, string? characterName, ulong characterCid,
+        IReadOnlyList<EnsembleMemberConfig>? members, IReadOnlyCollection<PartyMember> party)
     {
+        // not in a party: the named character posts it
+        if (party.Count == 0)
+            return NamesCharacter(performers, characterName);
+
+        // 1) performers in the party post their own line
+        var anyPresent = false;
         foreach (var performer in performers)
         {
             var member = FindMember(performer, members);
-            if (member is null || partyCids.Count == 0)
-            {
-                // not a configured member, or not in a party: the named character posts it
-                if (NamesCharacter(performer, characterName)) return true;
-                continue;
-            }
+            var present = member is not null
+                ? InParty(member.Cid, party)
+                : party.Any(m => NamesCharacter(performer, m.Name));
+            if (!present) continue;
 
-            var poster = ResolvePoster(member, partyCids);
-            if (poster is null)
-            {
-                if (NamesCharacter(performer, characterName)) return true;
-            }
-            else if (poster.Value == characterCid)
-            {
-                return true;
-            }
+            anyPresent = true;
+            var isMe = member is not null ? member.Cid == characterCid : NamesCharacter(performer, characterName);
+            if (isMe) return true;
         }
 
-        return false;
+        if (anyPresent) return false;
+
+        // 2) nobody named on the line is here: one linked member stands in
+        foreach (var performer in performers)
+        {
+            if (FindMember(performer, members) is { } member && ResolvePoster(member, party) is { } poster)
+                return poster == characterCid;
+        }
+
+        // 3) no linked member either: the named character posts it
+        return NamesCharacter(performers, characterName);
     }
 
     /// <summary>The configured member <paramref name="performer"/> names (main character only, as the ensemble assigns), or null.</summary>
@@ -97,12 +111,15 @@ public static class LyricLine
         => members?.FirstOrDefault(m => !string.IsNullOrWhiteSpace(m.Name) && NamesCharacter(performer, m.Name));
 
     /// <summary>Who posts for <paramref name="member"/>: itself when in the party, else the first linked member in the party.</summary>
-    public static ulong? ResolvePoster(EnsembleMemberConfig member, IReadOnlyCollection<ulong> partyCids)
+    public static ulong? ResolvePoster(EnsembleMemberConfig member, IReadOnlyCollection<PartyMember> party)
     {
-        if (partyCids.Contains(member.Cid)) return member.Cid;
-        var linked = member.LinkedEnsembleMembers?.FirstOrDefault(l => partyCids.Contains(l.Cid));
+        if (InParty(member.Cid, party)) return member.Cid;
+        var linked = member.LinkedEnsembleMembers?.FirstOrDefault(l => InParty(l.Cid, party));
         return linked?.Cid;
     }
+
+    private static bool InParty(ulong cid, IReadOnlyCollection<PartyMember> party)
+        => party.Any(m => m.ContentId == cid);
 
     private static string StripWorld(string name)
     {

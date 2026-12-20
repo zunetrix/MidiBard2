@@ -340,8 +340,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         if (request.SongId <= 0)
             throw new RemoteControlException(400, "invalid_request", "songId must be greater than zero.");
 
-        if (!Queue.TryRegisterAction(caller.ClientAddress, DateTime.UtcNow))
-            throw Rejected(new SongRequestAddResult(null, SongRequestRejection.RateLimited, 60));
+        BeginAction(caller);
 
         return DalamudApi.Framework.RunOnFrameworkThread(() =>
         {
@@ -389,8 +388,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
                 "Cancelling requests is turned off by the performer.");
         }
 
-        if (!Queue.TryRegisterAction(caller.ClientAddress, DateTime.UtcNow))
-            throw Rejected(new SongRequestAddResult(null, SongRequestRejection.RateLimited, 60));
+        BeginAction(caller);
 
         if (!Queue.RemoveOwn(request.RequestId, requesterId))
         {
@@ -412,8 +410,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         if (Queue.Order == SongRequestQueueOrder.Random)
             throw new RemoteControlException(409, "invalid_state", "The next song is drawn at random, so the order does not matter.");
 
-        if (!Queue.TryRegisterAction(caller.ClientAddress, DateTime.UtcNow))
-            throw Rejected(new SongRequestAddResult(null, SongRequestRejection.RateLimited, 60));
+        BeginAction(caller);
 
         if (!Queue.MoveOwn(request.RequestId, requesterId, request.Direction))
         {
@@ -433,8 +430,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         if (IsBanned(caller.ClientAddress, requesterId))
             throw new RemoteControlException(403, "requester_banned", "You can't vote here.");
 
-        if (!Queue.TryRegisterAction(caller.ClientAddress, DateTime.UtcNow))
-            throw Rejected(new SongRequestAddResult(null, SongRequestRejection.RateLimited, 60));
+        BeginAction(caller);
 
         return Queue.Vote(request.RequestId, requesterId) switch
         {
@@ -954,6 +950,13 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
         return caller.RequesterId!;
     }
 
+    // Anti-flood only: every public write counts, whatever its outcome.
+    private void BeginAction(SongRequestCaller caller)
+    {
+        if (!Queue.TryBeginAction(caller.ClientAddress, DateTime.UtcNow, out var retryAfter))
+            throw Rejected(new SongRequestAddResult(null, SongRequestRejection.RateLimited, retryAfter));
+    }
+
     private static RemoteControlException RequestNotFound()
         => new(404, "request_not_found", "That request is no longer in the queue.");
 
@@ -975,7 +978,7 @@ internal sealed partial class SongRequestService : ISongRequestPublicApi
             SongRequestRejection.RequesterCooldown =>
                 new RemoteControlException(429, "request_cooldown", $"Please wait {FormatWait(retry)} before your next request."),
             SongRequestRejection.RateLimited =>
-                new RemoteControlException(429, "rate_limited", "Too many actions. Wait a minute and try again."),
+                new RemoteControlException(429, "rate_limited", $"Too many actions. Please wait {FormatWait(retry)} and try again."),
             SongRequestRejection.AlreadyQueued =>
                 new RemoteControlException(409, "already_queued", "That song is already in the queue."),
             SongRequestRejection.CurrentlyPlaying =>

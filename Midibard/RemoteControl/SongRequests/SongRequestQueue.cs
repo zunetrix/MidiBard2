@@ -81,15 +81,17 @@ internal sealed record SongRequestAddResult(
 /// </remarks>
 internal sealed class SongRequestQueue
 {
-    // Protects the public endpoints from scripted flooding, independent of the
-    // owner-configurable limits.
-    internal const int MaxActionsPerAddressPerMinute = 20;
+    // Protects the public endpoints from scripted flooding. Counts every public write attempt
+    // (add, move, vote, cancel, rejected or not); how many songs a person may queue is up to the
+    // owner-configurable limits (pending per requester/address, request cooldown).
+    internal const int MaxAttemptsPerAddressPerMinute = 60;
+    private static readonly TimeSpan ActionWindow = TimeSpan.FromMinutes(1);
 
     private readonly object _sync = new();
     private readonly List<SongRequestEntry> _entries = new();
     private readonly Dictionary<string, DateTime> _lastRequestByRequester = new(StringComparer.Ordinal);
     private readonly Dictionary<int, DateTime> _lastPlayedBySong = new();
-    private readonly Dictionary<string, Queue<DateTime>> _actionsByAddress = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Queue<DateTime>> _attemptsByAddress = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _voteByRequester = new(StringComparer.Ordinal);
     private readonly Random _random;
 
@@ -265,30 +267,44 @@ internal sealed class SongRequestQueue
     }
 
     /// <summary>
-    /// Counts one public write action from <paramref name="clientAddress"/>.
-    /// Returns false when the address exceeded <see cref="MaxActionsPerAddressPerMinute"/>.
+    /// Admits one public write attempt from <paramref name="clientAddress"/>. Returns false, with the seconds
+    /// until a slot frees up, when the address already made <see cref="MaxAttemptsPerAddressPerMinute"/>
+    /// attempts in the last minute. A refused attempt is not counted, so it doesn't extend the wait.
     /// </summary>
-    public bool TryRegisterAction(string clientAddress, DateTime nowUtc)
+    public bool TryBeginAction(string clientAddress, DateTime nowUtc, out int retryAfterSeconds)
     {
         lock (_sync)
         {
-            if (!_actionsByAddress.TryGetValue(clientAddress, out var hits))
+            var windowStart = nowUtc - ActionWindow;
+            var attempts = HitsLocked(_attemptsByAddress, clientAddress, windowStart);
+            if (attempts.Count >= MaxAttemptsPerAddressPerMinute)
             {
-                hits = new Queue<DateTime>();
-                _actionsByAddress[clientAddress] = hits;
+                var waitUntil = attempts.Peek() + ActionWindow;
+                retryAfterSeconds = Math.Max(1, (int)Math.Ceiling((waitUntil - nowUtc).TotalSeconds));
+                return false;
             }
 
-            var windowStart = nowUtc.AddMinutes(-1);
-            while (hits.Count > 0 && hits.Peek() < windowStart)
-                hits.Dequeue();
-
-            if (hits.Count >= MaxActionsPerAddressPerMinute)
-                return false;
-
-            hits.Enqueue(nowUtc);
-            PruneAddressHits(windowStart);
+            retryAfterSeconds = 0;
+            attempts.Enqueue(nowUtc);
+            PruneAddressHits(_attemptsByAddress, windowStart);
             return true;
         }
+    }
+
+    private static Queue<DateTime> HitsLocked(
+        Dictionary<string, Queue<DateTime>> hitsByAddress,
+        string clientAddress,
+        DateTime windowStart)
+    {
+        if (!hitsByAddress.TryGetValue(clientAddress, out var hits))
+        {
+            hits = new Queue<DateTime>();
+            hitsByAddress[clientAddress] = hits;
+        }
+
+        while (hits.Count > 0 && hits.Peek() <= windowStart)
+            hits.Dequeue();
+        return hits;
     }
 
     public SongRequestAddResult TryAdd(
@@ -974,17 +990,17 @@ internal sealed class SongRequestQueue
         return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
     }
 
-    private void PruneAddressHits(DateTime windowStart)
+    private static void PruneAddressHits(Dictionary<string, Queue<DateTime>> hitsByAddress, DateTime windowStart)
     {
-        if (_actionsByAddress.Count < 256)
+        if (hitsByAddress.Count < 256)
             return;
 
-        foreach (var key in _actionsByAddress
+        foreach (var key in hitsByAddress
                      .Where(pair => pair.Value.Count == 0 || pair.Value.Last() < windowStart)
                      .Select(pair => pair.Key)
                      .ToArray())
         {
-            _actionsByAddress.Remove(key);
+            hitsByAddress.Remove(key);
         }
     }
 

@@ -319,4 +319,28 @@ public class SongRequestQueueTests
         Add(queue, "A");
         raised.ShouldBe(1);
     }
+
+    [Fact]
+    public void Attempt_cap_is_per_address()
+    {
+        var queue = new SongRequestQueue();
+        for (var i = 0; i < SongRequestQueue.MaxAttemptsPerAddressPerMinute; i++)
+            queue.TryBeginAction("addr", Now, out _).ShouldBeTrue();
+
+        queue.TryBeginAction("addr", Now, out _).ShouldBeFalse();
+        queue.TryBeginAction("other", Now, out _).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Attempt_cap_stops_flooding_and_refused_attempts_do_not_extend_it()
+    {
+        var queue = new SongRequestQueue();
+        for (var i = 0; i < SongRequestQueue.MaxAttemptsPerAddressPerMinute; i++)
+            queue.TryBeginAction("addr", Now, out _).ShouldBeTrue();
+
+        queue.TryBeginAction("addr", Now.AddSeconds(10), out var retryAfter).ShouldBeFalse();
+        retryAfter.ShouldBe(50);
+        queue.TryBeginAction("addr", Now.AddSeconds(59), out _).ShouldBeFalse();
+        queue.TryBeginAction("addr", Now.AddSeconds(60), out _).ShouldBeTrue();
+    }
 }

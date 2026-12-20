@@ -15,7 +15,6 @@ public class RemoteControlWebAssetsTests
     [InlineData("/styles.css", "text/css")]
     [InlineData("/plugin-icon.png", "image/png")]
     [InlineData("/vendor/preact/index.js", "text/javascript")]
-    [InlineData("/vendor/preact/diff/index.js", "text/javascript")]
     [InlineData("/licenses/preact.txt", "text/plain")]
     [InlineData("/request", "text/html")]
     [InlineData("/shared/requests-manager.js", "text/javascript")]

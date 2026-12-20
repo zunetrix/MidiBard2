@@ -1178,6 +1178,48 @@ internal class Language
             return ResourceManager.GetString("setting_perf_keyboard_scale_unavailable", resourceCulture);
         }
     }
+    internal static string setting_perf_keyboard_wide
+    {
+        get
+        {
+            return ResourceManager.GetString("setting_perf_keyboard_wide", resourceCulture);
+        }
+    }
+    internal static string setting_perf_keyboard_wide_tooltip
+    {
+        get
+        {
+            return ResourceManager.GetString("setting_perf_keyboard_wide_tooltip", resourceCulture);
+        }
+    }
+    internal static string setting_perf_keyboard_apply_all
+    {
+        get
+        {
+            return ResourceManager.GetString("setting_perf_keyboard_apply_all", resourceCulture);
+        }
+    }
+    internal static string setting_perf_keyboard_apply_all_tooltip
+    {
+        get
+        {
+            return ResourceManager.GetString("setting_perf_keyboard_apply_all_tooltip", resourceCulture);
+        }
+    }
+    internal static string setting_perf_keyboard_scale_down
+    {
+        get
+        {
+            return ResourceManager.GetString("setting_perf_keyboard_scale_down", resourceCulture);
+        }
+    }
+    internal static string setting_perf_keyboard_scale_up
+    {
+        get
+        {
+            return ResourceManager.GetString("setting_perf_keyboard_scale_up", resourceCulture);
+        }
+    }
     internal static string setting_perf_keyboard_scale_reset
     {
         get

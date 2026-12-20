@@ -1,6 +1,7 @@
 using System;
 
 using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 
 namespace MidiBard;
@@ -118,33 +119,109 @@ public static unsafe class Playlib
     public const float MinKeyboardScale = 0.05f;
     public const float MaxKeyboardScale = 3f;
 
-    // Reads the window scale of the currently open performance keyboard (Wide or mini).
+    private static ReadOnlySpan<byte> WideKeyboardName => "PerformanceModeWide"u8;
+    private static ReadOnlySpan<byte> MiniKeyboardName => "PerformanceMode"u8;
+
+    // Reads the scale of the performance keyboard: the open window (Wide or mini) when there is one, otherwise the
+    // value the game saved for it (AddonConfig), so it can be read without being in performance mode.
+    // False when the keyboard is closed and the game has no saved value (never opened on this character).
     public static bool TryGetKeyboardScale(out float scale)
     {
-        if (!TryGetPerformanceWindow(out _, out var addon))
+        if (TryGetPerformanceWindow(out _, out var addon))
         {
-            scale = DefaultKeyboardScale;
-            return false;
+            scale = addon->Scale;
+            return true;
         }
 
-        scale = addon->Scale;
-        return true;
+        var entry = GetKeyboardConfigEntry(WideKeyboardName);
+        if (entry == null)
+            entry = GetKeyboardConfigEntry(MiniKeyboardName);
+        if (entry != null)
+        {
+            scale = entry->Scale;
+            return true;
+        }
 
-        // Alternative: read the persisted value from AddonConfig
-        // Requires: using FFXIVClientStructs.FFXIV.Client.UI.Misc;
-        //   TryGetPerformanceWindow(out var miniMode, out _);
-        //   var entry = AddonConfig.Instance()->GetConfigEntryByAddonName(miniMode ? "PerformanceMode" : "PerformanceModeWide");
-        //   if (entry != null && entry->HasValue)
-        //       scale = entry->Scale;
+        scale = DefaultKeyboardScale;
+        return false;
     }
 
-    // Sets the window scale of the currently open performance keyboard; the game persists it.
+    // Sets the scale of both performance keyboards (Wide and mini). The open one changes at once; the closed one
+    // gets the value in the game's saved window settings (AddonConfig), which the game applies when it opens.
+    // False when nothing could be set: the keyboard is closed and the game has no saved value for it.
     public static bool SetKeyboardScale(float scale)
     {
-        if (!TryGetPerformanceWindow(out _, out var addon))
+        scale = Math.Clamp(scale, MinKeyboardScale, MaxKeyboardScale);
+        var set = false;
+
+        var openAddon = TryGetPerformanceWindow(out _, out var addon) ? addon : null;
+        if (openAddon != null)
+        {
+            openAddon->SetScale(scale, true);
+            set = true;
+        }
+
+        set |= SetKeyboardConfigScale(WideKeyboardName, scale, openAddon);
+        set |= SetKeyboardConfigScale(MiniKeyboardName, scale, openAddon);
+        return set;
+    }
+
+    // The game's "Assign all notes to keyboard" performance setting: on, the keyboard is the full one
+    // (PerformanceModeWide); off, the one-octave mini one (PerformanceMode).
+    public static bool TryGetKeyboardWideMode(out bool wide)
+    {
+        var module = GetPerformanceModule();
+        wide = module != null && module->Settings1.HasFlag(PerformanceModule.PerformanceSetting1Flag.AssignAllNotesToKeyboard);
+        return module != null;
+    }
+
+    // Sets "Assign all notes to keyboard"; the game saves it and uses it the next time the keyboard opens
+    // (an open keyboard keeps its mode until then).
+    public static bool SetKeyboardWideMode(bool wide)
+    {
+        var module = GetPerformanceModule();
+        if (module == null)
             return false;
 
-        addon->SetScale(Math.Clamp(scale, MinKeyboardScale, MaxKeyboardScale), true);
+        const PerformanceModule.PerformanceSetting1Flag flag = PerformanceModule.PerformanceSetting1Flag.AssignAllNotesToKeyboard;
+        var settings = wide ? module->Settings1 | flag : module->Settings1 & ~flag;
+        if (settings == module->Settings1)
+            return true;
+
+        module->Settings1 = settings;
+        module->HasChanges = true;
+        return true;
+    }
+
+    private static PerformanceModule* GetPerformanceModule()
+    {
+        var uiModule = UIModule.Instance();
+        return uiModule == null ? null : uiModule->GetPerformanceModule();
+    }
+
+    // The game's saved window settings of a keyboard; null when it has none yet.
+    private static AddonConfigEntry* GetKeyboardConfigEntry(ReadOnlySpan<byte> addonName)
+    {
+        var config = AddonConfig.Instance();
+        if (config == null || !config->IsLoaded || config->ActiveDataSet == null)
+            return null;
+
+        var entry = config->GetConfigEntryByAddonName(addonName);
+        return entry != null && entry->HasValue ? entry : null;
+    }
+
+    private static bool SetKeyboardConfigScale(ReadOnlySpan<byte> addonName, float scale, AtkUnitBase* openAddon)
+    {
+        // the open keyboard saved its own value through SetScale
+        if (openAddon != null && GetAddon(addonName) == openAddon)
+            return false;
+
+        var entry = GetKeyboardConfigEntry(addonName);
+        if (entry == null)
+            return false;
+
+        entry->Scale = scale;
+        AddonConfig.Instance()->HasChanges = true;
         return true;
     }
 

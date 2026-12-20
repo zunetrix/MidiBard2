@@ -10,17 +10,13 @@ public enum IpcMessageType
     LoadPlaybackIndex,
 
     UpdateMidiFileConfig,
-    UpdateEnsembleMember,
     MidiEvent,
     SetInstrument,
-    EnsembleStartTime,
     UpdateDefaultPerformer,
 
     SetOption,
     ShowWindow,
     SyncAllSettings,
-    Object,
-    SyncPlayStatus,
     PlaybackSpeed,
     GlobalTranspose,
     MoveToTime,
@@ -37,14 +33,6 @@ public enum IpcMessageType
     ArmHeartbeatSync,
 
     ChangelogSeen,
-}
 
-enum PlaylistOperation
-{
-    SyncAll = 1,
-    AddIndex,
-    CloneIndex,
-    RemoveIndex,
-    ReorderIndex,
-    RenameIndex,
+    KeyboardSettings,
 }

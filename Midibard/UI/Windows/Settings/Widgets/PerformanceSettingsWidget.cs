@@ -5,6 +5,7 @@ using System.Linq;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.Components;
 using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
@@ -376,20 +377,30 @@ internal sealed class PerformanceSettingsWidget : Widget
 
     #endregion
 
-    // Scale of the in-game performance keyboard addon. Read live from the game, which persists the value itself.
-    private static void DrawKeyboardScale()
+    // Scale and mode (Wide/mini) of the in-game performance keyboard. Changes here apply to this client only; the
+    // "apply to all clients" button sends the current values to the others. Read live from the game, which persists
+    // them itself; with the keyboard closed the scale is read from and written to the game's saved window settings.
+    private void DrawKeyboardScale()
     {
         ImGui.Text(Language.setting_perf_keyboard_scale);
 
         var available = Playlib.TryGetKeyboardScale(out var scale);
         using (ImRaii.Disabled(!available))
         {
+            if (ImUi.IconButton(FontAwesomeIcon.Minus, "##KeyboardScaleDown", string.Format(Language.setting_perf_keyboard_scale_down, KeyboardScaleStep)))
+                StepKeyboardScale(scale, -KeyboardScaleStep);
+
+            ImGui.SameLine();
             ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
             if (ImGui.SliderFloat("##KeyboardScale", ref scale, Playlib.MinKeyboardScale, Playlib.MaxKeyboardScale, "%.2f"))
                 Playlib.SetKeyboardScale(scale);
             if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
                 Playlib.SetKeyboardScale(Playlib.DefaultKeyboardScale);
             ImUi.ToolTip(available ? Language.setting_perf_keyboard_scale_tooltip : Language.setting_perf_keyboard_scale_unavailable);
+
+            ImGui.SameLine();
+            if (ImUi.IconButton(FontAwesomeIcon.Plus, "##KeyboardScaleUp", string.Format(Language.setting_perf_keyboard_scale_up, KeyboardScaleStep)))
+                StepKeyboardScale(scale, KeyboardScaleStep);
 
             ImGui.SameLine();
             if (ImUi.IconButton(FontAwesomeIcon.Undo, "##ResetKeyboardScale", Language.setting_perf_keyboard_scale_reset))
@@ -401,5 +412,29 @@ internal sealed class PerformanceSettingsWidget : Widget
             ImGui.SameLine();
             ImUi.HelpMarker(Language.setting_perf_keyboard_scale_unavailable);
         }
+
+        var modeAvailable = Playlib.TryGetKeyboardWideMode(out var wide);
+        if (modeAvailable)
+        {
+            if (ImGui.Checkbox(Language.setting_perf_keyboard_wide, ref wide))
+                Playlib.SetKeyboardWideMode(wide);
+            ImUi.ToolTip(Language.setting_perf_keyboard_wide_tooltip);
+        }
+
+        using (ImRaii.Disabled(!available && !modeAvailable))
+        {
+            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.SyncAlt, Language.setting_perf_keyboard_apply_all))
+                IpcProvider.SyncKeyboardSettings(available ? scale : null, modeAvailable ? wide : null);
+        }
+        ImUi.ToolTip(Language.setting_perf_keyboard_apply_all_tooltip);
+    }
+
+    private const float KeyboardScaleStep = 0.05f;
+
+    // One step of the - / + buttons, rounded to the step so repeated clicks land on 0.05 multiples.
+    private static void StepKeyboardScale(float scale, float delta)
+    {
+        var stepped = MathF.Round((scale + delta) / KeyboardScaleStep) * KeyboardScaleStep;
+        Playlib.SetKeyboardScale(Math.Clamp(stepped, Playlib.MinKeyboardScale, Playlib.MaxKeyboardScale));
     }
 }

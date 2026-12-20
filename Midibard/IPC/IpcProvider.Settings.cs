@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MidiBard.Managers;
 
 namespace MidiBard.Ipc;
@@ -11,6 +13,19 @@ internal partial class IpcProvider
     public void SyncChangelogSeen(string version)
     {
         var message = IpcMessage.Create(IpcMessageType.ChangelogSeen, version).Serialize();
+        _bus.Broadcast(message, includeSelf: false);
+    }
+
+    /// <summary>
+    /// The performance keyboard scale and mode (Wide or mini), to every client on this PC: the "apply to all clients"
+    /// button of Settings > Performance is an explicit request, so it is sent with or without Sync Clients.
+    /// A null value is left as it is on the other clients.
+    /// </summary>
+    public void SyncKeyboardSettings(float? scale, bool? wide)
+    {
+        var message = IpcMessage.Create(IpcMessageType.KeyboardSettings,
+            scale?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            wide?.ToString() ?? string.Empty).Serialize();
         _bus.Broadcast(message, includeSelf: false);
     }
 

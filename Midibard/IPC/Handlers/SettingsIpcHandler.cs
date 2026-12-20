@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using MidiBard.Control.MidiControl;
 using MidiBard.Managers;
 
@@ -56,6 +58,22 @@ internal sealed partial class SettingsIpcHandler : IIpcHandler
     private void HandleSetOption(IpcMessage message)
     {
         DalamudApi.GameConfig.System.Set(message.StringData[0], uint.Parse(message.StringData[1]));
+    }
+
+    [IpcHandle(IpcMessageType.KeyboardSettings)]
+    private void HandleKeyboardSettings(IpcMessage message)
+    {
+        float? scale = float.TryParse(message.StringData[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedScale) ? parsedScale : null;
+        bool? wide = bool.TryParse(message.StringData[1], out var parsedWide) ? parsedWide : null;
+        // the scale changes an open keyboard at once, otherwise it is saved for the next time it opens;
+        // the mode always shows the next time the keyboard opens
+        DalamudApi.Framework.RunOnTick(() =>
+        {
+            if (wide is { } w)
+                Playlib.SetKeyboardWideMode(w);
+            if (scale is { } s)
+                Playlib.SetKeyboardScale(s);
+        });
     }
 
     [IpcHandle(IpcMessageType.ShowWindow)]

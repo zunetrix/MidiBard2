@@ -249,14 +249,32 @@ internal partial class MidiEditorWindow
         var fullWidth = ImGui.GetContentRegionAvail().X;
         var height = ImGui.GetFrameHeight();
         var sp = ImGui.GetStyle().ItemSpacing.X;
-        var buttonsWidth = ImUi.GetIconButtonWidth(FontAwesomeIcon.SearchMinus) + ImUi.GetIconButtonWidth(FontAwesomeIcon.SearchPlus)
-                           + ImUi.GetIconButtonWidth(FontAwesomeIcon.ArrowsAltH) + sp * 3f;
+        var buttonsWidth = ImUi.GetIconButtonWidth(FontAwesomeIcon.ArrowsAltV) + ImUi.GetIconButtonWidth(FontAwesomeIcon.SearchMinus) + ImUi.GetIconButtonWidth(FontAwesomeIcon.SearchPlus)
+                           + ImUi.GetIconButtonWidth(FontAwesomeIcon.ArrowsAltH) + sp * 4f;
         var width = fullWidth - buttonsWidth;
 
         if (width >= 20f)
             DrawLaneRulerLabels(pos, width, height);
 
         ImGui.SetCursorScreenPos(new Vector2(pos.X + MathF.Max(0f, width) + sp, pos.Y));
+        using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonBlueNormal, _trackLaneHeight > 0f))
+        {
+            if (ImUi.IconButton(FontAwesomeIcon.ArrowsAltV, "##laneHeight", MidiEditorOperationHelp.LaneHeight))
+                ImGui.OpenPopup("##laneHeightPopup");
+        }
+        using (var popup = ImRaii.Popup("##laneHeightPopup"))
+        {
+            if (popup)
+            {
+                ImGui.TextDisabled("Lane height");
+                foreach (var (label, laneHeight) in TrackLaneHeights)
+                {
+                    if (ImGui.Selectable(label, _trackLaneHeight == laneHeight))
+                        SetTrackLaneHeight(laneHeight);
+                }
+            }
+        }
+        ImGui.SameLine();
         using (ImRaii.Disabled(_laneZoom <= 1f))
         {
             if (ImUi.IconButton(FontAwesomeIcon.SearchMinus, "##laneZoomOut", MidiEditorOperationHelp.LaneZoomOut))

@@ -25,6 +25,14 @@ internal partial class MidiEditorWindow
         ("Extra Large", 108f),
     ];
 
+    /// <summary>Sets and saves the lane height (unscaled px; 0 = Auto). View menu and the button over the lanes.</summary>
+    private void SetTrackLaneHeight(float height)
+    {
+        _trackLaneHeight = height;
+        Config.MidiEditor.TrackLaneHeight = height;
+        Config.PersistViewSettings();
+    }
+
     private void DrawEditorPanels(Vector2 available)
     {
         if (available.X <= 0f || available.Y <= 0f)

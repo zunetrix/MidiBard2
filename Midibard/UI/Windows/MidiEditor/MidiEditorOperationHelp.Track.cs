@@ -51,6 +51,9 @@ internal static partial class MidiEditorOperationHelp
     public const string LaneZoomOut =
         "Zoom the lanes out (Ctrl + wheel over a lane).";
 
+    public const string LaneHeight =
+        "Lane height: how tall each track's lane is (Auto: the row's own height).";
+
     public const string LaneFitSong =
         "Fit the whole song in the lanes.";
 

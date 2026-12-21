@@ -446,11 +446,7 @@ internal partial class MidiEditorWindow
             foreach (var (label, height) in TrackLaneHeights)
             {
                 if (ImGui.MenuItem(label, string.Empty, _trackLaneHeight == height))
-                {
-                    _trackLaneHeight = height;
-                    settings.TrackLaneHeight = height;
-                    Config.PersistViewSettings();
-                }
+                    SetTrackLaneHeight(height);
             }
 
             ImGui.EndMenu();

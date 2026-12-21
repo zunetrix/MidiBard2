@@ -324,7 +324,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
                 _config.LiveComputerKeys = null;
                 _config.LiveOctaveDownKey = LiveComputerKeyboard.DefaultOctaveDownKey;
                 _config.LiveOctaveUpKey = LiveComputerKeyboard.DefaultOctaveUpKey;
-                _config.SaveInBackground();
+                _live.SavePresets(); // saves and sends them to the other clients
             }
         }
         ImGui.SameLine();
@@ -336,7 +336,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
                 _config.LiveComputerKeys = [];
                 _config.LiveOctaveDownKey = 0;
                 _config.LiveOctaveUpKey = 0;
-                _config.SaveInBackground();
+                _live.SavePresets(); // saves and sends them to the other clients
             }
         }
         ImGui.SameLine();
@@ -469,7 +469,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         if (octave < 0) _config.LiveOctaveDownKey = vk;
         if (octave > 0) _config.LiveOctaveUpKey = vk;
 
-        _config.SaveInBackground();
+        _live.SavePresets(); // saves and sends them to the other clients
         ImGui.CloseCurrentPopup();
     }
 

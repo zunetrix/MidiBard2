@@ -64,6 +64,12 @@ public class LivePresetsInfo
 {
     public List<LiveRoutingPreset> Presets = new();
     public string Selected = string.Empty;
+
+    // The computer keyboard keys, sent with the presets (false from a client that predates them: keep ours)
+    public bool HasComputerKeys;
+    public List<LiveComputerKey>? ComputerKeys;
+    public int OctaveDownKey;
+    public int OctaveUpKey;
 }
 
 /// <summary>

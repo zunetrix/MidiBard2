@@ -91,16 +91,26 @@ internal sealed class LiveInputService : IDisposable
         {
             Presets = _config.LiveRoutingPresets.ConvertAll(p => p.Clone()),
             Selected = _config.LiveSelectedPreset,
+            HasComputerKeys = true,
+            ComputerKeys = _config.LiveComputerKeys?.ConvertAll(k => new LiveComputerKey { Vk = k.Vk, Semitone = k.Semitone }),
+            OctaveDownKey = _config.LiveOctaveDownKey,
+            OctaveUpKey = _config.LiveOctaveUpKey,
         });
     }
 
-    /// <summary>Presets edited on another client: replaces this client's copy (the sender saved them).</summary>
+    /// <summary>Presets (and computer keyboard keys) edited on another client: replaces this client's copy (the sender saved them).</summary>
     public void ApplyRemotePresets(LivePresetsInfo presets)
     {
         _ = DalamudApi.Framework.RunOnFrameworkThread(() =>
         {
             _config.LiveRoutingPresets = presets.Presets ?? new();
             _config.LiveSelectedPreset = presets.Selected ?? string.Empty;
+            if (presets.HasComputerKeys)
+            {
+                _config.LiveComputerKeys = presets.ComputerKeys;
+                _config.LiveOctaveDownKey = presets.OctaveDownKey;
+                _config.LiveOctaveUpKey = presets.OctaveUpKey;
+            }
         });
     }
 

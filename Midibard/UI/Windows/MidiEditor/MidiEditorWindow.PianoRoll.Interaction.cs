@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
@@ -367,16 +368,18 @@ internal partial class MidiEditorWindow
             noteDelta = 0;
         var edits = new List<NoteEditOperation>();
 
+        // Every selected note moves by the same ticks: those of the grabbed note, snapped. Snapping each note on its
+        // own moved the off-grid ones to different lines and broke the spacing of the selection.
+        long earliest = _preDragSnapshot.Count > 0 ? _preDragSnapshot.Values.Min(s => (long)s.tick) : 0;
+        long deltaTicks = Math.Max(-earliest, AnchoredDragDeltaTicks(AnchorTick(s => s.tick), deltaSeconds, tmap));
+
         foreach (var (idx, snap) in _preDragSnapshot)
         {
             if ((uint)idx >= (uint)events.Count) continue;
             var noteKey = TryCreateNoteSelectionKey(events, idx);
             if (!noteKey.HasValue) continue;
 
-            double origSec = TimeConverter.ConvertTo<MetricTimeSpan>((long)snap.tick, tmap).TotalMicroseconds / 1_000_000.0;
-            double newSec = Math.Max(0.0, origSec + deltaSeconds);
-            long newTick = TimeConverter.ConvertFrom(new MetricTimeSpan((long)(newSec * 1_000_000.0)), tmap);
-            newTick = SnapTickToGrid(newTick, tmap);
+            long newTick = snap.tick + deltaTicks;
 
             int newPitch = Math.Clamp(snap.val1 + noteDelta, 0, 127);
 
@@ -437,6 +440,11 @@ internal partial class MidiEditorWindow
         double deltaSeconds = curSec - _dragOriginSeconds;
         var edits = new List<NoteEditOperation>();
 
+        // Like a move: every selected start (or end) changes by the same ticks, those of the grabbed note, snapped
+        long deltaTicks = fromStart
+            ? AnchoredDragDeltaTicks(AnchorTick(s => s.tick), deltaSeconds, tmap)
+            : AnchoredDragDeltaTicks(AnchorTick(s => s.tick + s.dur), deltaSeconds, tmap);
+
         foreach (var (idx, snap) in _preDragSnapshot)
         {
             if ((uint)idx >= (uint)events.Count) continue;
@@ -452,7 +460,7 @@ internal partial class MidiEditorWindow
                 long newStartTick = TimeConverter.ConvertFrom(new MetricTimeSpan((long)(newStartSec * 1_000_000.0)), tmap);
                 newStartTick = SnapTickToGrid(newStartTick, tmap);
                 long endTick = snap.tick + snap.dur;
-                newTick = Math.Clamp(newStartTick, 0, endTick - 1);
+                newTick = Math.Clamp(snap.tick + deltaTicks, 0, endTick - 1);
                 newDur = endTick - newTick;
             }
             else
@@ -463,7 +471,7 @@ internal partial class MidiEditorWindow
                 long newEndTick = TimeConverter.ConvertFrom(new MetricTimeSpan((long)(newEndSec * 1_000_000.0)), tmap);
                 newEndTick = SnapTickToGrid(newEndTick, tmap);
                 newTick = snap.tick;
-                newDur = Math.Max(1, newEndTick - snap.tick);
+                newDur = Math.Max(1, snap.dur + deltaTicks);
             }
 
             if (newTick == snap.tick && newDur == snap.dur)
@@ -539,6 +547,32 @@ internal partial class MidiEditorWindow
         return editableEvent.NoteOffSource != null && editableEvent.Source.Event is NoteOnEvent
             ? NoteSelectionKey.FromEvent(eventIndex, editableEvent)
             : null;
+    }
+
+    /// <summary>
+    /// The tick of the grabbed note picked by <paramref name="selector"/> (start or end), before the drag; the earliest
+    /// selected note when the grabbed one is not in the selection.
+    /// </summary>
+    private long AnchorTick(Func<(int tick, int val1, int val2, int dur), long> selector)
+    {
+        if (_preDragSnapshot.TryGetValue(_dragAnchorIdx, out var anchor))
+            return selector(anchor);
+        return _preDragSnapshot.Count > 0 ? _preDragSnapshot.Values.Min(selector) : 0;
+    }
+
+    /// <summary>
+    /// How many ticks the drag moves <paramref name="anchorTick"/>: the mouse delta in seconds, then snapped to the grid
+    /// (when on). No mouse movement is no change, even for a note off the grid.
+    /// </summary>
+    private long AnchoredDragDeltaTicks(long anchorTick, double deltaSeconds, TempoMap tmap)
+    {
+        if (deltaSeconds == 0)
+            return 0;
+
+        double anchorSec = TimeConverter.ConvertTo<MetricTimeSpan>(anchorTick, tmap).TotalMicroseconds / 1_000_000.0;
+        double newSec = Math.Max(0.0, anchorSec + deltaSeconds);
+        long newTick = TimeConverter.ConvertFrom(new MetricTimeSpan((long)(newSec * 1_000_000.0)), tmap);
+        return SnapTickToGrid(newTick, tmap) - anchorTick;
     }
 
     /// <summary>

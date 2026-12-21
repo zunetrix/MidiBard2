@@ -142,6 +142,8 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
     private EditorDragMode _editorDragMode = EditorDragMode.None;
     private double _dragOriginSeconds;
     private float _dragOriginNoteOffset;
+    // the note grabbed by a move/resize: the selection follows its (snapped) delta
+    private int _dragAnchorIdx = -1;
     private bool _resizeFromStart;
     private readonly Dictionary<int, (int tick, int val1, int val2, int dur)> _preDragSnapshot = new();
     private Vector2 _boxSelectA;

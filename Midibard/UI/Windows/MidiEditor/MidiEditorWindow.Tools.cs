@@ -87,6 +87,7 @@ internal partial class MidiEditorWindow
                 }
                 SnapshotPreDragState();
                 BeginEditorCommandGesture();
+                _dragAnchorIdx = hitIdx;
                 _dragOriginSeconds = ctx.ScreenXToTime(mousePos.X);
                 _dragOriginNoteOffset = ctx.View.TopNote - (mousePos.Y - ctx.Y) / ctx.View.NoteHeight;
                 _editorDragMode = EditorDragMode.Move;
@@ -100,6 +101,7 @@ internal partial class MidiEditorWindow
                 }
                 SnapshotPreDragState();
                 BeginEditorCommandGesture();
+                _dragAnchorIdx = hitIdx;
                 _dragOriginSeconds = ctx.ScreenXToTime(mousePos.X);
                 _resizeFromStart = action == EditorToolAction.ResizeStart;
                 _editorDragMode = EditorDragMode.Resize;

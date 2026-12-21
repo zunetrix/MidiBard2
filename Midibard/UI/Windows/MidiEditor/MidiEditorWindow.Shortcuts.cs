@@ -3,8 +3,6 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 
-using ZuneCommon.Ui;
-
 namespace MidiBard;
 
 /// <summary>The keyboard shortcuts window (Help > Keyboard Shortcuts, the keyboard button of the top bar, F1).</summary>

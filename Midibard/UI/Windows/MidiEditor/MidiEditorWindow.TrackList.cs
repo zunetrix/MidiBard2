@@ -8,9 +8,10 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
+using Melanchall.DryWetMidi.Interaction;
+
 using MidiBard.Control.MidiControl.Editing;
 using MidiBard.Control.MidiControl.Editing.Commands.Track;
-using Melanchall.DryWetMidi.Interaction;
 using MidiBard.Util;
 
 namespace MidiBard;

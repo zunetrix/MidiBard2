@@ -5,9 +5,6 @@ using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
 
-using FFXIVClientStructs.FFXIV.Client.System.Input;
-using FFXIVClientStructs.FFXIV.Client.UI;
-
 using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Interaction;
 

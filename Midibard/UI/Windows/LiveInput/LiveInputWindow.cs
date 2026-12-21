@@ -13,15 +13,14 @@ using Dalamud.Interface.Windowing;
 using Melanchall.DryWetMidi.Common;
 using Melanchall.DryWetMidi.Core;
 
+using MidiBard.Control;
 using MidiBard.Extensions.DryWetMidi;
 using MidiBard.LiveInput;
-using MidiBard.Control;
 using MidiBard.Managers;
 using MidiBard.Structs;
 using MidiBard.Util;
 
 using ZuneCommon.Peers;
-using ZuneCommon.Ui;
 
 namespace MidiBard;
 

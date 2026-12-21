@@ -205,7 +205,6 @@ public sealed class Plugin : IAsyncDalamudPlugin
         RegisterWindow<TrackAssignmentRulesWindow>();
         RegisterWindow<BardMusicLibraryWindow>();
         RegisterWindow<ExportWindow>();
-        RegisterWindow<BackupWindow>();
         RegisterWindow<BulkReplaceWindow>();
         RegisterWindow<DebugWindow>();
         RegisterWindow<InstrumentCompensationWindow>();

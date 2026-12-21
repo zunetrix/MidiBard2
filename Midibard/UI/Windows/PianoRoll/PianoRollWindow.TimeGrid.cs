@@ -21,6 +21,7 @@ internal partial class PianoRollWindow
         float PixelsPerSecond,
         float RollX,
         BeatSubdivision BeatDivision,
+        bool NoteValueGrid,
         bool ShowSeconds)
     {
         public bool Matches(in TimeGridCacheKey other) =>
@@ -30,10 +31,45 @@ internal partial class PianoRollWindow
             && Math.Abs(PixelsPerSecond - other.PixelsPerSecond) <= 0.01f
             && Math.Abs(RollX - other.RollX) <= 0.5f
             && BeatDivision == other.BeatDivision
+            && NoteValueGrid == other.NoteValueGrid
             && ShowSeconds == other.ShowSeconds;
     }
 
     private readonly record struct TimeGridLine(double TimeSeconds, bool IsBar, bool IsBeat, bool IsSub, string? Label);
+
+    /// <summary>
+    /// The lines of one bar on a note-value grid: beat lines at the beats, sub lines every <paramref name="step"/> ticks
+    /// from the bar start (those on a beat are drawn as the beat).
+    /// </summary>
+    private static void AddNoteValueGridLines(List<TimeGridLine> lines, TempoMap tempoMap, int bar, long barTicks,
+        long step, long endTicks, double viewStart, double viewEnd)
+    {
+        long nextBarTicks = TimeConverter.ConvertFrom(new BarBeatTicksTimeSpan(bar + 1, 0), tempoMap);
+        var beatTicks = new HashSet<long>();
+        var timeSignature = tempoMap.GetTimeSignatureAtTime(TimeConverter.ConvertTo<MetricTimeSpan>(barTicks, tempoMap));
+        for (int beat = 1; beat < timeSignature.Numerator; beat++)
+        {
+            long t = TimeConverter.ConvertFrom(new BarBeatTicksTimeSpan(bar, beat), tempoMap);
+            if (t > endTicks) break;
+            beatTicks.Add(t);
+            double sec = TimeConverter.ConvertTo<MetricTimeSpan>(t, tempoMap).TotalMicroseconds / 1_000_000.0;
+            if (sec >= viewStart && sec <= viewEnd)
+                lines.Add(new TimeGridLine(sec, false, true, false, null));
+        }
+
+        // A very fine grid zoomed far out would add thousands of lines a bar: skip the subs then (beats and bars stay)
+        if ((nextBarTicks - barTicks) / step > 512)
+            return;
+
+        for (long t = barTicks + step; t < nextBarTicks && t <= endTicks; t += step)
+        {
+            if (beatTicks.Contains(t)) continue;
+            double sec = TimeConverter.ConvertTo<MetricTimeSpan>(t, tempoMap).TotalMicroseconds / 1_000_000.0;
+            if (sec < viewStart) continue;
+            if (sec > viewEnd) break;
+            lines.Add(new TimeGridLine(sec, false, false, true, null));
+        }
+    }
 
     internal void DrawTimeGrid(PianoRenderContext ctx, TempoMap? tempoMap, PianoRollState state)
     {
@@ -47,6 +83,7 @@ internal partial class PianoRollWindow
             view.PixelsPerSecond,
             ctx.RollX,
             state.BeatDivision,
+            state.NoteValueGrid,
             state.ShowSeconds);
         if (_gridCacheKey is not { } cached || !cached.Matches(key))
         {
@@ -84,7 +121,10 @@ internal partial class PianoRollWindow
             if (barSeconds >= viewStart)
                 lines.Add(new TimeGridLine(barSeconds, true, false, false, (currentBar + 1).ToString()));
 
-            if (state.BeatDivision != BeatSubdivision.Bars)
+            long? noteStep = state.NoteValueStepTicks(tempoMap);
+            if (noteStep is { } noteStepTicks && state.BeatDivision != BeatSubdivision.Bars)
+                AddNoteValueGridLines(lines, tempoMap, currentBar, barTicks, noteStepTicks, endTicks, viewStart, viewEnd);
+            else if (state.BeatDivision != BeatSubdivision.Bars)
             {
                 var timeSignature = tempoMap.GetTimeSignatureAtTime(barMetric);
                 int beatsPerBar = timeSignature.Numerator;

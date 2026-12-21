@@ -133,6 +133,8 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
         ShowLeftPanel = false,
         ShowSeconds = true,
         PanMode = false, // the editor uses mouse tools (MidiEditorWindow.Tools.cs)
+        NoteValueGrid = true, // "1/16" is a sixteenth note in any time signature
+        BeatDivision = BeatSubdivision.Sixteenth,
     };
 
     // Piano roll interaction state
@@ -710,6 +712,9 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
             var nextBarTick = TimeConverter.ConvertFrom(new BarBeatTicksTimeSpan(bar + 1, 0), tmap);
             return Math.Max(1, nextBarTick - barTick);
         }
+
+        if (_previewState.NoteValueStepTicks(tmap) is { } noteStep)
+            return noteStep;
 
         var beatTick = TimeConverter.ConvertFrom(new BarBeatTicksTimeSpan(bar, beat), tmap);
         var beatMetric = TimeConverter.ConvertTo<MetricTimeSpan>(beatTick, tmap);

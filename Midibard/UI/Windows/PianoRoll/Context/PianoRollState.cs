@@ -134,6 +134,26 @@ public class PianoRollState
     /// <summary>Beat subdivision for grid display</summary>
     public BeatSubdivision BeatDivision { get; set; } = BeatSubdivision.Quarter;
 
+    /// <summary>
+    /// When true, <see cref="BeatDivision"/> from <see cref="BeatSubdivision.Half"/> up is a note value (1/N of a whole
+    /// note, counted from the bar start, whatever the time signature) instead of a fraction of the beat. The MIDI editor
+    /// uses it: a 1/16 grid is a sixteenth note in 4/4, 2/2 or 6/8 alike.
+    /// </summary>
+    public bool NoteValueGrid { get; set; }
+
+    /// <summary>
+    /// The grid step in ticks when <see cref="NoteValueGrid"/> applies (a note value), otherwise null (bars, beat or a
+    /// beat-relative grid).
+    /// </summary>
+    public long? NoteValueStepTicks(Melanchall.DryWetMidi.Interaction.TempoMap tempoMap)
+    {
+        if (!NoteValueGrid || (int)BeatDivision < (int)BeatSubdivision.Half)
+            return null;
+        if (tempoMap.TimeDivision is not Melanchall.DryWetMidi.Core.TicksPerQuarterNoteTimeDivision tpqn)
+            return null;
+        return Math.Max(1L, tpqn.TicksPerQuarterNote * 4L / (int)BeatDivision);
+    }
+
     /// <summary>When true, note moves/resizes snap to the active beat subdivision grid.</summary>
     public bool SnapToGrid { get; set; } = true;
 

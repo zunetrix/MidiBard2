@@ -20,13 +20,13 @@ internal partial class MidiEditorWindow
     [
         (BeatSubdivision.Bars, "Bar"),
         (BeatSubdivision.Beat, "Beat"),
-        (BeatSubdivision.Half, "1/2"),
-        (BeatSubdivision.Quarter, "1/4"),
-        (BeatSubdivision.Eighth, "1/8"),
-        (BeatSubdivision.Sixteenth, "1/16"),
-        (BeatSubdivision.ThirtySecond, "1/32"),
-        (BeatSubdivision.SixtyFourth, "1/64"),
-        (BeatSubdivision.OneTwentyEighth, "1/128"),
+        (BeatSubdivision.Half, "1/2 note"),
+        (BeatSubdivision.Quarter, "1/4 note"),
+        (BeatSubdivision.Eighth, "1/8 note"),
+        (BeatSubdivision.Sixteenth, "1/16 note"),
+        (BeatSubdivision.ThirtySecond, "1/32 note"),
+        (BeatSubdivision.SixtyFourth, "1/64 note"),
+        (BeatSubdivision.OneTwentyEighth, "1/128 note"),
     ];
 
     /// <summary>
@@ -134,7 +134,7 @@ internal partial class MidiEditorWindow
 
         var current = Array.FindIndex(GridOptions, o => o.Division == _previewState.BeatDivision);
         var preview = current >= 0 ? GridOptions[current].Label : "?";
-        ImGui.SetNextItemWidth(ImGui.CalcTextSize("1/128").X + ImGui.GetFrameHeight() + ImGui.GetStyle().FramePadding.X * 2f);
+        ImGui.SetNextItemWidth(ImGui.CalcTextSize("1/128 note").X + ImGui.GetFrameHeight() + ImGui.GetStyle().FramePadding.X * 2f);
         using (var combo = ImRaii.Combo("##gridDivision", preview))
         {
             if (combo)
@@ -167,21 +167,10 @@ internal partial class MidiEditorWindow
             "Open MIDI File", MidiOpenDialogExtensions,
             (result, paths) =>
             {
-                if (result == true && paths is { Length: > 0 })
+                if (result && paths.Count > 0)
                     OpenFile(paths[0]);
-            }, initDir, multiselect: true, filter: MidiBard.Playlist.Services.MidiFileService.NativeDialogFilter);
-        }
-        else
-        {
-            FileDialogService.FileDialogManager.OpenFileDialog(
-                "Open MIDI File", MidiOpenDialogExtensions,
-                (result, paths) =>
-                {
-                    if (result && paths.Count > 0)
-                        OpenFile(paths[0]);
-                },
-                1, initDir);
-        }
+            },
+            1, initDir);
     }
 
     private void SaveAsDialog()
@@ -262,21 +251,10 @@ internal partial class MidiEditorWindow
             "Merge MIDI File", MidiOpenDialogExtensions,
             (result, paths) =>
             {
-                if (result == true && paths is { Length: > 0 })
+                if (result && paths.Count > 0)
                     MergeSongFromFile(paths[0]);
-            }, initDir, multiselect: true, filter: MidiBard.Playlist.Services.MidiFileService.NativeDialogFilter);
-        }
-        else
-        {
-            FileDialogService.FileDialogManager.OpenFileDialog(
-                "Merge MIDI File", MidiOpenDialogExtensions,
-                (result, paths) =>
-                {
-                    if (result && paths.Count > 0)
-                        MergeSongFromFile(paths[0]);
-                },
-                1, initDir);
-        }
+            },
+            1, initDir);
     }
 
     private void MergeSongFromFile(string path)

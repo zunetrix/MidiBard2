@@ -455,21 +455,12 @@ internal partial class MidiEditorWindow
             long newDur;
             if (fromStart)
             {
-                double origStartSec = TimeConverter.ConvertTo<MetricTimeSpan>((long)snap.tick, tmap).TotalMicroseconds / 1_000_000.0;
-                double newStartSec = Math.Max(0.0, origStartSec + deltaSeconds);
-                long newStartTick = TimeConverter.ConvertFrom(new MetricTimeSpan((long)(newStartSec * 1_000_000.0)), tmap);
-                newStartTick = SnapTickToGrid(newStartTick, tmap);
                 long endTick = snap.tick + snap.dur;
                 newTick = Math.Clamp(snap.tick + deltaTicks, 0, endTick - 1);
                 newDur = endTick - newTick;
             }
             else
             {
-                double origStartSec = TimeConverter.ConvertTo<MetricTimeSpan>((long)snap.tick, tmap).TotalMicroseconds / 1_000_000.0;
-                double origEndSec = TimeConverter.ConvertTo<MetricTimeSpan>((long)(snap.tick + snap.dur), tmap).TotalMicroseconds / 1_000_000.0;
-                double newEndSec = Math.Max(origStartSec + 0.01, origEndSec + deltaSeconds);
-                long newEndTick = TimeConverter.ConvertFrom(new MetricTimeSpan((long)(newEndSec * 1_000_000.0)), tmap);
-                newEndTick = SnapTickToGrid(newEndTick, tmap);
                 newTick = snap.tick;
                 newDur = Math.Max(1, snap.dur + deltaTicks);
             }
@@ -596,6 +587,23 @@ internal partial class MidiEditorWindow
         {
             long nextBarTick = TimeConverter.ConvertFrom(new BarBeatTicksTimeSpan(bar + 1, 0), tmap);
             return (tick - barTick <= nextBarTick - tick) ? barTick : nextBarTick;
+        }
+
+        // Note-value grid: steps of 1/N note (or the tuplet in its place) from the bar start, never past the next bar
+        if (_previewState.NoteValueStepTicks(tmap) is { } noteStep)
+        {
+            double noteStepD = noteStep;
+            if (_previewState.SnapUseTuplet
+                && _previewState.SnapTupletNotes > 0
+                && _previewState.SnapTupletSpaceOf > 0)
+                noteStepD = noteStepD * _previewState.SnapTupletSpaceOf / _previewState.SnapTupletNotes;
+            if (noteStepD < 1) return tick;
+
+            long nextBar = TimeConverter.ConvertFrom(new BarBeatTicksTimeSpan(bar + 1, 0), tmap);
+            long snapped = barTick + (long)Math.Round(Math.Round((tick - barTick) / noteStepD) * noteStepD);
+            if (Math.Abs(nextBar - tick) <= Math.Abs(snapped - tick) || snapped > nextBar)
+                snapped = nextBar;
+            return Math.Max(0, snapped);
         }
 
         long beatTick = TimeConverter.ConvertFrom(new BarBeatTicksTimeSpan(bar, beat), tmap);

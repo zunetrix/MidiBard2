@@ -30,13 +30,30 @@ internal partial class MidiEditorWindow
     ];
 
     /// <summary>
-    /// One bar for the whole editor: undo/redo, transport, position, tempo and meter at the playhead, grid and
-    /// snap, and the mouse tools. File actions live in the File menu (Ctrl+O, Ctrl+S).
+    /// One bar for the whole editor: open/close/save, undo/redo, transport, position, tempo and meter at the
+    /// playhead, grid and snap, and the mouse tools. The other file actions live in the File menu.
     /// </summary>
     private void DrawTopBar()
     {
         var scale = ImGuiHelpers.GlobalScale;
         using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(4f * scale, 4f * scale));
+
+        if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##midiEdOpen", MidiEditorOperationHelp.OpenMidiFile))
+            OpenMidiFileDialog();
+        ImGui.SameLine();
+        using (ImRaii.Disabled(_file == null))
+        {
+            if (ImUi.IconButton(FontAwesomeIcon.FolderClosed, "##midiEdClose", Resources.Language.common_action_close))
+                CloseFile();
+        }
+        ImGui.SameLine();
+        using (ImRaii.Disabled(_file is not { IsDirty: true } || string.IsNullOrWhiteSpace(_file.FilePath)))
+        {
+            if (ImUi.IconButton(FontAwesomeIcon.Save, "##midiEdSave", MidiEditorOperationHelp.SaveMidiFile))
+                SaveMidiFile();
+        }
+
+        DrawTopBarSeparator();
 
         using (ImRaii.Disabled(_file == null || !_history.CanUndo))
         {

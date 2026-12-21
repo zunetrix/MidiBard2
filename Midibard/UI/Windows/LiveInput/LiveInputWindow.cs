@@ -350,11 +350,32 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
             AssignComputerKey(vk, semitone: null, octave: 1);
         ImGui.Separator();
 
-        using var child = ImRaii.Child("##LiveAssignNotes", ImGuiHelpers.ScaledVector2(140, 220));
-        for (var semitone = 0; semitone <= LiveComputerKeyboard.MaxSemitone; semitone++)
+        // One row per octave above the current one, the 12 notes across: the same C three times reads as three octaves
+        ImGui.TextDisabled("Note (from the C of the current octave)");
+        var cell = ImGuiHelpers.ScaledVector2(30, 0);
+        var octaves = LiveComputerKeyboard.MaxSemitone / 12;
+        for (var octave = 0; octave <= octaves; octave++)
         {
-            if (ImGui.Selectable($"{LiveComputerKeyboard.SemitoneName(semitone)}##LiveAssign{semitone}", current?.Semitone == semitone))
-                AssignComputerKey(vk, semitone, octave: 0);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(octave == 0 ? "Octave" : $"+{octave}");
+            for (var note = 0; note < 12; note++)
+            {
+                var semitone = octave * 12 + note;
+                if (semitone > LiveComputerKeyboard.MaxSemitone) break;
+                ImGui.SameLine(ImGuiHelpers.GlobalScale * 56 + note * (cell.X + ImGui.GetStyle().ItemSpacing.X));
+                var name = LiveComputerKeyboard.NoteName(semitone);
+                var usedBy = ComputerKeys.Where(k => k.Vk != vk && k.Semitone == semitone)
+                    .Select(k => KeyboardLayouts.LabelOf(k.Vk)).ToList();
+                var black = name.Length > 1;
+                using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Gray, black && current?.Semitone != semitone))
+                {
+                    if (ImGui.Selectable($"{name}##LiveAssign{semitone}", current?.Semitone == semitone, ImGuiSelectableFlags.None, cell))
+                        AssignComputerKey(vk, semitone, octave: 0);
+                }
+                ImUi.ToolTip(usedBy.Count > 0
+                    ? $"{LiveComputerKeyboard.SemitoneName(semitone)} (also on {string.Join(", ", usedBy)})"
+                    : LiveComputerKeyboard.SemitoneName(semitone));
+            }
         }
     }
 

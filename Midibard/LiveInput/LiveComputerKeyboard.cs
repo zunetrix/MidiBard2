@@ -40,6 +40,9 @@ internal static class LiveComputerKeyboard
 
     private static readonly string[] Names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
+    /// <summary>The note's name without the octave: "C", "F#".</summary>
+    public static string NoteName(int semitone) => Names[semitone % 12];
+
     /// <summary>"C", "F#", "D +1" (one octave above the current one).</summary>
     public static string SemitoneName(int semitone) =>
         semitone < 12 ? Names[semitone % 12] : $"{Names[semitone % 12]} +{semitone / 12}";

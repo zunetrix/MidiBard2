@@ -273,9 +273,6 @@ MIDIBARD只會演奏被選中的音軌
     <data name="main_btn_visualizer_follow_playback" xml:space="preserve">
         <value>視覺化視窗時間軸跟隨目前播放進度</value>
     </data>
-    <data name="setting_general_w32_file_dialog" xml:space="preserve">
-        <value>使用 Win32 檔案對話方塊</value>
-    </data>
     <data name="setting_perf_tone_mode" xml:space="preserve">
         <value>吉他音色模式</value>
     </data>

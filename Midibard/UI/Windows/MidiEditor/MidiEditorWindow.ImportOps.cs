@@ -15,10 +15,8 @@ namespace MidiBard;
 internal partial class MidiEditorWindow
 {
     private const string ImportPopupStateKey = "import.options.popup";
-    private const string MidiOpenDialogExtensions = ".mid,.midi,.smf,.rmid,.rmidi,.riff,.rmi,.kar,.mmsong";
+    private const string MidiOpenDialogExtensions = ".mid,.midi,.smf,.rmid,.rmidi,.riff,.rmi,.kar";
     private const string GuitarTabOpenDialogExtensions = ".gp,.gp3,.gp4,.gp5,.gpx";
-    private const string GuitarTabOpenDialogWin32Filter =
-        "Guitar Pro files (*.gp;*.gp3;*.gp4;*.gp5;*.gpx)|*.gp;*.gp3;*.gp4;*.gp5;*.gpx";
 
     private static readonly string[] ImportTrimStartLabels =
     {
@@ -174,25 +172,14 @@ internal partial class MidiEditorWindow
     {
         var initDir = Config.lastOpenedFolderPath;
 
-        if (Config.useLegacyFileDialog)
-        {
-            ZuneCommon.Ui.NativeFileDialogs.OpenFile((result, path, paths) =>
+        FileDialogService.FileDialogManager.OpenFileDialog(
+            "Open MIDI File With Options", MidiOpenDialogExtensions,
+            (result, paths) =>
             {
-                if (result && !string.IsNullOrEmpty(path))
-                    OpenFileWithOptions(path, options);
-            }, initDir, multiselect: false, filter: MidiBard.Playlist.Services.MidiFileService.NativeDialogFilter);
-        }
-        else
-        {
-            FileDialogService.FileDialogManager.OpenFileDialog(
-                "Open MIDI File With Options", MidiOpenDialogExtensions,
-                (result, paths) =>
-                {
-                    if (result && paths.Count > 0)
-                        OpenFileWithOptions(paths[0], options);
-                },
-                1, initDir);
-        }
+                if (result && paths.Count > 0)
+                    OpenFileWithOptions(paths[0], options);
+            },
+            1, initDir);
     }
 
     private void OpenGuitarTabDialog()
@@ -202,35 +189,19 @@ internal partial class MidiEditorWindow
             RemoveNonLyricMetadata: true,
             RemoveSequencerSpecificEvents: true);
 
-        if (Config.useLegacyFileDialog)
-        {
-            ZuneCommon.Ui.NativeFileDialogs.OpenFile((result, path, paths) =>
+        FileDialogService.FileDialogManager.OpenFileDialog(
+            "Import Guitar Tab", GuitarTabOpenDialogExtensions,
+            (result, paths) =>
             {
-                if (result && !string.IsNullOrEmpty(path))
+                if (result && paths.Count > 0)
                 {
                     StartSourceImport(new MidiForgeSourceImportRequest(
-                        path,
+                        paths[0],
                         options,
                         MidiForgeImportSourceKind.LocalGuitarTab));
                 }
-            }, initDir, multiselect: false, filter: GuitarTabOpenDialogWin32Filter);
-        }
-        else
-        {
-            FileDialogService.FileDialogManager.OpenFileDialog(
-                "Import Guitar Tab", GuitarTabOpenDialogExtensions,
-                (result, paths) =>
-                {
-                    if (result && paths.Count > 0)
-                    {
-                        StartSourceImport(new MidiForgeSourceImportRequest(
-                            paths[0],
-                            options,
-                            MidiForgeImportSourceKind.LocalGuitarTab));
-                    }
-                },
-                1, initDir);
-        }
+            },
+            1, initDir);
     }
 
     private void OpenFileWithOptions(string path, MidiForgeImportOptions options)

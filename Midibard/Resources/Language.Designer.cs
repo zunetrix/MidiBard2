@@ -1001,14 +1001,6 @@ internal class Language
         }
     }
 
-    internal static string setting_general_w32_file_dialog
-    {
-        get
-        {
-            return ResourceManager.GetString("setting_general_w32_file_dialog", resourceCulture);
-        }
-    }
-
     internal static string setting_interface_hide_player_info
     {
         get
@@ -4694,13 +4686,6 @@ internal class Language
         get
         {
             return ResourceManager.GetString("tags_merge_add_mapping_help", resourceCulture);
-        }
-    }
-    internal static string setting_general_w32_file_dialog_tooltip
-    {
-        get
-        {
-            return ResourceManager.GetString("setting_general_w32_file_dialog_tooltip", resourceCulture);
         }
     }
     internal static string name_ref_window_title

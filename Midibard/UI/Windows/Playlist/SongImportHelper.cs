@@ -568,62 +568,24 @@ public class SongImportHelper
 
     /// <summary>
     /// Opens a file dialog and starts importing the selected MIDI files.
-    /// Handles both Win32 and ImGui dialog backends automatically.
     /// </summary>
     public async Task ShowAndImportFilesAsync(
         Func<string, TimeSpan, Task>? onSongImported = null)
     {
         CheckAndUpdateLastOpenedFolder(_config);
 
-        if (_config.useLegacyFileDialog)
-        {
-            await ShowAndImportFilesWin32Async(onSongImported);
-        }
-        else
-        {
-            await ShowAndImportFilesImGuiAsync(onSongImported);
-        }
+        await ShowAndImportFilesImGuiAsync(onSongImported);
     }
 
     /// <summary>
     /// Opens a folder dialog and starts importing MIDI files from the selected folder.
-    /// Handles both Win32 and ImGui dialog backends automatically.
     /// </summary>
     public async Task ShowAndImportFolderAsync(
         Func<string, TimeSpan, Task>? onSongImported = null)
     {
         CheckAndUpdateLastOpenedFolder(_config);
 
-        if (_config.useLegacyFileDialog)
-        {
-            await ShowAndImportFolderWin32Async(onSongImported);
-        }
-        else
-        {
-            await ShowAndImportFolderImGuiAsync(onSongImported);
-        }
-    }
-
-    private async Task ShowAndImportFilesWin32Async(
-        Func<string, TimeSpan, Task>? onSongImported)
-    {
-        var tcs = new TaskCompletionSource<bool>();
-
-        ZuneCommon.Ui.NativeFileDialogs.OpenFile((result, _, filePaths) =>
-        {
-            if (result == true && filePaths is { Length: > 0 })
-            {
-                StartImport(filePaths, onSongImported ?? EmptySongCallback);
-                _config.lastOpenedFolderPath = Path.GetDirectoryName(filePaths[0]) ?? _config.lastOpenedFolderPath;
-                tcs.TrySetResult(true);
-            }
-            else
-            {
-                tcs.TrySetResult(false);
-            }
-        }, _config.lastOpenedFolderPath, multiselect: true, filter: MidiFileService.NativeDialogFilter);
-
-        await tcs.Task;
+        await ShowAndImportFolderImGuiAsync(onSongImported);
     }
 
     private async Task ShowAndImportFilesImGuiAsync(
@@ -649,29 +611,6 @@ public class SongImportHelper
             },
             0,
             _config.lastOpenedFolderPath);
-
-        await tcs.Task;
-    }
-
-    private async Task ShowAndImportFolderWin32Async(
-        Func<string, TimeSpan, Task>? onSongImported)
-    {
-        var tcs = new TaskCompletionSource<bool>();
-
-        ZuneCommon.Ui.NativeFileDialogs.PickFolder((result, folderPath) =>
-        {
-            if (result == true && !string.IsNullOrWhiteSpace(folderPath) && Directory.Exists(folderPath))
-            {
-                var files = EnumerateMidiFiles(folderPath);
-                StartImport(files, onSongImported ?? EmptySongCallback);
-                _config.lastOpenedFolderPath = Directory.GetParent(folderPath)?.FullName ?? folderPath;
-                tcs.TrySetResult(true);
-            }
-            else
-            {
-                tcs.TrySetResult(false);
-            }
-        }, _config.lastOpenedFolderPath);
 
         await tcs.Task;
     }
@@ -741,9 +680,6 @@ public class SongImportHelper
         {
             CheckAndUpdateLastOpenedFolder(_config);
 
-            if (_config.useLegacyFileDialog)
-                return await GetMidiFilesFromFileDialogWin32Async();
-
             return await GetMidiFilesFromFileDialogImGuiAsync();
         }
         finally
@@ -763,35 +699,12 @@ public class SongImportHelper
         {
             CheckAndUpdateLastOpenedFolder(_config);
 
-            if (_config.useLegacyFileDialog)
-                return await GetMidiFilesFromFolderDialogWin32Async();
-
             return await GetMidiFilesFromFolderDialogImGuiAsync();
         }
         finally
         {
             _isDialogPending = false;
         }
-    }
-
-    private async Task<IEnumerable<string>?> GetMidiFilesFromFileDialogWin32Async()
-    {
-        var tcs = new TaskCompletionSource<IEnumerable<string>?>();
-
-        ZuneCommon.Ui.NativeFileDialogs.OpenFile((result, _, filePaths) =>
-        {
-            if (result == true && filePaths is { Length: > 0 })
-            {
-                _config.lastOpenedFolderPath = Path.GetDirectoryName(filePaths[0]) ?? _config.lastOpenedFolderPath;
-                tcs.TrySetResult(filePaths);
-            }
-            else
-            {
-                tcs.TrySetResult(null);
-            }
-        }, _config.lastOpenedFolderPath, multiselect: true, filter: MidiFileService.NativeDialogFilter);
-
-        return await tcs.Task;
     }
 
     private async Task<IEnumerable<string>?> GetMidiFilesFromFileDialogImGuiAsync()
@@ -815,27 +728,6 @@ public class SongImportHelper
             },
             0,
             _config.lastOpenedFolderPath);
-
-        return await tcs.Task;
-    }
-
-    private async Task<IEnumerable<string>?> GetMidiFilesFromFolderDialogWin32Async()
-    {
-        var tcs = new TaskCompletionSource<IEnumerable<string>?>();
-
-        ZuneCommon.Ui.NativeFileDialogs.PickFolder((result, folderPath) =>
-        {
-            if (result == true && !string.IsNullOrWhiteSpace(folderPath) && Directory.Exists(folderPath))
-            {
-                var files = EnumerateMidiFiles(folderPath);
-                _config.lastOpenedFolderPath = Directory.GetParent(folderPath)?.FullName ?? folderPath;
-                tcs.TrySetResult(files);
-            }
-            else
-            {
-                tcs.TrySetResult(null);
-            }
-        }, _config.lastOpenedFolderPath);
 
         return await tcs.Task;
     }
@@ -875,34 +767,7 @@ public class SongImportHelper
         if (!Directory.Exists(startDir))
             startDir = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 
-        if (_config.useLegacyFileDialog)
-        {
-            return await GetMidiFilePathWin32Async(startDir);
-        }
-        else
-        {
-            return await GetMidiFilePathImGuiAsync(startDir);
-        }
-    }
-
-    private async Task<string?> GetMidiFilePathWin32Async(string startDir)
-    {
-        var tcs = new TaskCompletionSource<string?>();
-
-        ZuneCommon.Ui.NativeFileDialogs.OpenFile((result, _, filePaths) =>
-        {
-            if (result == true && filePaths is { Length: > 0 })
-            {
-                _config.lastOpenedFolderPath = Path.GetDirectoryName(filePaths[0]) ?? _config.lastOpenedFolderPath;
-                tcs.TrySetResult(filePaths[0]);
-            }
-            else
-            {
-                tcs.TrySetResult(null);
-            }
-        }, startDir, multiselect: true, filter: MidiFileService.NativeDialogFilter);
-
-        return await tcs.Task;
+        return await GetMidiFilePathImGuiAsync(startDir);
     }
 
     private async Task<string?> GetMidiFilePathImGuiAsync(string startDir)
@@ -932,34 +797,21 @@ public class SongImportHelper
 
     /// <summary>
     /// Opens a file dialog to select a legacy .mpl playlist file.
-    /// Respects the useLegacyFileDialog setting.
     /// </summary>
     public async Task<string?> GetMplFilePathAsync()
     {
         CheckAndUpdateLastOpenedFolder(_config);
 
-        if (_config.useLegacyFileDialog)
-        {
-            var tcs = new TaskCompletionSource<string?>();
-            ZuneCommon.Ui.NativeFileDialogs.OpenFile((result, path, _) =>
+        var tcs = new TaskCompletionSource<string?>();
+        _fileDialogService.FileDialogManager.OpenFileDialog(
+            "Open Playlist File",
+            ".mpl",
+            (result, filePaths) =>
             {
-                tcs.TrySetResult(result == true ? path : null);
-            }, _config.lastOpenedFolderPath, multiselect: false, filter: "Midibard playlist (*.mpl)|*.mpl");
-            return await tcs.Task;
-        }
-        else
-        {
-            var tcs = new TaskCompletionSource<string?>();
-            _fileDialogService.FileDialogManager.OpenFileDialog(
-                "Open Playlist File",
-                ".mpl",
-                (result, filePaths) =>
-                {
-                    tcs.TrySetResult(result == true && filePaths.Count > 0 ? filePaths[0] : null);
-                },
-                0,
-                _config.lastOpenedFolderPath);
-            return await tcs.Task;
-        }
+                tcs.TrySetResult(result == true && filePaths.Count > 0 ? filePaths[0] : null);
+            },
+            0,
+            _config.lastOpenedFolderPath);
+        return await tcs.Task;
     }
 }

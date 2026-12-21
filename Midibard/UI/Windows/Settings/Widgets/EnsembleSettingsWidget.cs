@@ -92,6 +92,10 @@ internal sealed partial class EnsembleSettingsWidget : Widget
                 DalamudApi.ShowNotification(Language.ensemble_settings_settings_synced, NotificationType.Info, 5000);
             }
 
+            if (ImGui.Checkbox(Language.setting_general_save_config_after_sync, ref cfg.SaveConfigAfterSync))
+                IpcProvider.SyncAllSettings();
+            ImUi.HelpMarker(Language.setting_general_save_config_after_sync_tooltip);
+
             if (ImGui.Checkbox(Language.setting_ensemble_monitor, ref cfg.MonitorOnEnsemble))
                 IpcProvider.SyncAllSettings();
             ImUi.ToolTip(Language.setting_ensemble_monitor_tooltip);

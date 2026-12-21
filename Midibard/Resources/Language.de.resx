@@ -274,9 +274,6 @@ Klicken Sie mit der rechten Maustaste, um die Position des Visualizer-Fensters z
     <data name="main_btn_visualizer_follow_playback" xml:space="preserve">
     <value>Aktueller Wiedergabefortschritt</value>
   </data>
-    <data name="setting_general_w32_file_dialog" xml:space="preserve">
-    <value>Win32-Dateidialogfeld</value>
-  </data>
     <data name="setting_perf_tone_mode" xml:space="preserve">
     <value>Ton-Modus</value>
   </data>

@@ -29,7 +29,6 @@ Supported by FFXIV Bards & Bands Community: ffbard.com
   </PropertyGroup>
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>MidiBard2</AssemblyName>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <LangVersion>latest</LangVersion>
@@ -39,7 +38,6 @@ Supported by FFXIV Bards & Bands Community: ffbard.com
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
     <Platforms>AnyCPU;x64</Platforms>
-    <UseWpf>true</UseWpf>
     <NoWarn>CS8632;CS4014</NoWarn>
   </PropertyGroup>
   <PropertyGroup>
@@ -95,6 +93,9 @@ Supported by FFXIV Bards & Bands Community: ffbard.com
     <!-- MIDI -->
     <PackageReference Include="Melanchall.DryWetMidi" Version="8.0.3" />
     <PackageReference Include="AlphaTab" Version="1.8.2" />
+    <!-- AlphaTab is used only to parse Guitar Pro files: its rendering dependencies (GDI+ and Skia) are left out -->
+    <PrunePackageReference Include="System.Drawing.Common" Version="9.0.8" />
+    <PrunePackageReference Include="AlphaSkia" Version="3.4.135" />
     <!-- DATABASE -->
     <PackageReference Include="LiteDB" Version="5.0.21" />
     <!-- <PackageReference Update="DotNet.ReproducibleBuilds" Version="1.2.39" /> -->

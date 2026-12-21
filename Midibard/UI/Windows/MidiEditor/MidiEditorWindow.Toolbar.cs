@@ -146,9 +146,9 @@ internal partial class MidiEditorWindow
     {
         var initDir = Config.lastOpenedFolderPath;
 
-        if (Config.useLegacyFileDialog)
-        {
-            ZuneCommon.Ui.NativeFileDialogs.OpenFile((result, _, paths) =>
+        FileDialogService.FileDialogManager.OpenFileDialog(
+            "Open MIDI File", MidiOpenDialogExtensions,
+            (result, paths) =>
             {
                 if (result == true && paths is { Length: > 0 })
                     OpenFile(paths[0]);
@@ -174,28 +174,15 @@ internal partial class MidiEditorWindow
         var defaultName = Path.GetFileName(_file.FilePath ?? _file.DisplayName);
         var initDir = Path.GetDirectoryName(_file.FilePath) ?? Config.lastOpenedFolderPath;
 
-        if (Config.useLegacyFileDialog)
-        {
-            ZuneCommon.Ui.NativeFileDialogs.SaveFile(
-                (result, path) =>
-                {
-                    if (result && !string.IsNullOrEmpty(path))
-                        SaveMidiFileAs(path);
-                },
-                initDir, defaultName, "MIDI files|*.mid;*.midi", ".mid");
-        }
-        else
-        {
-            FileDialogService.FileDialogManager.SaveFileDialog(
-                "Save MIDI File As", "Midi files{.mid,.midi}",
-                defaultName, ".mid",
-                (result, path) =>
-                {
-                    if (result && !string.IsNullOrEmpty(path))
-                        SaveMidiFileAs(path);
-                },
-                initDir);
-        }
+        FileDialogService.FileDialogManager.SaveFileDialog(
+            "Save MIDI File As", "Midi files{.mid,.midi}",
+            defaultName, ".mid",
+            (result, path) =>
+            {
+                if (result && !string.IsNullOrEmpty(path))
+                    SaveMidiFileAs(path);
+            },
+            initDir);
     }
 
     private void ExportLrcFromMidiMetadataDialog()
@@ -205,28 +192,15 @@ internal partial class MidiEditorWindow
         var defaultName = Path.ChangeExtension(Path.GetFileName(_file.FilePath ?? "untitled"), ".lrc");
         var initDir = Path.GetDirectoryName(_file.FilePath) ?? Config.lastOpenedFolderPath;
 
-        if (Config.useLegacyFileDialog)
-        {
-            ZuneCommon.Ui.NativeFileDialogs.SaveFile(
-                (result, path) =>
-                {
-                    if (result && !string.IsNullOrEmpty(path))
-                        ExportLrcFromMidiMetadata(path);
-                },
-                initDir, defaultName, "LRC files|*.lrc", ".lrc");
-        }
-        else
-        {
-            FileDialogService.FileDialogManager.SaveFileDialog(
-                "Export LRC File", "LRC files{.lrc}",
-                defaultName, ".lrc",
-                (result, path) =>
-                {
-                    if (result && !string.IsNullOrEmpty(path))
-                        ExportLrcFromMidiMetadata(path);
-                },
-                initDir);
-        }
+        FileDialogService.FileDialogManager.SaveFileDialog(
+            "Export LRC File", "LRC files{.lrc}",
+            defaultName, ".lrc",
+            (result, path) =>
+            {
+                if (result && !string.IsNullOrEmpty(path))
+                    ExportLrcFromMidiMetadata(path);
+            },
+            initDir);
     }
 
     private void ExportLrcFromMidiMetadata(string path)
@@ -267,9 +241,9 @@ internal partial class MidiEditorWindow
         if (_file == null) return;
         var initDir = Path.GetDirectoryName(_file.FilePath) ?? Config.lastOpenedFolderPath;
 
-        if (Config.useLegacyFileDialog)
-        {
-            ZuneCommon.Ui.NativeFileDialogs.OpenFile((result, _, paths) =>
+        FileDialogService.FileDialogManager.OpenFileDialog(
+            "Merge MIDI File", MidiOpenDialogExtensions,
+            (result, paths) =>
             {
                 if (result == true && paths is { Length: > 0 })
                     MergeSongFromFile(paths[0]);

@@ -42,19 +42,6 @@ internal sealed class GeneralSettingsWidget : Widget
     {
         var cfg = Config;
 
-        using (ImUi.Card(Language.setting_general_title, FontAwesomeIcon.Cog))
-        {
-            if (ImGui.Checkbox(Language.setting_general_w32_file_dialog, ref cfg.useLegacyFileDialog))
-                IpcProvider.SyncAllSettings();
-            ImUi.ToolTip(Language.setting_general_w32_file_dialog_tooltip);
-
-            if (ImGui.Checkbox(Language.setting_general_save_config_after_sync, ref cfg.SaveConfigAfterSync))
-                IpcProvider.SyncAllSettings();
-            ImUi.HelpMarker(Language.setting_general_save_config_after_sync_tooltip);
-        }
-
-        ImGui.Spacing();
-
         using (ImUi.Card("Plugin Window", FontAwesomeIcon.WindowMaximize))
         {
             if (ImGui.Checkbox(Language.setting_general_auto_open_startup, ref cfg.OpenOnStartup))

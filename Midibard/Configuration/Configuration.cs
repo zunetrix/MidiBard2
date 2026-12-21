@@ -55,7 +55,6 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     public int BackupDailyRetentionDays = 7;
     public bool BackupOnInit = true;
 
-    public bool useLegacyFileDialog = false;
     // individual account Config file
     // individual windows accounts clients need sync config file
     public bool SaveConfigAfterSync = false;

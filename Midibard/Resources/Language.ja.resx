@@ -282,9 +282,6 @@ MidiBardは有効なトラックのみを演奏します
     <data name="main_btn_visualizer_follow_playback" xml:space="preserve">
     <value>現在の再生の進捗を追跡中</value>
   </data>
-    <data name="setting_general_w32_file_dialog" xml:space="preserve">
-    <value>Win32ファイルダイアログ</value>
-  </data>
     <data name="setting_perf_tone_mode" xml:space="preserve">
     <value>トーンモード</value>
   </data>

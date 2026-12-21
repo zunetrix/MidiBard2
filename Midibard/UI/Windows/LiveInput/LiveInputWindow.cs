@@ -328,6 +328,18 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
             }
         }
         ImGui.SameLine();
+        using (ImRaii.Disabled(_config.LiveComputerKeys is { Count: 0 } && _config.LiveOctaveDownKey == 0 && _config.LiveOctaveUpKey == 0))
+        {
+            if (ImUi.GuardButton("Clear all##LiveComputerKeysClear", "Unassign every key (notes and octave keys), to map them from scratch.", ImUiTone.Danger))
+            {
+                ReleaseComputerKeys();
+                _config.LiveComputerKeys = [];
+                _config.LiveOctaveDownKey = 0;
+                _config.LiveOctaveUpKey = 0;
+                _config.SaveInBackground();
+            }
+        }
+        ImGui.SameLine();
         if (ImGui.Button("Close##LiveComputerKeysClose"))
             ImGui.CloseCurrentPopup();
     }
@@ -344,43 +356,97 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         var current = ComputerKeys.FirstOrDefault(k => k.Vk == vk);
         if (ImGui.Selectable("Not used", current == null && vk != _config.LiveOctaveDownKey && vk != _config.LiveOctaveUpKey))
             AssignComputerKey(vk, semitone: null, octave: 0);
-        if (ImGui.Selectable("Octave down", vk == _config.LiveOctaveDownKey))
+        if (ImGui.Selectable($"Octave down{OctaveKeyNote(_config.LiveOctaveDownKey, vk)}", vk == _config.LiveOctaveDownKey))
             AssignComputerKey(vk, semitone: null, octave: -1);
-        if (ImGui.Selectable("Octave up", vk == _config.LiveOctaveUpKey))
+        if (ImGui.Selectable($"Octave up{OctaveKeyNote(_config.LiveOctaveUpKey, vk)}", vk == _config.LiveOctaveUpKey))
             AssignComputerKey(vk, semitone: null, octave: 1);
         ImGui.Separator();
 
-        // One row per octave above the current one, the 12 notes across: the same C three times reads as three octaves
+        // One row per octave above the current one, the 12 notes across: the same C three times reads as three octaves.
+        // Each cell shows the note and, below it, the key that plays it: blue on this key, red on another key (taken:
+        // one key per note, set that key to "Not used" first), plain when free.
         ImGui.TextDisabled("Note (from the C of the current octave)");
-        var cell = ImGuiHelpers.ScaledVector2(30, 0);
+        var keys = ComputerKeys;
+        var spacing = ImGui.GetStyle().ItemSpacing.X * 0.5f;
+        var cell = ImGuiHelpers.ScaledVector2(34, 0) with { Y = ImGui.GetTextLineHeight() * 2f + ImGui.GetStyle().FramePadding.Y * 2f };
+        var labelWidth = ImGui.CalcTextSize("Octave").X + ImGui.GetStyle().ItemSpacing.X * 2f;
         var octaves = LiveComputerKeyboard.MaxSemitone / 12;
         for (var octave = 0; octave <= octaves; octave++)
         {
-            ImGui.AlignTextToFramePadding();
+            var rowY = ImGui.GetCursorPosY();
+            ImGui.SetCursorPosY(rowY + (cell.Y - ImGui.GetTextLineHeight()) * 0.5f);
             ImGui.TextUnformatted(octave == 0 ? "Octave" : $"+{octave}");
             for (var note = 0; note < 12; note++)
             {
                 var semitone = octave * 12 + note;
                 if (semitone > LiveComputerKeyboard.MaxSemitone) break;
-                ImGui.SameLine(ImGuiHelpers.GlobalScale * 56 + note * (cell.X + ImGui.GetStyle().ItemSpacing.X));
-                var name = LiveComputerKeyboard.NoteName(semitone);
-                // One key per note: a note on another key can't be picked here (set that key to "Not used" first)
-                var usedBy = ComputerKeys.FirstOrDefault(k => k.Vk != vk && k.Semitone == semitone);
-                var black = name.Length > 1;
-                using (ImRaii.PushId(semitone))
-                using (ImRaii.Disabled(usedBy != null))
-                using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Gray, black && usedBy == null && current?.Semitone != semitone))
-                {
-                    // The id is pushed, not appended: "C#" followed by "##" would read as "###" and hide the '#'
-                    if (ImGui.Selectable(name, current?.Semitone == semitone, ImGuiSelectableFlags.None, cell))
-                        AssignComputerKey(vk, semitone, octave: 0);
-                }
-                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    ImGui.SetTooltip(usedBy != null
-                        ? $"{LiveComputerKeyboard.SemitoneName(semitone)}: already on {KeyboardLayouts.LabelOf(usedBy.Vk)}"
-                        : LiveComputerKeyboard.SemitoneName(semitone));
+                ImGui.SameLine(labelWidth + note * (cell.X + spacing));
+                ImGui.SetCursorPosY(rowY);
+                var usedBy = keys.FirstOrDefault(k => k.Vk != vk && k.Semitone == semitone);
+                var mine = current?.Semitone == semitone;
+                if (DrawNoteCell(semitone, usedBy, mine, cell) && usedBy == null)
+                    AssignComputerKey(vk, semitone, octave: 0);
             }
+            ImGui.SetCursorPosY(rowY + cell.Y + ImGui.GetStyle().ItemSpacing.Y * 0.5f);
         }
+
+        ImGui.Spacing();
+        DrawLegendSwatch(Style.Components.ButtonBlueNormal, "This key");
+        ImGui.SameLine(0f, ImGui.GetStyle().ItemSpacing.X * 3f);
+        DrawLegendSwatch(TakenNoteColor, "On another key (can't pick)");
+        ImGui.SameLine(0f, ImGui.GetStyle().ItemSpacing.X * 3f);
+        DrawLegendSwatch(ImGui.GetStyle().Colors[(int)ImGuiCol.FrameBg], "Free");
+    }
+
+    /// <summary>" (moves from Z)" when the octave role is on another key: picking it here takes it from that key.</summary>
+    private static string OctaveKeyNote(int octaveKey, int vk) =>
+        octaveKey != 0 && octaveKey != vk ? $"  (moves from {KeyboardLayouts.LabelOf(octaveKey)})" : string.Empty;
+
+    private static readonly Vector4 TakenNoteColor = new(0.45f, 0.16f, 0.16f, 1f);
+
+    /// <summary>A note cell of the key picker: the note's name on top, the key that plays it below. True when clicked.</summary>
+    private static bool DrawNoteCell(int semitone, LiveComputerKey? usedBy, bool mine, Vector2 size)
+    {
+        var name = LiveComputerKeyboard.NoteName(semitone);
+        var black = name.Length > 1;
+        var frame = ImGui.GetStyle().Colors[(int)ImGuiCol.FrameBg];
+        var color = mine ? Style.Components.ButtonBlueNormal
+            : usedBy != null ? TakenNoteColor
+            : black ? frame with { X = frame.X * 0.55f, Y = frame.Y * 0.55f, Z = frame.Z * 0.55f, W = 1f }
+            : frame;
+        var hovered = usedBy != null ? color : color with { X = color.X * 1.25f, Y = color.Y * 1.25f, Z = color.Z * 1.25f };
+
+        bool clicked;
+        using (ImRaii.PushId(semitone))
+        using (ImRaii.PushColor(ImGuiCol.Button, color).Push(ImGuiCol.ButtonHovered, hovered).Push(ImGuiCol.ButtonActive, hovered))
+            clicked = ImGui.Button(string.Empty, size);
+
+        var min = ImGui.GetItemRectMin();
+        var drawList = ImGui.GetWindowDrawList();
+        var lineHeight = ImGui.GetTextLineHeight();
+        var top = min.Y + (size.Y - lineHeight * 2f) * 0.5f;
+        var nameColor = usedBy != null ? Style.Colors.Gray : Style.Colors.White;
+        drawList.AddText(new Vector2(min.X + (size.X - ImGui.CalcTextSize(name).X) * 0.5f, top), ImGui.GetColorU32(nameColor), name);
+        var keyLabel = usedBy != null ? KeyboardLayouts.LabelOf(usedBy.Vk) : string.Empty;
+        if (keyLabel.Length > 0)
+            drawList.AddText(new Vector2(min.X + (size.X - ImGui.CalcTextSize(keyLabel).X) * 0.5f, top + lineHeight),
+                ImGui.GetColorU32(Style.Colors.Orange), keyLabel);
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(usedBy != null
+                ? $"{LiveComputerKeyboard.SemitoneName(semitone)}: already on {KeyboardLayouts.LabelOf(usedBy.Vk)}. Set that key to \"Not used\" first."
+                : mine ? $"{LiveComputerKeyboard.SemitoneName(semitone)}: this key" : LiveComputerKeyboard.SemitoneName(semitone));
+        return clicked;
+    }
+
+    private static void DrawLegendSwatch(Vector4 color, string label)
+    {
+        var size = ImGui.GetTextLineHeight();
+        var pos = ImGui.GetCursorScreenPos();
+        ImGui.GetWindowDrawList().AddRectFilled(pos, pos + new Vector2(size, size), ImGui.GetColorU32(color), 3f * ImGuiHelpers.GlobalScale);
+        ImGui.Dummy(new Vector2(size, size));
+        ImGui.SameLine();
+        ImGui.TextDisabled(label);
     }
 
     /// <summary>

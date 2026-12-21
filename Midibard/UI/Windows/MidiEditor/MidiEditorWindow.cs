@@ -246,6 +246,7 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
         _previewState.InvertVerticalDrag = settings.InvertVerticalDrag;
         _showInspector = settings.ShowInspector;
         _compactTrackRows = !settings.ExpandedTrackRows;
+        _trackLaneHeight = Math.Max(0f, settings.TrackLaneHeight);
         _arrangeHeight = settings.ArrangeHeight;
         _leftTool = Array.IndexOf(MidiEditorToolMapping.LeftTools, settings.LeftTool) >= 0 ? settings.LeftTool : EditorMouseTool.Pointer;
         _rightTool = Array.IndexOf(MidiEditorToolMapping.RightTools, settings.RightTool) >= 0 ? settings.RightTool : EditorMouseTool.ContextMenu;

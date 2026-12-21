@@ -14,7 +14,16 @@ namespace MidiBard;
 internal partial class MidiEditorWindow
 {
     private bool _compactTrackRows;
+    private float _trackLaneHeight; // unscaled px; 0 = the row's own height
     private float _arrangeHeight;
+
+    private static readonly (string Label, float Height)[] TrackLaneHeights =
+    [
+        ("Auto", 0f),
+        ("Medium", 48f),
+        ("Large", 72f),
+        ("Extra Large", 108f),
+    ];
 
     private void DrawEditorPanels(Vector2 available)
     {

@@ -87,7 +87,7 @@ public class MidiEditorLaneThumbnailTests
 {
     [Fact]
     public void Build_EmptyTrackHasNoRuns()
-        => MidiEditorLaneThumbnail.Build([], 100, 8, 10, out _, out _).ShouldBeEmpty();
+        => MidiEditorLaneThumbnail.Build([], 100, 8, 10, 60, 72).ShouldBeEmpty();
 
     [Fact]
     public void Build_MergesTouchingNotesOnOneRowIntoOneRun()
@@ -98,10 +98,8 @@ public class MidiEditorLaneThumbnailTests
             (1.0, 2.0, 60),
         };
 
-        var runs = MidiEditorLaneThumbnail.Build(notes, 100, 8, 10, out var low, out var high);
+        var runs = MidiEditorLaneThumbnail.Build(notes, 100, 8, 10, 60, 60);
 
-        low.ShouldBe(60);
-        high.ShouldBe(60);
         runs.ShouldHaveSingleItem();
         runs[0].ShouldBe(new LaneThumbnailRun(0, 20, 0));
     }
@@ -115,7 +113,7 @@ public class MidiEditorLaneThumbnailTests
             (5.0, 6.0, 84),
         };
 
-        var runs = MidiEditorLaneThumbnail.Build(notes, 10, 4, 10, out _, out _);
+        var runs = MidiEditorLaneThumbnail.Build(notes, 10, 4, 10, 48, 84);
 
         runs.Length.ShouldBe(2);
         var high = runs.Single(r => r.X0 == 5);
@@ -128,10 +126,20 @@ public class MidiEditorLaneThumbnailTests
     {
         var notes = new List<(double, double, int)> { (0.0, 0.0001, 60) };
 
-        var runs = MidiEditorLaneThumbnail.Build(notes, 100, 4, 100, out _, out _);
+        var runs = MidiEditorLaneThumbnail.Build(notes, 100, 4, 100, 60, 60);
 
         runs.ShouldHaveSingleItem();
         (runs[0].X1 - runs[0].X0).ShouldBe(1);
+    }
+
+    [Fact]
+    public void Build_SameNoteGetsTheSameRowWhateverTheTrackRange()
+    {
+        // the row comes from the song range, not the track's own: a lone G3 and a lone E4 keep their order
+        var bass = MidiEditorLaneThumbnail.Build([(0.0, 1.0, 55)], 10, 24, 10, 28, 96);
+        var snare = MidiEditorLaneThumbnail.Build([(0.0, 1.0, 64)], 10, 24, 10, 28, 96);
+
+        snare[0].Row.ShouldBeLessThan(bass[0].Row);
     }
 }
 

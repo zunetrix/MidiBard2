@@ -33,6 +33,7 @@ internal partial class MidiEditorWindow
     private const uint LanePlayheadU32 = 0xFF4DD3FF;
 
     private readonly Dictionary<EditableTrack, LaneCacheEntry> _laneCache = new();
+    private (int Low, int High)? _laneSongPitchRange;   // all tracks' notes; reset with _laneCache
     private int _laneWidthSeen;
     private long _laneWidthChangedAt;
 
@@ -44,7 +45,10 @@ internal partial class MidiEditorWindow
     private float _laneZoom = 1f;      // 1 = the whole song fits the lane
     private double _laneStartSeconds;   // first second shown when zoomed in
 
-    private double LaneTotalSeconds => Math.Max(1.0, _previewMaxTime);
+    // a short song is not stretched over the whole lane: the lanes always span at least this many seconds
+    private const double MinLaneSeconds = 10.0;
+
+    private double LaneTotalSeconds => Math.Max(MinLaneSeconds, _previewMaxTime);
     private double LaneVisibleSeconds => LaneTotalSeconds / _laneZoom;
 
     private float LaneTimeToX(double seconds, float laneX, float laneWidth)
@@ -164,8 +168,13 @@ internal partial class MidiEditorWindow
         float height,
         uint color)
     {
-        var rows = Math.Max(4, (int)(height / (3f * ImGuiHelpers.GlobalScale)));
+        var padding = 2f * ImGuiHelpers.GlobalScale;
+        var usable = height - padding * 2f;
+        // one pitch row per pixel: every lane maps the song's whole pitch range onto its height, so the same note
+        // sits at the same height in every lane (a bass drum on G3 draws below a snare on E4)
+        var rows = Math.Max(4, (int)(usable / ImGuiHelpers.GlobalScale));
         var w = GetLaneThumbnailWidth(width);
+        var (songLow, songHigh) = _laneSongPitchRange ??= ComputeLaneSongPitchRange();
 
         if (!_laneCache.TryGetValue(track, out var entry)
             || entry.Rows != rows
@@ -174,34 +183,51 @@ internal partial class MidiEditorWindow
             entry ??= new LaneCacheEntry();
             entry.Width = w;
             entry.Rows = rows;
-            entry.Runs = MidiEditorLaneThumbnail.Build(displayState.Notes, w, rows, LaneTotalSeconds, out var low, out var high);
-            entry.RowCount = MidiEditorLaneThumbnail.GetRowCount(rows, low, high);
+            entry.Runs = MidiEditorLaneThumbnail.Build(displayState.Notes, w, rows, LaneTotalSeconds, songLow, songHigh);
+            entry.RowCount = MidiEditorLaneThumbnail.GetRowCount(rows, songLow, songHigh);
             _laneCache[track] = entry;
         }
 
         if (entry.Runs.Length == 0) return;
 
-        var padding = 2f * ImGuiHelpers.GlobalScale;
-        var usable = height - padding * 2f;
-        var rowH = MathF.Max(1f, usable / Math.Max(1, entry.RowCount));
+        var rowH = usable / Math.Max(1, entry.RowCount);
+        // a note is at least this tall, so a wide song range does not shrink notes to hairlines
+        var noteH = MathF.Max(rowH - 0.5f, 2f * ImGuiHelpers.GlobalScale);
+        var top = pos.Y + padding;
+        var bottom = top + usable;
         // thumbnail pixels -> lane pixels, shifted to the first second shown
         var songWidth = width * _laneZoom;
         var scaleX = songWidth / MathF.Max(1f, entry.Width);
         var offsetX = pos.X - (float)(_laneStartSeconds / LaneTotalSeconds) * songWidth;
         var right = pos.X + width;
 
-        // few rows: center the notes vertically instead of stretching them over the lane
-        var bandHeight = rowH * entry.RowCount;
-        var top = pos.Y + padding + (usable - bandHeight) * 0.5f;
-
         foreach (var run in entry.Runs)
         {
             var x0 = offsetX + run.X0 * scaleX;
             var x1 = offsetX + run.X1 * scaleX;
             if (x1 < pos.X || x0 > right) continue;
-            var y0 = top + run.Row * rowH;
-            dl.AddRectFilled(new Vector2(x0, y0), new Vector2(MathF.Max(x1, x0 + 1f), y0 + MathF.Max(1f, rowH - 0.5f)), color);
+            var y0 = MathF.Min(top + run.Row * rowH, bottom - noteH);
+            dl.AddRectFilled(new Vector2(x0, y0), new Vector2(MathF.Max(x1, x0 + 1f), y0 + noteH), color);
         }
+    }
+
+    private (int Low, int High) ComputeLaneSongPitchRange()
+    {
+        var low = int.MaxValue;
+        var high = int.MinValue;
+        if (_previewTracks != null)
+        {
+            foreach (var state in _previewTracks)
+            {
+                foreach (var n in state.Notes)
+                {
+                    if (n.noteNumber < low) low = n.noteNumber;
+                    if (n.noteNumber > high) high = n.noteNumber;
+                }
+            }
+        }
+
+        return low > high ? (0, 0) : (low, high);
     }
 
     private void NavigatePianoRollToLaneX(float x, float laneWidth)

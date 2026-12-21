@@ -441,6 +441,21 @@ internal partial class MidiEditorWindow
             Config.PersistViewSettings();
         }
 
+        if (ImGui.BeginMenu("Lane Height"))
+        {
+            foreach (var (label, height) in TrackLaneHeights)
+            {
+                if (ImGui.MenuItem(label, string.Empty, _trackLaneHeight == height))
+                {
+                    _trackLaneHeight = height;
+                    settings.TrackLaneHeight = height;
+                    Config.PersistViewSettings();
+                }
+            }
+
+            ImGui.EndMenu();
+        }
+
         if (ImGui.MenuItem("Voice Limit Panel", string.Empty, _previewState.ShowLeftPanel))
         {
             _previewState.ShowLeftPanel = !_previewState.ShowLeftPanel;

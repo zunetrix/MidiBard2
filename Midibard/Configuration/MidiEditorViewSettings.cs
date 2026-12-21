@@ -18,6 +18,8 @@ public class MidiEditorViewSettings
     public bool InvertVerticalDrag { get; set; }
     public bool ShowInspector { get; set; } = true;
     public bool ExpandedTrackRows { get; set; } = false;
+    /// <summary>Minimum track row height, in unscaled pixels, so the lane thumbnails have room; 0 = the row's own height.</summary>
+    public float TrackLaneHeight { get; set; } = 0f;
     public float ArrangeHeight { get; set; } = 0f;
     public EditorMouseTool LeftTool { get; set; } = EditorMouseTool.Pointer;
     public EditorMouseTool RightTool { get; set; } = EditorMouseTool.ContextMenu;

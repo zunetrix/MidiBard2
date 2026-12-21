@@ -61,6 +61,7 @@ internal partial class MidiEditorWindow
         _previewFile = _file;
         _previewFileVersion = _file?.Version ?? -1;
         _laneCache.Clear();
+        _laneSongPitchRange = null;
 
         if (_file != null)
         {

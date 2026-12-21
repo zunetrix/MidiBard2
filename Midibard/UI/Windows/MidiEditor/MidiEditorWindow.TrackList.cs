@@ -29,9 +29,11 @@ internal partial class MidiEditorWindow
     private float GetTrackRowHeight()
     {
         var frame = ImGui.GetFrameHeight();
-        return _compactTrackRows
+        var content = _compactTrackRows
             ? frame
             : frame + ImGui.GetTextLineHeight() + 2f * ImGuiHelpers.GlobalScale;
+        // a taller row gives the lane thumbnail room to show pitch proportionally
+        return MathF.Max(content, _trackLaneHeight * ImGuiHelpers.GlobalScale);
     }
 
     private void DrawTrackListPanel()

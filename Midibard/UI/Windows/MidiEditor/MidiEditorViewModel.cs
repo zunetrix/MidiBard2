@@ -163,7 +163,8 @@ internal readonly record struct LaneThumbnailRun(int X0, int X1, int Row);
 
 /// <summary>
 /// Downsamples a track's notes to a grid of pixel columns × pitch rows and run-length encodes it, so a lane draws
-/// one rect per run instead of one per note.
+/// one rect per run instead of one per note. The pitch rows cover <c>lowNote..highNote</c>, the same range for
+/// every lane of a song, so heights compare across tracks.
 /// </summary>
 internal static class MidiEditorLaneThumbnail
 {
@@ -172,21 +173,11 @@ internal static class MidiEditorLaneThumbnail
         int width,
         int rows,
         double totalSeconds,
-        out int lowNote,
-        out int highNote)
+        int lowNote,
+        int highNote)
     {
-        lowNote = 0;
-        highNote = 0;
-        if (notes.Count == 0 || width <= 0 || rows <= 0 || totalSeconds <= 0)
+        if (notes.Count == 0 || width <= 0 || rows <= 0 || totalSeconds <= 0 || highNote < lowNote)
             return [];
-
-        lowNote = int.MaxValue;
-        highNote = int.MinValue;
-        foreach (var n in notes)
-        {
-            if (n.Note < lowNote) lowNote = n.Note;
-            if (n.Note > highNote) highNote = n.Note;
-        }
 
         var span = Math.Max(1, highNote - lowNote + 1);
         var rowCount = Math.Min(rows, span);
@@ -223,7 +214,7 @@ internal static class MidiEditorLaneThumbnail
         return runs.ToArray();
     }
 
-    /// <summary>Rows the thumbnail used for <paramref name="rows"/> requested and the given pitch span.</summary>
+    /// <summary>Rows the thumbnail uses for <paramref name="rows"/> requested and the given pitch span.</summary>
     public static int GetRowCount(int rows, int lowNote, int highNote)
         => Math.Max(1, Math.Min(rows, highNote - lowNote + 1));
 }

@@ -918,7 +918,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
                 : _live.Keyboard.IsHeld(n) ? _live.Keyboard.HeldChannel(n) : -1;
             return channel < 0 ? null : ImGui.GetColorU32(ZoneColor(preset, n, channel) ?? UnroutedKeyColor);
         });
-        if (_computerKeyboard)
+        if (_computerKeyboard && _config.LiveShowComputerKeyLabels)
             DrawComputerKeyLabels(draw, layout, keysY, whiteH);
 
         ImGui.SetCursorScreenPos(new Vector2(origin.X, keysY));
@@ -1150,6 +1150,11 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         if (ImGui.Checkbox("Show the part bars over the keyboard##LivePartBars", ref showPartBars))
             SaveLayout(ref _config.LiveShowPartBars, showPartBars);
         ImUi.HelpMarker("One bar per enabled part, over the notes it plays. Hidden, the keyboard takes less room; the held keys keep the color of their part.");
+
+        var showKeyLabels = _config.LiveShowComputerKeyLabels;
+        if (ImGui.Checkbox("Show the computer keys on the piano##LiveComputerKeyLabels", ref showKeyLabels))
+            SaveLayout(ref _config.LiveShowComputerKeyLabels, showKeyLabels);
+        ImUi.HelpMarker("With the computer keyboard on, each piano key shows the computer key that plays it at the current octave.");
     }
 
     private void DrawDebug()

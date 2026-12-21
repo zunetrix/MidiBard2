@@ -123,6 +123,8 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     public bool LiveOptionsCardOpen = false;
     [NoSync]
     public bool LiveShowPartBars = true;
+    [NoSync]
+    public bool LiveShowComputerKeyLabels = true;
     // Live computer keyboard keys (virtual-key codes); null = LiveComputerKeyboard.DefaultKeys. A list and not a
     // dictionary with defaults: the deserializer would add the saved entries to the defaults instead of replacing them.
     [NoSync]

@@ -22,6 +22,7 @@ using MidiBard.Control.MidiControl.Preview;
 using MidiBard.Extensions.DryWetMidi;
 using MidiBard.Managers;
 using MidiBard.Util;
+using ZuneCommon.Ui;
 
 namespace MidiBard;
 
@@ -144,6 +145,26 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
     private EditorDragMode _editorDragMode = EditorDragMode.None;
     private double _dragOriginSeconds;
     private float _dragOriginNoteOffset;
+    /// <summary>Virtual-key codes of the editor's shortcuts.</summary>
+    private static class EditorKeys
+    {
+        public const int Escape = 0x1B, Space = 0x20, Home = 0x24, Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28,
+            Delete = 0x2E, Digit1 = 0x31, A = 0x41, C = 0x43, O = 0x4F, S = 0x53, T = 0x54, V = 0x56, Y = 0x59, Z = 0x5A;
+
+        public static readonly int[] All =
+            [Escape, Space, Home, Left, Up, Right, Down, Delete, Digit1, Digit1 + 1, Digit1 + 2, Digit1 + 3, A, C, O, S, T, V, Y, Z];
+    }
+
+    // Shortcut keys, read before the game and kept from it while the editor has the focus (see HandleGlobalEditorShortcuts)
+    private readonly GameKeyCapture _keys = CreateKeyCapture();
+
+    private static GameKeyCapture CreateKeyCapture()
+    {
+        var keys = new GameKeyCapture(DalamudApi.Framework, DalamudApi.KeyState);
+        keys.SetKeys(EditorKeys.All);
+        return keys;
+    }
+
     // the note grabbed by a move/resize: the selection follows its (snapped) delta
     private int _dragAnchorIdx = -1;
     private bool _resizeFromStart;
@@ -260,6 +281,7 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
 
     public void Dispose()
     {
+        _keys.Dispose();
         if (_editorCommandSession.PopupStates.TryGet<ImportPopupState>(ImportPopupStateKey, out var importState))
         {
             importState.Cancellation?.Cancel();

@@ -380,30 +380,34 @@ internal partial class MidiEditorWindow
     private void HandleGlobalEditorShortcuts()
     {
         var io = ImGui.GetIO();
-        if (io.WantTextInput || !ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows))
+        // The editor's keys reach it through _keys (read before the game, kept from it), not ImGui: Dalamud gives
+        // ImGui the letter keys only while a text field is edited
+        if (io.WantTextInput || _editingEvent != null || _editingTrack != null
+            || !ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows))
             return;
+        _keys.Capture();
 
         if (io.KeyCtrl)
         {
-            if (ImGui.IsKeyPressed(ImGuiKey.O, false)) OpenMidiFileDialog();
-            else if (ImGui.IsKeyPressed(ImGuiKey.S, false) && _file is { IsDirty: true } && !string.IsNullOrWhiteSpace(_file.FilePath)) SaveMidiFile();
-            else if (ImGui.IsKeyPressed(ImGuiKey.Z, false) && !io.KeyShift) UndoMidiEdit();
-            else if (ImGui.IsKeyPressed(ImGuiKey.Y, false) || (ImGui.IsKeyPressed(ImGuiKey.Z, false) && io.KeyShift)) RedoMidiEdit();
+            if (_keys.Pressed(EditorKeys.O)) OpenMidiFileDialog();
+            else if (_keys.Pressed(EditorKeys.S) && _file is { IsDirty: true } && !string.IsNullOrWhiteSpace(_file.FilePath)) SaveMidiFile();
+            else if (_keys.Pressed(EditorKeys.Z, repeat: true) && !io.KeyShift) UndoMidiEdit();
+            else if (_keys.Pressed(EditorKeys.Y, repeat: true) || (_keys.Pressed(EditorKeys.Z, repeat: true) && io.KeyShift)) RedoMidiEdit();
             return;
         }
 
         if (io.KeyAlt)
             return;
 
-        if (ImGui.IsKeyPressed(ImGuiKey.T, false))
+        if (_keys.Pressed(EditorKeys.T))
             ImGui.OpenPopup("##ToolQuickMenu");
-        else if (ImGui.IsKeyPressed(ImGuiKey.Home, false))
+        else if (_keys.Pressed(EditorKeys.Home))
             RequestPitchFit(EditorPitchViewMode.FitPlayableRange);
         else
         {
             for (var i = 0; i < MidiEditorToolMapping.LeftTools.Length; i++)
             {
-                if (ImGui.IsKeyPressed(ImGuiKey.Key1 + i, false))
+                if (_keys.Pressed(EditorKeys.Digit1 + i))
                 {
                     _leftTool = MidiEditorToolMapping.LeftTools[i];
                     PersistToolSettings();

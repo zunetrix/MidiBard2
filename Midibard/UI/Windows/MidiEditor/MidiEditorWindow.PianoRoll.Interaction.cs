@@ -142,7 +142,7 @@ internal partial class MidiEditorWindow
         bool leftClicked = ImGui.IsMouseClicked(ImGuiMouseButton.Left);
         bool rightClicked = ImGui.IsMouseClicked(ImGuiMouseButton.Right);
         bool dragDown = ImGui.IsMouseDown(_dragButton);
-        bool spaceHeld = !io.WantTextInput && ImGui.IsKeyDown(ImGuiKey.Space);
+        bool spaceHeld = !io.WantTextInput && _keys.IsDown(EditorKeys.Space);
 
         // Middle-drag pan (always available)
         if (isActive && ImGui.IsMouseDown(ImGuiMouseButton.Middle))
@@ -748,25 +748,20 @@ internal partial class MidiEditorWindow
         var io = ImGui.GetIO();
         var focused = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
         var textInputActive = io.WantTextInput || _editingEvent != null || _editingTrack != null;
-        MidiEditorKeyboardAction action;
-        unsafe
-        {
-            var input = UIInputData.Instance();
-            action = MidiEditorKeyboardShortcuts.Resolve(new MidiEditorKeyboardShortcutState(
-                PianoRollFocused: focused,
-                TextInputActive: textInputActive,
-                CtrlDown: input->IsKeyDown(SeVirtualKey.CONTROL),
-                ShiftDown: input->IsKeyDown(SeVirtualKey.SHIFT),
-                UpPressed: input->IsKeyPressed(SeVirtualKey.UP),
-                DownPressed: input->IsKeyPressed(SeVirtualKey.DOWN),
-                LeftPressed: input->IsKeyPressed(SeVirtualKey.LEFT),
-                RightPressed: input->IsKeyPressed(SeVirtualKey.RIGHT),
-                APressed: input->IsKeyPressed(SeVirtualKey.A),
-                CPressed: input->IsKeyPressed(SeVirtualKey.C),
-                VPressed: input->IsKeyPressed(SeVirtualKey.V),
-                DeletePressed: input->IsKeyPressed(SeVirtualKey.DELETE),
-                EscapePressed: input->IsKeyPressed(SeVirtualKey.ESCAPE)));
-        }
+        var action = MidiEditorKeyboardShortcuts.Resolve(new MidiEditorKeyboardShortcutState(
+            PianoRollFocused: focused,
+            TextInputActive: textInputActive,
+            CtrlDown: io.KeyCtrl,
+            ShiftDown: io.KeyShift,
+            UpPressed: _keys.Pressed(EditorKeys.Up, repeat: true),
+            DownPressed: _keys.Pressed(EditorKeys.Down, repeat: true),
+            LeftPressed: _keys.Pressed(EditorKeys.Left, repeat: true),
+            RightPressed: _keys.Pressed(EditorKeys.Right, repeat: true),
+            APressed: _keys.Pressed(EditorKeys.A),
+            CPressed: _keys.Pressed(EditorKeys.C),
+            VPressed: _keys.Pressed(EditorKeys.V),
+            DeletePressed: _keys.Pressed(EditorKeys.Delete),
+            EscapePressed: _keys.Pressed(EditorKeys.Escape)));
 
         switch (action)
         {

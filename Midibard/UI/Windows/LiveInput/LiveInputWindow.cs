@@ -3,11 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
-using System.Runtime.InteropServices;
 
 using Dalamud.Bindings.ImGui;
-using Dalamud.Game.ClientState.Keys;
-using Dalamud.Plugin.Services;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
@@ -24,6 +21,7 @@ using MidiBard.Structs;
 using MidiBard.Util;
 
 using ZuneCommon.Peers;
+using ZuneCommon.Ui;
 
 namespace MidiBard;
 
@@ -65,10 +63,8 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
     private int _computerOctave = 4;
     // key held -> the note it plays (the octave can change while it is held)
     private readonly Dictionary<int, int> _computerHeld = new();
-    // set by Draw: computer keyboard on, this window focused and no text field being edited
-    private bool _computerCapture;
-    private bool _octaveDownHeld;
-    private bool _octaveUpHeld;
+    // the computer keyboard's keys, read before the game and kept from it while this window has the focus
+    private readonly GameKeyCapture _keys = new(DalamudApi.Framework, DalamudApi.KeyState);
     private (int Slot, bool IsMin, long Count)? _learn;
     private string _filePath = string.Empty;
     private double _saveDueMs;
@@ -94,18 +90,11 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         Size = ImGuiHelpers.ScaledVector2(820, 560);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints { MinimumSize = ImGuiHelpers.ScaledVector2(620, 360) };
-    }
-
-    public override void OnOpen()
-    {
-        base.OnOpen();
-        DalamudApi.Framework.Update += OnFrameworkUpdate;
+        _keys.KeyChanged += OnComputerKey;
     }
 
     public override void OnClose()
     {
-        DalamudApi.Framework.Update -= OnFrameworkUpdate;
-        _computerCapture = false;
         FlushSave(now: true);
         ReleaseVirtualNotes();
         base.OnClose();
@@ -113,7 +102,8 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
 
     public void Dispose()
     {
-        DalamudApi.Framework.Update -= OnFrameworkUpdate;
+        _keys.KeyChanged -= OnComputerKey;
+        _keys.Dispose();
     }
 
     public override void Draw()
@@ -156,9 +146,13 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         DrawOptionsAndDebug();
 
         HandleLearn(preset);
-        _computerCapture = _computerKeyboard
+        if (_computerKeyboard
             && ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows)
-            && !ImGui.GetIO().WantTextInput;
+            && !ImGui.GetIO().WantTextInput)
+        {
+            _keys.SetKeys(ComputerKeys.Select(k => k.Vk).Append(_config.LiveOctaveDownKey).Append(_config.LiveOctaveUpKey));
+            _keys.Capture();
+        }
         FlushSave();
     }
 
@@ -871,38 +865,34 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         ReleaseComputerKeys();
     }
 
-    // The computer keyboard is read here, before the game handles its input, and not in Draw: Dalamud only passes
-    // the letter keys to ImGui while a text field is edited. The mapped keys are read from the physical key state and
-    // cleared from the game's (like the keybinds of ChatTwo), so the game does not also act on them (performance mode
-    // keybinds, movement) while this window has the focus.
-    private void OnFrameworkUpdate(IFramework framework)
+    // The computer keyboard: GameKeyCapture reads the keys before the game handles its input (Dalamud only passes the
+    // letter keys to ImGui while a text field is edited) and keeps them from the game (performance keybinds, movement)
+    // while this window has the focus. Raised on the framework thread, like Draw.
+    private void OnComputerKey(int vk, bool down)
     {
-        if (!_computerCapture || !IsGameForeground())
+        if (vk == _config.LiveOctaveDownKey || vk == _config.LiveOctaveUpKey)
         {
-            ReleaseComputerKeys();
-            _octaveDownHeld = _octaveUpHeld = false;
+            if (down)
+                _computerOctave = vk == _config.LiveOctaveDownKey
+                    ? Math.Max(-1, _computerOctave - 1)
+                    : Math.Min(8, _computerOctave + 1);
             return;
         }
 
-        if (KeyPressed(_config.LiveOctaveDownKey, ref _octaveDownHeld)) _computerOctave = Math.Max(-1, _computerOctave - 1);
-        if (KeyPressed(_config.LiveOctaveUpKey, ref _octaveUpHeld)) _computerOctave = Math.Min(8, _computerOctave + 1);
-
-        foreach (var computerKey in ComputerKeys)
+        if (!down)
         {
-            var key = computerKey.Vk;
-            var down = IsKeyDown(key);
-            if (down && !_computerHeld.ContainsKey(key))
-            {
-                var note = (_computerOctave + 1) * 12 + computerKey.Semitone;
-                _computerHeld[key] = note;
-                if (note is >= 0 and <= 127)
-                    _live.Submit(new NoteOnEvent((SevenBitNumber)note, (SevenBitNumber)100) { Channel = (FourBitNumber)_virtualChannel });
-            }
-            else if (!down && _computerHeld.Remove(key, out var note))
-            {
-                ComputerNoteOff(note);
-            }
+            if (_computerHeld.Remove(vk, out var held))
+                ComputerNoteOff(held);
+            return;
         }
+
+        var computerKey = ComputerKeys.FirstOrDefault(k => k.Vk == vk);
+        if (computerKey == null || _computerHeld.ContainsKey(vk))
+            return;
+        var note = (_computerOctave + 1) * 12 + computerKey.Semitone;
+        _computerHeld[vk] = note;
+        if (note is >= 0 and <= 127)
+            _live.Submit(new NoteOnEvent((SevenBitNumber)note, (SevenBitNumber)100) { Channel = (FourBitNumber)_virtualChannel });
     }
 
     private void ReleaseComputerKeys()
@@ -917,34 +907,6 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         if (note is >= 0 and <= 127)
             _live.Submit(new NoteOffEvent((SevenBitNumber)note, SevenBitNumber.MinValue) { Channel = (FourBitNumber)_virtualChannel });
     }
-
-    /// <summary>True on the frame the key goes down.</summary>
-    private static bool KeyPressed(int key, ref bool held)
-    {
-        if (key == 0) return held = false; // no key assigned
-        var down = IsKeyDown(key);
-        var pressed = down && !held;
-        held = down;
-        return pressed;
-    }
-
-    /// <summary>The physical state of the key; the game does not see it this frame.</summary>
-    private static bool IsKeyDown(int key)
-    {
-        var down = (GetAsyncKeyState(key) & 0x8000) != 0;
-        if (DalamudApi.KeyState.IsVirtualKeyValid(key))
-            DalamudApi.KeyState[(VirtualKey)key] = false;
-        return down;
-    }
-
-    private static bool IsGameForeground()
-    {
-        ZuneCommon.Util.WindowsApi.GetWindowThreadProcessId(ZuneCommon.Util.WindowsApi.GetForegroundWindow(), out var pid);
-        return pid == Environment.ProcessId;
-    }
-
-    [DllImport("user32.dll")]
-    private static extern short GetAsyncKeyState(int vKey);
 
     // ==================== Session ====================
 

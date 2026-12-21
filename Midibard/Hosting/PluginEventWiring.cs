@@ -2,6 +2,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using MidiBard.Control.SongFlow;
+using MidiBard.LiveInput;
 using MidiBard.Managers;
 using MidiBard.Playlist;
 using MidiBard.RemoteControl;
@@ -21,7 +22,9 @@ internal sealed class PluginEventWiring(
     SongRequestService songRequests,
     SongFlowCoordinator songFlow,
     PlaylistManager playlistManager,
-    DatabaseAccessor database) : IHostedService
+    DatabaseAccessor database,
+    LiveSessionState liveState,
+    LiveInputService live) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -43,7 +46,14 @@ internal sealed class PluginEventWiring(
         return Task.CompletedTask;
     }
 
-    private void OnEnsembleEnded() => _ = songFlow.OnEnsembleEnded();
+    // A live ensemble has no song: the live input decides (release keys, restart), the song flow is not involved.
+    private void OnEnsembleEnded()
+    {
+        if (liveState.IsEnsemble)
+            live.OnEnsembleEnded();
+        else
+            _ = songFlow.OnEnsembleEnded();
+    }
 
     private void OnLibraryChanged(LibraryChange change)
     {

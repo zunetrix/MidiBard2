@@ -164,6 +164,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         Resolve<EnsembleManager>();
         Resolve<EnsembleController>();
         Resolve<BardPlayDevice>();
+        Resolve<LiveInput.LiveInputService>();
         Resolve<SongPlayer>();
         Resolve<SongFlowCoordinator>();
         Resolve<SongLoader>();
@@ -206,11 +207,12 @@ public sealed class Plugin : IAsyncDalamudPlugin
         RegisterWindow<BardMusicLibraryWindow>();
         RegisterWindow<ExportWindow>();
         RegisterWindow<BulkReplaceWindow>();
-        RegisterWindow<DebugWindow>();
         RegisterWindow<InstrumentCompensationWindow>();
         RegisterWindow<MidiEditorWindow>();
         RegisterWindow<ChangelogWindow>();
         RegisterWindow<SongRequestsWindow>();
+        RegisterWindow<LiveInputWindow>();
+        RegisterWindow<DebugWindow>();
 
         // eager: the main window embeds the ensemble panel and is opened on startup
         RegisterWindow<MainWindow>(eager: true);

@@ -6,6 +6,7 @@ using Dalamud.Plugin.Services;
 
 using MidiBard.Control.MidiControl;
 using MidiBard.Ipc;
+using MidiBard.LiveInput;
 using MidiBard.Structs;
 
 namespace MidiBard.Managers;
@@ -56,6 +57,7 @@ internal partial class EnsembleManager : IDisposable, IFrameworkTickable
     private readonly PlaybackSession _session;
     private readonly EnsembleTiming _timing;
     private readonly EnsembleController _controller;
+    private readonly LiveSessionState _live;
 
     public EnsembleManager(
         Configuration config,
@@ -64,8 +66,10 @@ internal partial class EnsembleManager : IDisposable, IFrameworkTickable
         PlaybackSession session,
         EnsembleTiming timing,
         EnsembleController controller,
+        LiveSessionState live,
         Lazy<ChatWatcher> chatWatcher)
     {
+        _live = live;
         _chatWatcher = chatWatcher;
         _config = config;
         _ipc = ipc;
@@ -125,47 +129,26 @@ internal partial class EnsembleManager : IDisposable, IFrameworkTickable
         _wasEnsembleModeRunning = AgentPerformanceMetronome.IsEnsembleModeRunning && AgentPerformanceMode.IsInPerformanceMode;
     }
 
-    //public SyncHelper(out List<(byte[] notes, byte[] tones)> sendNotes, out List<(byte[] notes, byte[] tones)> recvNotes)
-    //{
-    //    sendNotes = new List<(byte[] notes, byte[] tones)>();
-    //    recvNotes = new List<(byte[] notes, byte[] tones)>();
-    //}
-
-    //private delegate IntPtr sub_140C87B40(IntPtr agentMetronome, byte beat);
-    //   private Hook<sub_140C87B40> UpdateMetronomeHook;
-
-    //private unsafe IntPtr HandleUpdateMetronome(IntPtr agentMetronome, byte currentBeat)
-    //{
-    //    var original = UpdateMetronomeHook.Original(agentMetronome, currentBeat);
-    //    try
-    //    {
-    //        if (MidiBard.Plugin.Config.MonitorOnEnsemble)
-    //        {
-    //            var metronome = ((AgentMetronome.AgentMetronomeStruct*)agentMetronome);
-    //            var beatsPerBar = metronome->MetronomeBeatsPerBar;
-    //            var barElapsed = metronome->MetronomeBeatsElapsed;
-    //            var ensembleRunning = metronome->EnsembleModeRunning;
-    //               DalamudApi.PluginLog.Verbose($"[Metronome] {barElapsed} {currentBeat}/{beatsPerBar}");
-
-    //               if (barElapsed == -2 && currentBeat == 0 && ensembleRunning != 0)
-    //               {
-    //                   DalamudApi.PluginLog.Warning($"Prepare: ensemble: {ensembleRunning}");
-    //                   StartEnsemble();
-    //               }
-    //           }
-    //    }
-    //    catch (Exception e)
-    //    {
-    //        DalamudApi.PluginLog.Error(e, $"error in {nameof(UpdateMetronomeHook)}");
-    //    }
-
-    //    return original;
-    //}
-
     private void StartEnsemble()
     {
         _timing.ReceivedPacketTimes.Clear();
         EnsemblePrepare?.Invoke();
+
+        // Live ensemble: no song plays; the live notes go through the compensation buffer from now on.
+        if (_live.IsEnsemble)
+        {
+            _timing.Start();
+            DalamudApi.PluginLog.Information("Start live ensemble");
+            try
+            {
+                EnsembleStarted?.Invoke();
+            }
+            catch (Exception e)
+            {
+                DalamudApi.PluginLog.Error(e, "error EnsembleStart (live)");
+            }
+            return;
+        }
 
         // if playback is null, cancel ensemble mode.
         if (!_session.IsLoaded)
@@ -200,6 +183,5 @@ internal partial class EnsembleManager : IDisposable, IFrameworkTickable
     {
         NetworkEnsembleHook?.Dispose();
         _ensemblePerformanceHook?.Dispose();
-        //UpdateMetronomeHook?.Dispose();
     }
 }

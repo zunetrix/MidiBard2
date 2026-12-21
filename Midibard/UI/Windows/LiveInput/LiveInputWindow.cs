@@ -1,0 +1,913 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+using Dalamud.Interface.Windowing;
+
+using Melanchall.DryWetMidi.Common;
+using Melanchall.DryWetMidi.Core;
+
+using MidiBard.Extensions.DryWetMidi;
+using MidiBard.LiveInput;
+using MidiBard.Control;
+using MidiBard.Managers;
+using MidiBard.Structs;
+using MidiBard.Util;
+
+using ZuneCommon.Peers;
+
+namespace MidiBard;
+
+/// <summary>
+/// Live input: the source (MIDI device or debug sources), the routing presets (which character plays which channels
+/// and notes, with which instrument), the session (solo or ensemble), and the debug stats. See docs/live-input-plan.md.
+/// </summary>
+internal sealed class LiveInputWindow : ThemedWindow
+{
+    private readonly Configuration _config;
+    private readonly LiveInputService _live;
+    private readonly InputDeviceManager _devices;
+    private readonly PeerNetwork _peers;
+    private readonly EnsembleTiming _timing;
+    private readonly FileDialogService _fileDialog;
+
+    // slot colors (zones on the keyboard, lights)
+    private static readonly Vector4[] SlotColors =
+    [
+        new(0.36f, 0.62f, 1f, 1f),
+        new(1f, 0.55f, 0.25f, 1f),
+        new(0.4f, 0.85f, 0.45f, 1f),
+        new(0.85f, 0.45f, 0.9f, 1f),
+        new(1f, 0.85f, 0.3f, 1f),
+        new(0.3f, 0.85f, 0.85f, 1f),
+        new(1f, 0.4f, 0.5f, 1f),
+        new(0.7f, 0.7f, 0.7f, 1f),
+    ];
+
+    // visual keyboard: A0..C8
+    private const int KeyboardLow = 21;
+    private const int KeyboardHigh = 108;
+
+    private string _renameBuffer = string.Empty;
+    private bool _renaming;
+    private int _virtualChannel;
+    private int _virtualHeldNote = -1;
+    private bool _computerKeyboard;
+    private int _computerOctave = 4;
+    private readonly HashSet<ImGuiKey> _computerHeld = new();
+    private (int Slot, bool IsMin, long Count)? _learn;
+    private string _filePath = string.Empty;
+    private double _saveDueMs;
+
+    // computer keyboard: two rows like a DAW (A = C, W = C#, ...)
+    private static readonly (ImGuiKey Key, int Semitone)[] ComputerKeys =
+    [
+        (ImGuiKey.A, 0), (ImGuiKey.W, 1), (ImGuiKey.S, 2), (ImGuiKey.E, 3), (ImGuiKey.D, 4), (ImGuiKey.F, 5),
+        (ImGuiKey.T, 6), (ImGuiKey.G, 7), (ImGuiKey.Y, 8), (ImGuiKey.H, 9), (ImGuiKey.U, 10), (ImGuiKey.J, 11),
+        (ImGuiKey.K, 12), (ImGuiKey.O, 13), (ImGuiKey.L, 14), (ImGuiKey.P, 15), (ImGuiKey.Semicolon, 16),
+    ];
+
+    public LiveInputWindow(Configuration config, LiveInputService live, InputDeviceManager devices, PeerNetwork peers, EnsembleTiming timing, FileDialogService fileDialog)
+        : base($"{Plugin.Name} Live Input###LiveInputWindow")
+    {
+        _config = config;
+        _live = live;
+        _devices = devices;
+        _peers = peers;
+        _timing = timing;
+        _fileDialog = fileDialog;
+
+        Size = ImGuiHelpers.ScaledVector2(820, 560);
+        SizeCondition = ImGuiCond.FirstUseEver;
+        SizeConstraints = new WindowSizeConstraints { MinimumSize = ImGuiHelpers.ScaledVector2(620, 360) };
+    }
+
+    public override void OnClose()
+    {
+        FlushSave(now: true);
+        ReleaseVirtualNotes();
+        base.OnClose();
+    }
+
+    public override void Draw()
+    {
+        var preset = EnsurePreset();
+
+        DrawStatus();
+        ImGui.Spacing();
+
+        var sourceOpen = _config.LiveSourceCardOpen;
+        using (var card = ImUi.CollapsibleCard("Source###LiveSourceCard", ref sourceOpen, FontAwesomeIcon.Plug))
+        {
+            if (card.Open)
+                DrawSource();
+        }
+        SaveLayout(ref _config.LiveSourceCardOpen, sourceOpen);
+        ImGui.Spacing();
+
+        var routingOpen = _config.LiveRoutingCardOpen;
+        using (var card = ImUi.CollapsibleCard("Routing###LiveRoutingCard", ref routingOpen, FontAwesomeIcon.Random,
+                   trailing: routingOpen ? null : preset.Name))
+        {
+            if (card.Open)
+            {
+                DrawPresetBar(ref preset);
+                ImGui.Spacing();
+                DrawSlotsTable(preset);
+            }
+        }
+        SaveLayout(ref _config.LiveRoutingCardOpen, routingOpen);
+        ImGui.Spacing();
+
+        DrawKeyboard(preset);
+        ImGui.Spacing();
+
+        DrawSessionButtons(preset);
+        ImGui.Spacing();
+
+        DrawOptionsAndDebug();
+
+        HandleLearn(preset);
+        HandleComputerKeyboard();
+        FlushSave();
+    }
+
+    // ==================== Status ====================
+
+    private void DrawStatus()
+    {
+        var state = _live.State;
+        if (state.Session is not { } session)
+        {
+            ImUi.DrawColoredBanner("Live off: the MIDI input plays on this client only", Style.Colors.Gray);
+            return;
+        }
+
+        var host = state.IsHost ? "this client" : session.HostName;
+        var text = $"LIVE  ·  {session.Mode}  ·  preset \"{session.Preset.Name}\"  ·  Host: {host}";
+        if (session.Mode == LiveMode.Ensemble)
+            text += _timing.IsRunning ? "  ·  ensemble running" : "  ·  waiting for the ensemble to start";
+        ImUi.DrawColoredBanner(text, session.Mode == LiveMode.Ensemble && !_timing.IsRunning ? Style.Colors.Orange : Style.Colors.Green);
+
+        foreach (var problem in SessionProblems(session))
+            ImGui.TextColored(Style.Colors.Orange, problem);
+    }
+
+    // What keeps this client (or the ensemble) from playing, as far as this client can see.
+    private IEnumerable<string> SessionProblems(LiveSessionInfo session)
+    {
+        if (!_config.SyncClients)
+            yield return "Client sync is off: the other clients do not receive the session.";
+
+        var cid = DalamudApi.PlayerState.ContentId;
+        var expected = LiveRouter.InstrumentFor(session.Preset, cid);
+        if (expected == null)
+            yield return "This character has no enabled slot with an instrument.";
+        else if (!AgentPerformanceMode.IsInPerformanceMode || !InstrumentMatches(expected.Value))
+            yield return $"This character does not hold its instrument ({InstrumentHelper.GetDisplayName(expected.Value)}): press Apply changes / equip all.";
+
+        foreach (var slot in session.Preset.Slots)
+        {
+            if (slot.Enabled && slot.Cid != 0 && slot.Cid != cid && !_peers.Peers.Any(p => p.IsOnline && p.ContentId == slot.Cid))
+                yield return $"Slot \"{slot.Name}\": {slot.CharacterName} is not running (pick the character again if it is another world's).";
+        }
+
+        if (session.Mode != LiveMode.Ensemble || _timing.IsRunning) yield break;
+
+        var party = Plugin.Party.Current;
+        if (!party.IsInParty)
+        {
+            yield return "Not in a party: an ensemble needs a party.";
+            yield break;
+        }
+
+        var leader = party.LeaderContentId;
+        var leaderRuns = leader == cid || _peers.Peers.Any(p => p.IsOnline && p.ContentId == leader);
+        if (!leaderRuns)
+            yield return $"The party leader ({party.Leader?.Name ?? "unknown"}) is not a local client: begin the ready check in the game.";
+    }
+
+    private static bool InstrumentMatches(uint expected)
+    {
+        var current = PerformanceState.CurrentInstrument;
+        return current == expected || (InstrumentHelper.IsGuitar(current) && InstrumentHelper.IsGuitar(expected));
+    }
+
+    // ==================== Source ====================
+
+    private void DrawSource()
+    {
+        var device = InputDeviceManager.CurrentInputDevice;
+        ImGui.TextUnformatted("MIDI device:");
+        ImGui.SameLine();
+        if (device != null && _devices.IsListeningForEvents)
+            ImGui.TextColored(Style.Colors.Green, device.DeviceName());
+        else
+            ImGui.TextColored(Style.Colors.Gray, _config.UseMidiInputDevice ? "none connected (choose one in the main window or the settings)" : "MIDI input is off in the settings");
+
+        ImGui.TextUnformatted("MIDI file:");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 320);
+        ImGui.InputText("##LiveFilePath", ref _filePath, 1024, ImGuiInputTextFlags.ReadOnly);
+        ImGui.SameLine();
+        if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##LiveFileOpen", "Choose a .mid file"))
+            OpenFileDialog();
+        ImGui.SameLine();
+        var fileSource = _live.FileSource;
+        if (fileSource.IsPlaying)
+        {
+            if (ImUi.IconButtonStyled(FontAwesomeIcon.Stop, ImUiTone.Danger, "##LiveFileStop", "Stop the file"))
+                fileSource.Stop();
+        }
+        else
+        {
+            using (ImRaii.Disabled(!File.Exists(_filePath)))
+            {
+                if (ImUi.IconButtonStyled(FontAwesomeIcon.Play, ImUiTone.Success, "##LiveFilePlay", "Play the file as if a DAW sent it (debug)"))
+                {
+                    if (!fileSource.Start(_filePath))
+                        DalamudApi.ShowNotification("Could not read the MIDI file.", Dalamud.Interface.ImGuiNotification.NotificationType.Error);
+                }
+            }
+        }
+        ImUi.HelpMarker("Debug source: the file's events go through the same path as the device's (channels and timing kept).");
+
+        ImGui.TextUnformatted("Virtual keyboard channel:");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 90);
+        var channel = _virtualChannel + 1;
+        if (ImGui.InputInt("##LiveVirtualChannel", ref channel, 1, 1))
+            _virtualChannel = Math.Clamp(channel, 1, 16) - 1;
+        ImGui.SameLine();
+        ImGui.Checkbox("Computer keyboard##LiveComputerKeyboard", ref _computerKeyboard);
+        ImUi.HelpMarker("While this window is focused: A W S E D F T G Y H U J K O L P ; play C to E; Z / X change the octave.");
+        if (_computerKeyboard)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(Style.Colors.Gray, $"octave {_computerOctave}");
+        }
+    }
+
+    private void OpenFileDialog()
+    {
+        _fileDialog.FileDialogManager.OpenFileDialog(
+            title: "Live input: MIDI file",
+            filters: "MIDI{.mid,.midi}",
+            selectionCountMax: 1,
+            callback: (result, paths) =>
+            {
+                if (result && paths.Count > 0 && File.Exists(paths[0]))
+                    _filePath = paths[0];
+            });
+    }
+
+    // ==================== Presets ====================
+
+    private LiveRoutingPreset EnsurePreset()
+    {
+        if (_config.LiveRoutingPresets.Count == 0)
+        {
+            _config.LiveRoutingPresets.Add(NewPreset("Default"));
+            _config.LiveSelectedPreset = "Default";
+            Save();
+        }
+        return _live.SelectedPreset()!;
+    }
+
+    private LiveRoutingPreset NewPreset(string name)
+    {
+        var preset = new LiveRoutingPreset { Name = name };
+        var cid = DalamudApi.PlayerState.ContentId;
+        if (cid != 0)
+            preset.Slots.Add(new LiveSlot { Name = "All", Cid = cid, CharacterName = DalamudApi.PlayerState.CharacterName ?? string.Empty });
+        return preset;
+    }
+
+    private void DrawPresetBar(ref LiveRoutingPreset preset)
+    {
+        ImGui.TextUnformatted("Preset:");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 200);
+        if (_renaming)
+        {
+            if (ImGui.InputText("##LivePresetRename", ref _renameBuffer, 64, ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.AutoSelectAll))
+                FinishRename(preset);
+            ImGui.SameLine();
+            if (ImUi.IconButton(FontAwesomeIcon.Check, "##LivePresetRenameOk", "Rename"))
+                FinishRename(preset);
+            ImGui.SameLine();
+            if (ImUi.IconButton(FontAwesomeIcon.Times, "##LivePresetRenameCancel", "Cancel"))
+                _renaming = false;
+        }
+        else
+        {
+            using (var combo = ImRaii.Combo("##LivePresetCombo", preset.Name))
+            {
+                if (combo)
+                {
+                    foreach (var p in _config.LiveRoutingPresets)
+                    {
+                        if (ImGui.Selectable($"{p.Name}##preset{p.GetHashCode()}", ReferenceEquals(p, preset)))
+                        {
+                            _config.LiveSelectedPreset = p.Name;
+                            preset = p;
+                            Save();
+                        }
+                    }
+                }
+            }
+
+            ImGui.SameLine();
+            if (ImUi.IconButton(FontAwesomeIcon.Plus, "##LivePresetAdd", "New preset"))
+            {
+                var created = NewPreset(UniquePresetName("Preset"));
+                _config.LiveRoutingPresets.Add(created);
+                _config.LiveSelectedPreset = created.Name;
+                preset = created;
+                Save();
+            }
+            ImGui.SameLine();
+            if (ImUi.IconButton(FontAwesomeIcon.Copy, "##LivePresetCopy", "Duplicate"))
+            {
+                var copy = preset.Clone();
+                copy.Name = UniquePresetName(preset.Name);
+                _config.LiveRoutingPresets.Add(copy);
+                _config.LiveSelectedPreset = copy.Name;
+                preset = copy;
+                Save();
+            }
+            ImGui.SameLine();
+            if (ImUi.IconButton(FontAwesomeIcon.Pen, "##LivePresetRename", "Rename"))
+            {
+                _renameBuffer = preset.Name;
+                _renaming = true;
+            }
+            ImGui.SameLine();
+            using (ImRaii.Disabled(_config.LiveRoutingPresets.Count <= 1))
+            {
+                if (ImUi.IconButtonStyled(FontAwesomeIcon.Trash, ImUiTone.Danger, "##LivePresetDelete", "Delete (Ctrl+click)") && ImGui.GetIO().KeyCtrl)
+                {
+                    _config.LiveRoutingPresets.Remove(preset);
+                    preset = _config.LiveRoutingPresets[0];
+                    _config.LiveSelectedPreset = preset.Name;
+                    Save();
+                }
+            }
+        }
+
+        ImGui.SameLine(0, ImGuiHelpers.GlobalScale * 24);
+        ImGui.TextUnformatted("Mode:");
+        ImGui.SameLine();
+        var mode = (int)preset.DefaultMode;
+        if (ImGui.RadioButton("Solo##LiveModeSolo", ref mode, (int)LiveMode.Solo))
+        {
+            preset.DefaultMode = LiveMode.Solo;
+            Save();
+        }
+        ImGui.SameLine();
+        if (ImGui.RadioButton("Ensemble##LiveModeEnsemble", ref mode, (int)LiveMode.Ensemble))
+        {
+            preset.DefaultMode = LiveMode.Ensemble;
+            Save();
+        }
+        ImUi.HelpMarker("Solo: each client plays at once, any notes and pauses.\nEnsemble: the party leader begins a ready check; the notes play from the ensemble start, with the instrument compensation. The game ends an ensemble after ~3 s of silence from every performer.");
+    }
+
+    private void FinishRename(LiveRoutingPreset preset)
+    {
+        var name = _renameBuffer.Trim();
+        if (name.Length > 0 && _config.LiveRoutingPresets.All(p => ReferenceEquals(p, preset) || p.Name != name))
+        {
+            preset.Name = name;
+            _config.LiveSelectedPreset = name;
+            Save();
+        }
+        _renaming = false;
+    }
+
+    private string UniquePresetName(string baseName)
+    {
+        for (var i = 2; ; i++)
+        {
+            var name = $"{baseName} {i}";
+            if (_config.LiveRoutingPresets.All(p => p.Name != name)) return name;
+        }
+    }
+
+    // ==================== Slots ====================
+
+    private void DrawSlotsTable(LiveRoutingPreset preset)
+    {
+        const ImGuiTableFlags flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoSavedSettings | ImGuiTableFlags.SizingFixedFit;
+        if (!ImGui.BeginTable("##LiveSlots", 9, flags))
+            return;
+
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.TableSetupColumn("##on", ImGuiTableColumnFlags.WidthFixed, 22 * scale);
+        ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch, 1f);
+        ImGui.TableSetupColumn("Character", ImGuiTableColumnFlags.WidthFixed, 150 * scale);
+        ImGui.TableSetupColumn("Instr.", ImGuiTableColumnFlags.WidthFixed, 40 * scale);
+        ImGui.TableSetupColumn("Channels", ImGuiTableColumnFlags.WidthFixed, 80 * scale);
+        ImGui.TableSetupColumn("Range", ImGuiTableColumnFlags.WidthFixed, 170 * scale);
+        ImGui.TableSetupColumn("Transp.", ImGuiTableColumnFlags.WidthFixed, 90 * scale);
+        ImGui.TableSetupColumn("##light", ImGuiTableColumnFlags.WidthFixed, 16 * scale);
+        ImGui.TableSetupColumn("##del", ImGuiTableColumnFlags.WidthFixed, 26 * scale);
+        ImGui.TableHeadersRow();
+
+        var changed = false;
+        var remove = -1;
+        var now = LiveRouter.NowMs;
+
+        for (var i = 0; i < preset.Slots.Count; i++)
+        {
+            var slot = preset.Slots[i];
+            using var id = ImRaii.PushId(i);
+            ImGui.TableNextRow();
+
+            ImGui.TableNextColumn();
+            changed |= ImGui.Checkbox("##enabled", ref slot.Enabled);
+
+            ImGui.TableNextColumn();
+            ImGui.SetNextItemWidth(-1);
+            changed |= ImGui.InputText("##name", ref slot.Name, 64);
+
+            ImGui.TableNextColumn();
+            changed |= DrawCharacterCombo(preset, slot);
+
+            ImGui.TableNextColumn();
+            var instrument = slot.Instrument;
+            if (InstrumentPicker.Draw($"LiveSlot{i}", ref instrument, ImGuiHelpers.ScaledVector2(26, 26)))
+            {
+                slot.Instrument = instrument;
+                changed = true;
+            }
+
+            ImGui.TableNextColumn();
+            changed |= DrawChannels(slot);
+
+            ImGui.TableNextColumn();
+            changed |= DrawRange(slot, i);
+
+            ImGui.TableNextColumn();
+            ImGui.SetNextItemWidth(-1);
+            changed |= ImGui.InputInt("##transpose", ref slot.Transpose, 1, 12);
+            ImUi.ToolTip("Semitones (+/- buttons; Ctrl = octave)");
+
+            ImGui.TableNextColumn();
+            var color = SlotColors[i % SlotColors.Length];
+            var lit = now - _live.Keyboard.LastSlotActivity(i) < 150;
+            DrawLight(lit ? color : color with { W = 0.25f });
+
+            ImGui.TableNextColumn();
+            if (ImUi.IconButtonStyled(FontAwesomeIcon.Trash, ImUiTone.Danger, "##del", "Remove the slot"))
+                remove = i;
+        }
+
+        ImGui.EndTable();
+
+        if (remove >= 0)
+        {
+            preset.Slots.RemoveAt(remove);
+            changed = true;
+        }
+
+        if (ImUi.IconButton(FontAwesomeIcon.Plus, "##LiveSlotAdd", "Add a slot"))
+        {
+            // the first character without a slot (nobody when every one has one)
+            var (cid, name) = Characters().FirstOrDefault(c => preset.Slots.All(s => s.Cid != c.Cid));
+            preset.Slots.Add(new LiveSlot
+            {
+                Name = $"Part {preset.Slots.Count + 1}",
+                Cid = cid,
+                CharacterName = name ?? string.Empty,
+                ChannelMask = FirstFreeChannelMask(preset),
+            });
+            changed = true;
+        }
+
+        if (changed)
+            Save();
+    }
+
+    /// <summary>A new slot starts on the first channel no other slot picked (all channels when every one is taken).</summary>
+    private static ushort FirstFreeChannelMask(LiveRoutingPreset preset)
+    {
+        var used = 0;
+        foreach (var slot in preset.Slots)
+            if (slot.ChannelMask != LiveRouter.AllChannels)
+                used |= slot.ChannelMask;
+        for (var ch = 0; ch < 16; ch++)
+            if ((used & (1 << ch)) == 0)
+                return (ushort)(1 << ch);
+        return LiveRouter.AllChannels;
+    }
+
+    private static void DrawLight(Vector4 color)
+    {
+        var pos = ImGui.GetCursorScreenPos();
+        var radius = 5f * ImGuiHelpers.GlobalScale;
+        var center = pos + new Vector2(radius + 1, ImGui.GetFrameHeight() / 2);
+        ImGui.GetWindowDrawList().AddCircleFilled(center, radius, ImGui.GetColorU32(color));
+        ImGui.Dummy(new Vector2(radius * 2 + 2, ImGui.GetFrameHeight()));
+    }
+
+    /// <summary>One slot per character: the list leaves out the characters other slots of the preset already have.</summary>
+    private bool DrawCharacterCombo(LiveRoutingPreset preset, LiveSlot slot)
+    {
+        var changed = false;
+        var label = string.IsNullOrEmpty(slot.CharacterName) ? (slot.Cid == 0 ? "(nobody)" : slot.Cid.ToString()) : slot.CharacterName;
+        var online = _peers.Peers.Any(p => p.IsOnline && p.ContentId == slot.Cid) || slot.Cid == DalamudApi.PlayerState.ContentId;
+        ImGui.SetNextItemWidth(-1);
+        using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Gray, !online))
+        using (var combo = ImRaii.Combo("##character", label))
+        {
+            if (!combo)
+            {
+                if (!online) ImUi.ToolTip($"{label} is not running here (or client sync is off). A character with the same name on another world is another character: pick it again.");
+                return false;
+            }
+
+            var any = false;
+            foreach (var (cid, name) in Characters())
+            {
+                if (cid != slot.Cid && preset.Slots.Any(s => s != slot && s.Cid == cid)) continue;
+                any = true;
+                if (ImGui.Selectable($"{name}##{cid}", cid == slot.Cid))
+                {
+                    slot.Cid = cid;
+                    slot.CharacterName = name;
+                    changed = true;
+                }
+            }
+            if (!any)
+                ImGui.TextDisabled("Every character already has a slot");
+        }
+        return changed;
+    }
+
+    // this client, the local clients (peers), and the party; "Name@World", since characters on other worlds share names
+    private List<(ulong Cid, string Name)> Characters()
+    {
+        var result = new List<(ulong, string)>();
+        void Add(ulong cid, string name, uint worldId)
+        {
+            if (cid != 0 && result.All(r => r.Item1 != cid))
+                result.Add((cid, WithWorld(name, worldId)));
+        }
+
+        Add(DalamudApi.PlayerState.ContentId, DalamudApi.PlayerState.CharacterName ?? "This character", DalamudApi.PlayerState.HomeWorld.RowId);
+        foreach (var peer in _peers.Peers.Where(p => p.IsOnline))
+            Add(peer.ContentId, peer.Name, peer.Presence.HomeWorldId);
+        foreach (var member in Plugin.Party.Current.Members)
+            Add(member.ContentId, member.Name, member.HomeWorldId);
+        return result;
+    }
+
+    private static string WithWorld(string name, uint worldId)
+    {
+        var world = worldId == 0 ? null : DalamudApi.DataManager.GetExcelSheet<Lumina.Excel.Sheets.World>().GetRowOrDefault(worldId)?.Name.ToString();
+        return string.IsNullOrEmpty(world) ? name : $"{name}@{world}";
+    }
+
+    private bool DrawChannels(LiveSlot slot)
+    {
+        var changed = false;
+        ImGui.SetNextItemWidth(-1);
+        using var combo = ImRaii.Combo("##channels", LiveRouter.ChannelsLabel(slot.ChannelMask), ImGuiComboFlags.HeightLargest);
+        ImUi.ToolTip("MIDI channels this slot plays");
+        if (!combo) return false;
+
+        if (ImGui.Selectable("All##channelsAll", false, ImGuiSelectableFlags.DontClosePopups))
+        {
+            slot.ChannelMask = LiveRouter.AllChannels;
+            changed = true;
+        }
+        if (ImGui.Selectable("None##channelsNone", false, ImGuiSelectableFlags.DontClosePopups))
+        {
+            slot.ChannelMask = 0;
+            changed = true;
+        }
+        ImGui.Separator();
+
+        for (var ch = 0; ch < 16; ch++)
+        {
+            var on = LiveRouter.AcceptsChannel(slot.ChannelMask, ch);
+            if (ImGui.Checkbox($"Channel {ch + 1}##ch{ch}", ref on))
+            {
+                slot.ChannelMask ^= (ushort)(1 << ch);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private bool DrawRange(LiveSlot slot, int index)
+    {
+        var changed = false;
+        var width = 58 * ImGuiHelpers.GlobalScale;
+
+        ImGui.SetNextItemWidth(width);
+        changed |= ImGui.DragInt("##min", ref slot.NoteMin, 0.2f, LiveRouter.MinNote, LiveRouter.MaxNote, LiveRouter.NoteName(slot.NoteMin));
+        ImUi.ToolTip("Lowest note (drag, or Ctrl+click to type the MIDI number)");
+        ImGui.SameLine(0, 2);
+        if (LearnButton(index, isMin: true)) changed = true;
+
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(width);
+        changed |= ImGui.DragInt("##max", ref slot.NoteMax, 0.2f, LiveRouter.MinNote, LiveRouter.MaxNote, LiveRouter.NoteName(slot.NoteMax));
+        ImUi.ToolTip("Highest note");
+        ImGui.SameLine(0, 2);
+        if (LearnButton(index, isMin: false)) changed = true;
+
+        if (changed && slot.NoteMin > slot.NoteMax)
+            (slot.NoteMin, slot.NoteMax) = (slot.NoteMax, slot.NoteMin);
+        return changed;
+    }
+
+    private bool LearnButton(int index, bool isMin)
+    {
+        var learning = _learn is { } l && l.Slot == index && l.IsMin == isMin;
+        var tone = learning ? ImUiTone.Warning : ImUiTone.Default;
+        if (ImUi.IconButtonStyled(FontAwesomeIcon.Keyboard, tone, isMin ? "##learnMin" : "##learnMax", learning ? "Press a key on the source…" : "Learn: set from the next key pressed"))
+            _learn = learning ? null : (index, isMin, _live.Keyboard.LastNoteOn?.Count ?? -1);
+        return false;
+    }
+
+    private void HandleLearn(LiveRoutingPreset preset)
+    {
+        if (_learn is not { } learn || _live.Keyboard.LastNoteOn is not { } last || last.Count == learn.Count) return;
+        if (learn.Slot < preset.Slots.Count)
+        {
+            var slot = preset.Slots[learn.Slot];
+            if (learn.IsMin) slot.NoteMin = last.Note; else slot.NoteMax = last.Note;
+            if (slot.NoteMin > slot.NoteMax) (slot.NoteMin, slot.NoteMax) = (slot.NoteMax, slot.NoteMin);
+            Save();
+        }
+        _learn = null;
+    }
+
+    // ==================== Keyboard ====================
+
+    private void DrawKeyboard(LiveRoutingPreset preset)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var whiteH = 64f * scale;
+        var zoneH = ImGui.GetTextLineHeight();
+
+        // the part bars can be hidden (Options): the held keys keep the color of their part
+        var enabledSlots = _config.LiveShowPartBars
+            ? preset.Slots.Select((s, i) => (s, i)).Where(x => x.s.Enabled).ToList()
+            : [];
+        var zonesH = enabledSlots.Count * (zoneH + 1);
+
+        var origin = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        var layout = new PianoKeyboard.HorizontalLayout(origin.X, ImGui.GetContentRegionAvail().X, KeyboardLow, KeyboardHigh, 6f * scale);
+
+        // zones: one bar per enabled slot over the notes it plays (its range), in the slot's color, named
+        var mouse = ImGui.GetMousePos();
+        var windowHovered = ImGui.IsWindowHovered();
+        for (var z = 0; z < enabledSlots.Count; z++)
+        {
+            var (slot, index) = enabledSlots[z];
+            if (slot.NoteMax < KeyboardLow || slot.NoteMin > KeyboardHigh) continue;
+            var y = origin.Y + z * (zoneH + 1);
+            var color = SlotColors[index % SlotColors.Length];
+            var min = new Vector2(layout.KeyLeft(slot.NoteMin), y);
+            var max = new Vector2(layout.KeyRight(slot.NoteMax), y + zoneH);
+            draw.AddRectFilled(min, max, ImGui.GetColorU32(color with { W = 0.55f }), 2f);
+            draw.PushClipRect(min, max, true);
+            draw.AddText(min + new Vector2(4 * scale, 0), ImGui.GetColorU32(ImGuiCol.Text),
+                $"{slot.Name} - {slot.CharacterName} ({LiveRouter.ChannelsLabel(slot.ChannelMask)})");
+            draw.PopClipRect();
+            if (windowHovered && mouse.X >= min.X && mouse.X < max.X && mouse.Y >= min.Y && mouse.Y < max.Y)
+                ImGui.SetTooltip($"{slot.Name}: {slot.CharacterName}\nChannels {LiveRouter.ChannelsLabel(slot.ChannelMask)}, notes {LiveRouter.NoteName(slot.NoteMin)}-{LiveRouter.NoteName(slot.NoteMax)}"
+                    + (slot.Transpose != 0 ? $", transpose {slot.Transpose:+0;-0}" : string.Empty));
+        }
+
+        var keysY = origin.Y + zonesH + 2 * scale;
+        var hovered = PianoKeyboard.DrawHorizontal(draw, layout, keysY, whiteH, PianoKeyColors.Neutral,
+            n => _live.Keyboard.IsHeld(n) ? ImGui.GetColorU32(ZoneColor(preset, n) ?? Style.Colors.Green) : null);
+
+        ImGui.SetCursorScreenPos(new Vector2(origin.X, keysY));
+        ImGui.InvisibleButton("##LiveKeyboard", new Vector2(MathF.Max(1, layout.Width), whiteH));
+        var active = ImGui.IsItemActive();
+        if (ImGui.IsItemHovered() && hovered >= 0)
+            ImUi.ToolTip(LiveRouter.NoteName(hovered));
+
+        // click / drag plays the virtual keyboard on the selected channel
+        var target = active && ImGui.IsMouseDown(ImGuiMouseButton.Left) ? hovered : -1;
+        if (target != _virtualHeldNote)
+        {
+            ReleaseVirtualNotes();
+            if (target >= 0)
+            {
+                _live.Submit(new NoteOnEvent((SevenBitNumber)target, (SevenBitNumber)100) { Channel = (FourBitNumber)_virtualChannel });
+                _virtualHeldNote = target;
+            }
+        }
+    }
+
+    private static Vector4? ZoneColor(LiveRoutingPreset preset, int note)
+    {
+        for (var i = 0; i < preset.Slots.Count; i++)
+        {
+            var slot = preset.Slots[i];
+            if (slot.Enabled && LiveRouter.AcceptsNote(slot, note))
+                return SlotColors[i % SlotColors.Length];
+        }
+        return null;
+    }
+
+    private void ReleaseVirtualNotes()
+    {
+        if (_virtualHeldNote >= 0)
+        {
+            _live.Submit(new NoteOffEvent((SevenBitNumber)_virtualHeldNote, SevenBitNumber.MinValue) { Channel = (FourBitNumber)_virtualChannel });
+            _virtualHeldNote = -1;
+        }
+
+        foreach (var key in _computerHeld.ToList())
+            ComputerKeyUp(key);
+    }
+
+    private void HandleComputerKeyboard()
+    {
+        if (!_computerKeyboard || !ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows) || ImGui.GetIO().WantTextInput)
+        {
+            foreach (var key in _computerHeld.ToList())
+                ComputerKeyUp(key);
+            return;
+        }
+
+        if (ImGui.IsKeyPressed(ImGuiKey.Z, false)) _computerOctave = Math.Max(-1, _computerOctave - 1);
+        if (ImGui.IsKeyPressed(ImGuiKey.X, false)) _computerOctave = Math.Min(8, _computerOctave + 1);
+
+        foreach (var (key, _) in ComputerKeys)
+        {
+            if (ImGui.IsKeyPressed(key, false) && _computerHeld.Add(key))
+            {
+                var note = ComputerNote(key);
+                if (note is >= 0 and <= 127)
+                    _live.Submit(new NoteOnEvent((SevenBitNumber)note, (SevenBitNumber)100) { Channel = (FourBitNumber)_virtualChannel });
+            }
+            else if (!ImGui.IsKeyDown(key) && _computerHeld.Contains(key))
+            {
+                ComputerKeyUp(key);
+            }
+        }
+    }
+
+    private int ComputerNote(ImGuiKey key) => (_computerOctave + 1) * 12 + ComputerKeys.First(k => k.Key == key).Semitone;
+
+    private void ComputerKeyUp(ImGuiKey key)
+    {
+        if (!_computerHeld.Remove(key)) return;
+        var note = ComputerNote(key);
+        if (note is >= 0 and <= 127)
+            _live.Submit(new NoteOffEvent((SevenBitNumber)note, SevenBitNumber.MinValue) { Channel = (FourBitNumber)_virtualChannel });
+    }
+
+    // ==================== Session ====================
+
+    private void DrawSessionButtons(LiveRoutingPreset preset)
+    {
+        var state = _live.State;
+        if (!state.IsActive)
+        {
+            var label = preset.DefaultMode == LiveMode.Ensemble ? "Start live (ensemble)" : "Start live (solo)";
+            if (ImUi.ButtonStyled($"{label}##LiveStart", ImUiTone.Success))
+            {
+                FlushSave(now: true);
+                _live.Start(preset, preset.DefaultMode);
+            }
+            ImUi.ToolTip(preset.DefaultMode == LiveMode.Ensemble
+                ? "This client becomes the Host and every client equips its instrument. Then start the ensemble."
+                : "This client becomes the Host: every client equips its instrument and plays its slots.");
+
+            ImGui.SameLine();
+            if (ImUi.ButtonStyled("Equip all##LiveEquipAll", ImUiTone.Primary))
+            {
+                FlushSave(now: true);
+                _live.EquipAll(preset);
+            }
+            ImUi.ToolTip("Every client equips the instrument of its slot in this preset");
+
+            ImGui.SameLine();
+            DrawUnequipAllButton();
+        }
+        else
+        {
+            if (ImUi.ButtonStyled("Stop live##LiveStop", ImUiTone.Danger))
+            {
+                ReleaseVirtualNotes();
+                _live.Stop();
+            }
+
+            if (state.IsHost)
+            {
+                ImGui.SameLine();
+                if (ImUi.ButtonStyled("Apply changes / equip all##LiveApply", ImUiTone.Primary))
+                {
+                    FlushSave(now: true);
+                    _live.UpdatePreset(preset);
+                }
+                ImUi.ToolTip("Sends this preset to every client and equips the instruments again");
+
+                ImGui.SameLine();
+                DrawUnequipAllButton();
+
+                if (state.IsEnsemble)
+                {
+                    ImGui.SameLine();
+                    if (!AgentPerformanceMetronome.IsEnsembleModeRunning)
+                    {
+                        if (ImUi.ButtonStyled("Start ensemble##LiveEnsembleStart", ImUiTone.Success))
+                            _live.BeginEnsemble();
+                        ImUi.ToolTip("Every client equips its instrument, then the party leader begins the ready check; the notes play after the countdown");
+                    }
+                    else
+                    {
+                        if (ImUi.ButtonStyled("Stop ensemble##LiveEnsembleStop", ImUiTone.Warning))
+                            _live.StopEnsemble();
+                        ImUi.ToolTip("The party leader stops the ensemble (no automatic restart)");
+                    }
+                }
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImUi.ButtonStyled("Panic##LivePanic", ImUiTone.Warning))
+        {
+            ReleaseVirtualNotes();
+            _live.Panic();
+        }
+        ImUi.ToolTip("Every client releases its key");
+    }
+
+    private void DrawUnequipAllButton()
+    {
+        if (ImUi.ButtonStyled("Unequip all##LiveUnequipAll", ImUiTone.Default))
+        {
+            ReleaseVirtualNotes();
+            _live.UnequipAll();
+        }
+        ImUi.ToolTip("Every client releases its key and puts its instrument away");
+    }
+
+    private void DrawOptionsAndDebug()
+    {
+        if (ImGui.CollapsingHeader("Options##LiveOptions"))
+        {
+            ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 160);
+            if (ImGui.SliderInt("Sync buffer (ms)##LiveBuffer", ref _config.LiveBufferMs, 0, 200))
+                Save();
+            ImUi.HelpMarker("Live ensemble: every client plays a note this long after the Host received it, so the delay of the messages between the clients does not desync them. Raise it when the debug section shows late events. Live solo plays the notes on arrival: each client sends them to the server on its own.");
+
+            if (ImGui.Checkbox("Restart the ensemble when it ends##LiveRestart", ref _config.LiveAutoRestart))
+                Save();
+            ImUi.HelpMarker("Live ensemble: the game ends an ensemble after ~3 s of silence from every performer. The party leader then begins a new ready check: every client accepts it and starts again after the usual countdown, like a manual start. Notes played before zero are not sent to the game.");
+
+            var showPartBars = _config.LiveShowPartBars;
+            if (ImGui.Checkbox("Show the part bars over the keyboard##LivePartBars", ref showPartBars))
+                SaveLayout(ref _config.LiveShowPartBars, showPartBars);
+            ImUi.HelpMarker("One bar per enabled part, over the notes it plays. Hidden, the keyboard takes less room; the held keys keep the color of their part.");
+        }
+
+        if (ImGui.CollapsingHeader("Debug##LiveDebug"))
+        {
+            var stats = _live.Stats;
+            ImGui.TextUnformatted($"Received {stats.Received}   Played {stats.Played}   Not for this client {stats.Filtered}   Before ensemble start {stats.Gated}   Late {stats.Late}");
+            if (stats.Latency() is { } latency)
+                ImGui.TextUnformatted($"Host → this client: p50 {latency.P50:0.0} ms   p99 {latency.P99:0.0} ms   max {latency.Max:0.0} ms");
+            else
+                ImGui.TextColored(Style.Colors.Gray, "Host → this client: no event from another client yet (open this window on a receiving client)");
+            if (ImGui.Button("Reset##LiveStatsReset"))
+                stats.Reset();
+        }
+    }
+
+    // Saves and sends the presets to the other clients, once the edits pause (a name typed key by key is one send).
+    private void Save() => _saveDueMs = LiveRouter.NowMs + 300;
+
+    // A layout choice of this window: saved on this client only, nothing is sent
+    private void SaveLayout(ref bool setting, bool value)
+    {
+        if (setting == value) return;
+        setting = value;
+        _config.SaveInBackground();
+    }
+
+    private void FlushSave(bool now = false)
+    {
+        if (_saveDueMs == 0 || (!now && LiveRouter.NowMs < _saveDueMs)) return;
+        _saveDueMs = 0;
+        _live.SavePresets();
+    }
+}

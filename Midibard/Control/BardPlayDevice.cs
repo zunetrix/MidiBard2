@@ -40,9 +40,17 @@ internal sealed class BardPlayDevice : IOutputDevice
                 : EventValue;
     }
 
+    /// <summary>A live input event (see <c>LiveInputService</c>): played with the slot's transpose, no track.</summary>
+    public record LiveInputMetaData(int Transpose) : MidiEventMetaData;
+
     private readonly MidiClock PlaybackTicker;
     private readonly ConcurrentQueue<(MidiEvent, MidiPlaybackMetaData)>[] MidiEventsBuffer;
+    // Live input events, on the same 1 ms slots as MidiEventsBuffer; played in arrival order.
+    private readonly ConcurrentQueue<(MidiEvent, int Transpose)>[] LiveEventsBuffer;
     const int BufferLength = 500;
+
+    /// <summary>The longest delay a live event can be scheduled with (the buffer's length, less the slot being played).</summary>
+    public const int MaxLiveDelayMs = BufferLength - 2;
 
     private readonly PlaybackSession _session;
     private readonly EnsembleTiming _timing;
@@ -61,6 +69,12 @@ internal sealed class BardPlayDevice : IOutputDevice
         for (var i = 0; i < MidiEventsBuffer.Length; i++)
         {
             MidiEventsBuffer[i] = new ConcurrentQueue<(MidiEvent, MidiPlaybackMetaData)>();
+        }
+
+        LiveEventsBuffer = new ConcurrentQueue<(MidiEvent, int)>[BufferLength];
+        for (var i = 0; i < LiveEventsBuffer.Length; i++)
+        {
+            LiveEventsBuffer[i] = new ConcurrentQueue<(MidiEvent, int)>();
         }
 
         PlaybackTicker = new MidiClock(false, new HighPrecisionTickGenerator(), TimeSpan.FromMilliseconds(1));
@@ -99,6 +113,19 @@ internal sealed class BardPlayDevice : IOutputDevice
                     {
                         DalamudApi.PluginLog.Error(exception, "exception in dequeue tick method");
                     }
+                }
+            }
+
+            var liveSlot = LiveEventsBuffer[idx];
+            while (liveSlot.TryDequeue(out var live))
+            {
+                try
+                {
+                    PlayMidiEvent(live.Item1, 0, true, live.Transpose);
+                }
+                catch (Exception exception)
+                {
+                    DalamudApi.PluginLog.Error(exception, "exception playing a live event");
                 }
             }
         }
@@ -204,6 +231,9 @@ internal sealed class BardPlayDevice : IOutputDevice
             case MidiDeviceMetaData:
                 return PlayMidiEvent(midiEvent, 0, true);
 
+            case LiveInputMetaData live:
+                return PlayMidiEvent(midiEvent, 0, true, live.Transpose);
+
             case MidiPlaybackMetaData midiPlaybackMeta:
                 // Capture once to avoid a teardown race: the session's playback or its
                 // TrackInfos can be nulled on the main thread while the playback engine
@@ -224,13 +254,57 @@ internal sealed class BardPlayDevice : IOutputDevice
         return false;
     }
 
-    private bool PlayMidiEvent(MidiEvent midiEvent, int trackIndex, bool isDevice)
+    /// <summary>
+    /// Plays a live input event <paramref name="delayMs"/> from now, through the same path as the device
+    /// (slot transpose, then global transpose and range). In an ensemble the instrument compensation is added,
+    /// as for playback, so the instruments stay aligned.
+    /// </summary>
+    public bool QueueLiveEvent(MidiEvent midiEvent, int transpose, int delayMs, bool compensate)
+    {
+        if (IsDisposed) return false;
+        if (!AgentPerformanceMode.IsInPerformanceMode) return false;
+
+        if (compensate && _timing.IsRunning)
+        {
+            var note = midiEvent is NoteEvent noteEvent ? GetNoteNumberTranslated(noteEvent.NoteNumber + transpose) : -1;
+            delayMs += _timing.GetCompensation(PerformanceState.CurrentInstrumentWithTone, note);
+        }
+
+        delayMs = Math.Clamp(delayMs, 0, MaxLiveDelayMs);
+        if (delayMs == 0)
+            return PlayMidiEvent(midiEvent, 0, true, transpose);
+
+        var slotIndex = (Interlocked.Read(ref _currentBufferIndex) + delayMs + 1) % BufferLength;
+        LiveEventsBuffer[slotIndex].Enqueue((midiEvent, transpose));
+        return true;
+    }
+
+    /// <summary>Releases the key this client holds, if any (live stop, panic).</summary>
+    public unsafe void ReleaseHeldKey()
+    {
+        if (IsDisposed) return;
+        var agentPerformance = AgentPerformanceMode.Instance();
+        if (agentPerformance == null || agentPerformance->CurrentPressingNote == AgentPerformanceMode.NoNotePressed) return;
+        KeyUp(agentPerformance->CurrentPressingNote - AgentPerformanceMode.KeyNoteBase);
+    }
+
+    /// <summary>Drops the live events still waiting in the buffer.</summary>
+    public void ClearLiveEvents()
+    {
+        foreach (var slot in LiveEventsBuffer)
+        {
+            while (slot.TryDequeue(out _)) { }
+        }
+    }
+
+    private bool PlayMidiEvent(MidiEvent midiEvent, int trackIndex, bool isDevice, int deviceTranspose = 0)
     {
         if (IsDisposed) return false;
 
         // Snapshot to avoid teardown races between the playback thread and the main thread.
         var currentPlayback = _session.Current;
-        var trackInfos = currentPlayback?.TrackInfos;
+        // Device and live events have no track: the loaded song's track settings do not apply to them.
+        var trackInfos = isDevice ? null : currentPlayback?.TrackInfos;
 
         switch (midiEvent)
         {
@@ -241,7 +315,7 @@ internal sealed class BardPlayDevice : IOutputDevice
                     ProcessProgramChange(programChangeEvent);
                 break;
             case NoteEvent noteEvent:
-                var noteNum = isDevice ? GetNoteNumberTranslated(noteEvent.NoteNumber) : GetNoteNumberTranslatedByTrack(noteEvent.NoteNumber, trackIndex);
+                var noteNum = isDevice ? GetNoteNumberTranslated(noteEvent.NoteNumber + deviceTranspose) : GetNoteNumberTranslatedByTrack(noteEvent.NoteNumber, trackIndex);
                 if (noteNum is < 0 or > 36) return false;
 
                 if (PerformanceState.PlayingGuitar)

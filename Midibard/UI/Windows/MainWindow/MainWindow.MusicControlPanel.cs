@@ -204,6 +204,10 @@ internal partial class MainWindow
         if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
             InputDeviceManager.SetDevice(null);
         ImUi.ToolTip(Language.setting_perf_midi_input_tooltip);
+
+        ImGui.SameLine();
+        if (ImUi.IconButton(FontAwesomeIcon.Random, "##MusicLiveInput", "Live input: play the device on several clients"))
+            Windows.Toggle<LiveInputWindow>();
     }
 
     // The undo button after a control, only while its value is not the default.

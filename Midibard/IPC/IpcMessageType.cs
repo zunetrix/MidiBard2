@@ -10,7 +10,6 @@ public enum IpcMessageType
     LoadPlaybackIndex,
 
     UpdateMidiFileConfig,
-    MidiEvent,
     SetInstrument,
     UpdateDefaultPerformer,
 
@@ -35,4 +34,11 @@ public enum IpcMessageType
     ChangelogSeen,
 
     KeyboardSettings,
+
+    // live input (MidiEvent carries the notes)
+    MidiEvent,
+    LiveSession,
+    LivePanic,
+    LiveEquip,
+    LivePresets,
 }

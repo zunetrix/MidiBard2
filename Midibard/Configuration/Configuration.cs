@@ -103,6 +103,19 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     public bool UseMidiInputDevice = true;
     public string LastUsedMidiDeviceName = "";
 
+    // Live input (LiveInputWindow): routing presets, the selected one, and the session options.
+    // The presets are kept in step by their own message (IpcMessageType.LivePresets) on every edit: the settings sync
+    // of the leader would put back its own copy, older than the one just edited on another client.
+    [NoSync]
+    public List<LiveInput.LiveRoutingPreset> LiveRoutingPresets = new();
+    [NoSync]
+    public string LiveSelectedPreset = string.Empty;
+    /// <summary>Every client plays a live note this many ms after the Host received it (absorbs the IPC delay).</summary>
+    public int LiveBufferMs = 20;
+    /// <summary>Live ensemble: the leader begins a new ready check when the game ends the ensemble (silence).</summary>
+    public bool LiveAutoRestart = true;
+    public int LiveRestartDelayMs = 1000;
+
     // game settings
     public bool AutoSetOffAFKSwitchingTime = true;
     public bool AutoSetFps = true;

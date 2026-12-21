@@ -9,11 +9,13 @@ using MidiBard.Control.MidiControl.PlaybackInstance;
 using MidiBard.Control.MidiControl.Preview;
 using MidiBard.Control.SongFlow;
 using MidiBard.Ipc;
+using MidiBard.LiveInput;
 using MidiBard.Managers;
 using MidiBard.OnlineLibrary;
 using MidiBard.RemoteControl;
 using MidiBard.Util.Lyrics;
 
+using ZuneCommon.Peers;
 using ZuneCommon.Ui.Anim;
 
 namespace MidiBard.Hosting;
@@ -68,6 +70,7 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSubcommandGroup<PlaylistCommands>();
         services.AddSubcommandGroup<PlaybackCommands>();
         services.AddSubcommandGroup<RemoteControlCommands>();
+        services.AddSubcommandGroup<LiveCommands>();
 
         // IPC and listeners
         services.AddSingleton(sp => new IpcProvider(
@@ -78,7 +81,14 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddIpcHandler<SettingsIpcHandler>();
         services.AddIpcHandler<DatabaseIpcHandler>();
         services.AddIpcHandler<LyricsIpcHandler>();
+        services.AddIpcHandler<LiveInputIpcHandler>();
         services.AddPartyService();
+        // the local clients (live input character list)
+        services.AddPeerNetwork(sp => new PeerNetworkOptions
+        {
+            Channel = "MidiBard.Peers",
+            IsEnabled = () => sp.GetRequiredService<Configuration>().SyncClients,
+        });
         services.AddSingleton<ChatWatcher>();
         services.AddSingleton<InputDeviceManager>();
         services.AddSingleton<PerformanceEvents>();
@@ -96,6 +106,8 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSingleton<EnsembleManager>();
         services.AddSingleton<EnsembleController>();
         services.AddSingleton<BardPlayDevice>();
+        services.AddSingleton<LiveSessionState>();
+        services.AddSingleton<LiveInputService>();
         services.AddSingleton<SongPlayer>();
         services.AddSingleton<ISongFlowHost, PluginSongFlowHost>();
         services.AddSingleton<SongFlowCoordinator>();

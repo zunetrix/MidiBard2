@@ -10,6 +10,7 @@ using Melanchall.DryWetMidi.Multimedia;
 
 using MidiBard.Control;
 using MidiBard.Extensions.DryWetMidi;
+using MidiBard.LiveInput;
 using MidiBard.Resources;
 
 namespace MidiBard;
@@ -19,6 +20,7 @@ internal partial class InputDeviceManager : IDisposable
 {
     private readonly Configuration _config;
     private readonly BardPlayDevice _bardPlayDevice;
+    private readonly LiveInputService _live;
     internal static bool ShouldScanMidiDeviceThread = true;
     internal static InputDevice CurrentInputDevice { get; private set; }
     internal static string[] LastDevicesNames { get; private set; } = [];
@@ -211,6 +213,8 @@ internal partial class InputDeviceManager : IDisposable
     private void InputDevice_EventReceived(object sender, MidiEventReceivedEventArgs e)
     {
         DalamudApi.PluginLog.Verbose($"[{sender}]{e.Event}");
+        // a live session routes the event to the clients; without one, this client plays everything
+        if (_live.TrySubmit(e.Event)) return;
         _bardPlayDevice.SendEventWithMetadata(e.Event, new BardPlayDevice.MidiDeviceMetaData());
     }
 }

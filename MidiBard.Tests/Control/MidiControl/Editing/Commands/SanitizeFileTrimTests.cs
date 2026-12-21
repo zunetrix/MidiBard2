@@ -259,8 +259,7 @@ public class SanitizeFileTrimTests
         var firstNoteTimes = file.Tracks
             .Where(t => !t.IsConductorTrack)
             .Select(t => t.Chunk.GetNotes().FirstOrDefault()?.Time)
-            .Where(t => t.HasValue)
-            .Select(t => t.Value)
+            .OfType<long>() // drops the tracks without notes
             .ToList();
         firstNoteTimes.Count.ShouldBeGreaterThan(0);
         firstNoteTimes.Min().ShouldBe(0, "earliest track first note should be at tick 0 after trim");

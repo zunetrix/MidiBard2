@@ -247,7 +247,7 @@ public class MidiForgeMapDefaultsTests
         lute.TrackName.ShouldBe("Lute");
         lute.TrackOrder.ShouldBe(99);
         lute.MidiPrograms.ShouldBe(new[] { 6, 106 });
-        lute.TrackNameAliases.ShouldContain("Plucked Lead");
+        lute.TrackNameAliases.ShouldNotBeNull().ShouldContain("Plucked Lead");
 
         var countAfterFirstNormalize = settings.InstrumentMaps.Count;
         MidiForgeMapDefaults.Normalize(settings);

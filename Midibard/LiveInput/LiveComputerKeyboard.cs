@@ -14,8 +14,8 @@ internal static class LiveComputerKeyboard
 {
     public const int DefaultOctaveDownKey = 0x5A; // Z
     public const int DefaultOctaveUpKey = 0x58;   // X
-    /// <summary>Three full octaves above the current one's C (the game plays C3-C6, a bit over three octaves).</summary>
-    public const int MaxSemitone = 35;
+    /// <summary>Three octaves and the C above, like the game's C3-C6 (37 notes, 0-36 semitones above the octave's C).</summary>
+    public const int MaxSemitone = 36;
 
     /// <summary>Two rows like a DAW: A = C, W = C#, S = D ... ; = E of the next octave.</summary>
     public static readonly IReadOnlyList<LiveComputerKey> DefaultKeys =

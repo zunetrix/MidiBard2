@@ -370,16 +370,17 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         var spacing = ImGui.GetStyle().ItemSpacing.X * 0.5f;
         var cell = ImGuiHelpers.ScaledVector2(34, 0) with { Y = ImGui.GetTextLineHeight() * 2f + ImGui.GetStyle().FramePadding.Y * 2f };
         var labelWidth = ImGui.CalcTextSize("Octave").X + ImGui.GetStyle().ItemSpacing.X * 2f;
-        var octaves = LiveComputerKeyboard.MaxSemitone / 12;
+        // the C at the top of the range (+3) goes at the end of the last row instead of a row of its own
+        var octaves = (LiveComputerKeyboard.MaxSemitone - 1) / 12;
         for (var octave = 0; octave <= octaves; octave++)
         {
             var rowY = ImGui.GetCursorPosY();
             ImGui.SetCursorPosY(rowY + (cell.Y - ImGui.GetTextLineHeight()) * 0.5f);
             ImGui.TextUnformatted(octave == 0 ? "Octave" : $"+{octave}");
-            for (var note = 0; note < 12; note++)
+            var notesInRow = octave == octaves ? LiveComputerKeyboard.MaxSemitone - octave * 12 + 1 : 12;
+            for (var note = 0; note < notesInRow; note++)
             {
                 var semitone = octave * 12 + note;
-                if (semitone > LiveComputerKeyboard.MaxSemitone) break;
                 ImGui.SameLine(labelWidth + note * (cell.X + spacing));
                 ImGui.SetCursorPosY(rowY);
                 var usedBy = keys.FirstOrDefault(k => k.Vk != vk && k.Semitone == semitone);

@@ -114,6 +114,23 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     /// <summary>Live ensemble: the leader begins a new ready check when the game ends the ensemble (silence).</summary>
     public bool LiveAutoRestart = true;
     public int LiveRestartDelayMs = 1000;
+    // Live input window layout (each client keeps its own): folded cards and the part bars over the keyboard
+    [NoSync]
+    public bool LiveSourceCardOpen = true;
+    [NoSync]
+    public bool LiveRoutingCardOpen = true;
+    [NoSync]
+    public bool LiveOptionsCardOpen = false;
+    [NoSync]
+    public bool LiveShowPartBars = true;
+    // Live computer keyboard keys (virtual-key codes); null = LiveComputerKeyboard.DefaultKeys. A list and not a
+    // dictionary with defaults: the deserializer would add the saved entries to the defaults instead of replacing them.
+    [NoSync]
+    public List<LiveInput.LiveComputerKey> LiveComputerKeys = null;
+    [NoSync]
+    public int LiveOctaveDownKey = LiveInput.LiveComputerKeyboard.DefaultOctaveDownKey;
+    [NoSync]
+    public int LiveOctaveUpKey = LiveInput.LiveComputerKeyboard.DefaultOctaveUpKey;
 
     // game settings
     public bool AutoSetOffAFKSwitchingTime = true;

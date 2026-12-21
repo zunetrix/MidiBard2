@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Keys;
+using Dalamud.Plugin.Services;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
@@ -28,7 +31,7 @@ namespace MidiBard;
 /// Live input: the source (MIDI device or debug sources), the routing presets (which character plays which channels
 /// and notes, with which instrument), the session (solo or ensemble), and the debug stats. See docs/live-input-plan.md.
 /// </summary>
-internal sealed class LiveInputWindow : ThemedWindow
+internal sealed class LiveInputWindow : ThemedWindow, IDisposable
 {
     private readonly Configuration _config;
     private readonly LiveInputService _live;
@@ -60,18 +63,23 @@ internal sealed class LiveInputWindow : ThemedWindow
     private int _virtualHeldNote = -1;
     private bool _computerKeyboard;
     private int _computerOctave = 4;
-    private readonly HashSet<ImGuiKey> _computerHeld = new();
+    // key held -> the note it plays (the octave can change while it is held)
+    private readonly Dictionary<int, int> _computerHeld = new();
+    // set by Draw: computer keyboard on, this window focused and no text field being edited
+    private bool _computerCapture;
+    private bool _octaveDownHeld;
+    private bool _octaveUpHeld;
     private (int Slot, bool IsMin, long Count)? _learn;
     private string _filePath = string.Empty;
     private double _saveDueMs;
+    // the key being assigned in the computer keyboard popup
+    private int _assignKeyVk;
 
-    // computer keyboard: two rows like a DAW (A = C, W = C#, ...)
-    private static readonly (ImGuiKey Key, int Semitone)[] ComputerKeys =
-    [
-        (ImGuiKey.A, 0), (ImGuiKey.W, 1), (ImGuiKey.S, 2), (ImGuiKey.E, 3), (ImGuiKey.D, 4), (ImGuiKey.F, 5),
-        (ImGuiKey.T, 6), (ImGuiKey.G, 7), (ImGuiKey.Y, 8), (ImGuiKey.H, 9), (ImGuiKey.U, 10), (ImGuiKey.J, 11),
-        (ImGuiKey.K, 12), (ImGuiKey.O, 13), (ImGuiKey.L, 14), (ImGuiKey.P, 15), (ImGuiKey.Semicolon, 16),
-    ];
+    private const string ComputerKeysPopupId = "Computer keyboard keys##LiveComputerKeys";
+    private const string AssignKeyPopupId = "##LiveAssignKey";
+
+    /// <summary>The keys of the computer keyboard (the configured ones, or the default layout).</summary>
+    private IReadOnlyList<LiveComputerKey> ComputerKeys => _config.LiveComputerKeys ?? LiveComputerKeyboard.DefaultKeys;
 
     public LiveInputWindow(Configuration config, LiveInputService live, InputDeviceManager devices, PeerNetwork peers, EnsembleTiming timing, FileDialogService fileDialog)
         : base($"{Plugin.Name} Live Input###LiveInputWindow")
@@ -88,27 +96,38 @@ internal sealed class LiveInputWindow : ThemedWindow
         SizeConstraints = new WindowSizeConstraints { MinimumSize = ImGuiHelpers.ScaledVector2(620, 360) };
     }
 
+    public override void OnOpen()
+    {
+        base.OnOpen();
+        DalamudApi.Framework.Update += OnFrameworkUpdate;
+    }
+
     public override void OnClose()
     {
+        DalamudApi.Framework.Update -= OnFrameworkUpdate;
+        _computerCapture = false;
         FlushSave(now: true);
         ReleaseVirtualNotes();
         base.OnClose();
+    }
+
+    public void Dispose()
+    {
+        DalamudApi.Framework.Update -= OnFrameworkUpdate;
     }
 
     public override void Draw()
     {
         var preset = EnsurePreset();
 
+        // what is played first (keyboard, session state and buttons), then the setup cards, which fold
+        DrawKeyboard(preset);
+        ImGui.Spacing();
+
         DrawStatus();
         ImGui.Spacing();
 
-        var sourceOpen = _config.LiveSourceCardOpen;
-        using (var card = ImUi.CollapsibleCard("Source###LiveSourceCard", ref sourceOpen, FontAwesomeIcon.Plug))
-        {
-            if (card.Open)
-                DrawSource();
-        }
-        SaveLayout(ref _config.LiveSourceCardOpen, sourceOpen);
+        DrawSessionButtons(preset);
         ImGui.Spacing();
 
         var routingOpen = _config.LiveRoutingCardOpen;
@@ -125,16 +144,21 @@ internal sealed class LiveInputWindow : ThemedWindow
         SaveLayout(ref _config.LiveRoutingCardOpen, routingOpen);
         ImGui.Spacing();
 
-        DrawKeyboard(preset);
-        ImGui.Spacing();
-
-        DrawSessionButtons(preset);
+        var sourceOpen = _config.LiveSourceCardOpen;
+        using (var card = ImUi.CollapsibleCard("Source###LiveSourceCard", ref sourceOpen, FontAwesomeIcon.Plug))
+        {
+            if (card.Open)
+                DrawSource();
+        }
+        SaveLayout(ref _config.LiveSourceCardOpen, sourceOpen);
         ImGui.Spacing();
 
         DrawOptionsAndDebug();
 
         HandleLearn(preset);
-        HandleComputerKeyboard();
+        _computerCapture = _computerKeyboard
+            && ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows)
+            && !ImGui.GetIO().WantTextInput;
         FlushSave();
     }
 
@@ -153,7 +177,7 @@ internal sealed class LiveInputWindow : ThemedWindow
         var text = $"LIVE  ·  {session.Mode}  ·  preset \"{session.Preset.Name}\"  ·  Host: {host}";
         if (session.Mode == LiveMode.Ensemble)
             text += _timing.IsRunning ? "  ·  ensemble running" : "  ·  waiting for the ensemble to start";
-        ImUi.DrawColoredBanner(text, session.Mode == LiveMode.Ensemble && !_timing.IsRunning ? Style.Colors.Orange : Style.Colors.Green);
+        ImUi.DrawColoredBanner(text, session.Mode == LiveMode.Ensemble && !_timing.IsRunning ? Style.Colors.Orange : Style.Components.ButtonSuccessNormal);
 
         foreach (var problem in SessionProblems(session))
             ImGui.TextColored(Style.Colors.Orange, problem);
@@ -246,12 +270,123 @@ internal sealed class LiveInputWindow : ThemedWindow
             _virtualChannel = Math.Clamp(channel, 1, 16) - 1;
         ImGui.SameLine();
         ImGui.Checkbox("Computer keyboard##LiveComputerKeyboard", ref _computerKeyboard);
-        ImUi.HelpMarker("While this window is focused: A W S E D F T G Y H U J K O L P ; play C to E; Z / X change the octave.");
+        ImUi.HelpMarker("While this window is focused, the keys set with the keyboard button play notes (by default A W S E D F T G Y H U J K O L P ; play C to E, Z / X change the octave). The game does not receive these keys meanwhile (no performance keybinds, no movement).");
+        ImGui.SameLine();
+        if (ImUi.IconButton(FontAwesomeIcon.Keyboard, "##LiveComputerKeysBtn", "Choose the keys of the computer keyboard"))
+            ImGui.OpenPopup(ComputerKeysPopupId);
         if (_computerKeyboard)
         {
             ImGui.SameLine();
             ImGui.TextColored(Style.Colors.Gray, $"octave {_computerOctave}");
         }
+
+        DrawComputerKeysPopup();
+    }
+
+    // ==================== Computer keyboard keys ====================
+
+    private void DrawComputerKeysPopup()
+    {
+        using var popup = ImUi.Popup(ComputerKeysPopupId, ImGuiWindowFlags.AlwaysAutoResize);
+        if (!popup) return;
+
+        ImGui.TextDisabled("Click a key to choose what it plays. Blue: a note (above the C of the current octave); green: octave down / up.");
+        ImGui.Spacing();
+
+        var keys = ComputerKeys;
+        var clicked = ImUi.Keyboard("LiveComputerKeys", key =>
+        {
+            var held = _computerHeld.ContainsKey(key.Vk);
+            if (key.Vk == _config.LiveOctaveDownKey)
+                return new KeyboardKeyLook($"{key.Label}\nOct -", ImUiTone.Success, Tooltip: $"{key.Label}: octave down", Highlight: held);
+            if (key.Vk == _config.LiveOctaveUpKey)
+                return new KeyboardKeyLook($"{key.Label}\nOct +", ImUiTone.Success, Tooltip: $"{key.Label}: octave up", Highlight: held);
+            var mapped = keys.FirstOrDefault(k => k.Vk == key.Vk);
+            if (mapped != null)
+            {
+                var name = LiveComputerKeyboard.SemitoneName(mapped.Semitone);
+                return new KeyboardKeyLook($"{key.Label}\n{name}", ImUiTone.Primary, Tooltip: $"{key.Label}: plays {name}", Highlight: held);
+            }
+            return new KeyboardKeyLook($"{key.Label}\n ", Muted: true, Tooltip: $"{key.Label}: not used");
+        }, navigation: false, keyUnit: 38f, keyHeight: 38f);
+
+        if (clicked != 0)
+        {
+            _assignKeyVk = clicked;
+            ImGui.OpenPopup(AssignKeyPopupId);
+        }
+        DrawAssignKeyPopup();
+
+        ImGui.Spacing();
+        ImGui.Separator();
+        ImGui.Spacing();
+        using (ImRaii.Disabled(_config.LiveComputerKeys == null
+                   && _config.LiveOctaveDownKey == LiveComputerKeyboard.DefaultOctaveDownKey
+                   && _config.LiveOctaveUpKey == LiveComputerKeyboard.DefaultOctaveUpKey))
+        {
+            if (ImGui.Button("Reset to default##LiveComputerKeysReset"))
+            {
+                ReleaseComputerKeys();
+                _config.LiveComputerKeys = null;
+                _config.LiveOctaveDownKey = LiveComputerKeyboard.DefaultOctaveDownKey;
+                _config.LiveOctaveUpKey = LiveComputerKeyboard.DefaultOctaveUpKey;
+                _config.SaveInBackground();
+            }
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Close##LiveComputerKeysClose"))
+            ImGui.CloseCurrentPopup();
+    }
+
+    private void DrawAssignKeyPopup()
+    {
+        using var popup = ImUi.Popup(AssignKeyPopupId);
+        if (!popup) return;
+
+        var vk = _assignKeyVk;
+        ImGui.TextDisabled(KeyboardLayouts.LabelOf(vk));
+        ImGui.Separator();
+
+        var current = ComputerKeys.FirstOrDefault(k => k.Vk == vk);
+        if (ImGui.Selectable("Not used", current == null && vk != _config.LiveOctaveDownKey && vk != _config.LiveOctaveUpKey))
+            AssignComputerKey(vk, semitone: null, octave: 0);
+        if (ImGui.Selectable("Octave down", vk == _config.LiveOctaveDownKey))
+            AssignComputerKey(vk, semitone: null, octave: -1);
+        if (ImGui.Selectable("Octave up", vk == _config.LiveOctaveUpKey))
+            AssignComputerKey(vk, semitone: null, octave: 1);
+        ImGui.Separator();
+
+        using var child = ImRaii.Child("##LiveAssignNotes", ImGuiHelpers.ScaledVector2(140, 220));
+        for (var semitone = 0; semitone <= LiveComputerKeyboard.MaxSemitone; semitone++)
+        {
+            if (ImGui.Selectable($"{LiveComputerKeyboard.SemitoneName(semitone)}##LiveAssign{semitone}", current?.Semitone == semitone))
+                AssignComputerKey(vk, semitone, octave: 0);
+        }
+    }
+
+    /// <summary>
+    /// Gives <paramref name="vk"/> one role: a note (<paramref name="semitone"/>), octave down (-1) or up (+1), or
+    /// none. The keys are saved on this client only.
+    /// </summary>
+    private void AssignComputerKey(int vk, int? semitone, int octave)
+    {
+        ReleaseComputerKeys();
+
+        var keys = (_config.LiveComputerKeys ?? LiveComputerKeyboard.DefaultKeys)
+            .Where(k => k.Vk != vk)
+            .Select(k => new LiveComputerKey { Vk = k.Vk, Semitone = k.Semitone })
+            .ToList();
+        if (semitone is { } s)
+            keys.Add(new LiveComputerKey { Vk = vk, Semitone = s });
+        _config.LiveComputerKeys = keys;
+
+        if (_config.LiveOctaveDownKey == vk) _config.LiveOctaveDownKey = 0;
+        if (_config.LiveOctaveUpKey == vk) _config.LiveOctaveUpKey = 0;
+        if (octave < 0) _config.LiveOctaveDownKey = vk;
+        if (octave > 0) _config.LiveOctaveUpKey = vk;
+
+        _config.SaveInBackground();
+        ImGui.CloseCurrentPopup();
     }
 
     private void OpenFileDialog()
@@ -733,46 +868,83 @@ internal sealed class LiveInputWindow : ThemedWindow
             _virtualHeldNote = -1;
         }
 
-        foreach (var key in _computerHeld.ToList())
-            ComputerKeyUp(key);
+        ReleaseComputerKeys();
     }
 
-    private void HandleComputerKeyboard()
+    // The computer keyboard is read here, before the game handles its input, and not in Draw: Dalamud only passes
+    // the letter keys to ImGui while a text field is edited. The mapped keys are read from the physical key state and
+    // cleared from the game's (like the keybinds of ChatTwo), so the game does not also act on them (performance mode
+    // keybinds, movement) while this window has the focus.
+    private void OnFrameworkUpdate(IFramework framework)
     {
-        if (!_computerKeyboard || !ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows) || ImGui.GetIO().WantTextInput)
+        if (!_computerCapture || !IsGameForeground())
         {
-            foreach (var key in _computerHeld.ToList())
-                ComputerKeyUp(key);
+            ReleaseComputerKeys();
+            _octaveDownHeld = _octaveUpHeld = false;
             return;
         }
 
-        if (ImGui.IsKeyPressed(ImGuiKey.Z, false)) _computerOctave = Math.Max(-1, _computerOctave - 1);
-        if (ImGui.IsKeyPressed(ImGuiKey.X, false)) _computerOctave = Math.Min(8, _computerOctave + 1);
+        if (KeyPressed(_config.LiveOctaveDownKey, ref _octaveDownHeld)) _computerOctave = Math.Max(-1, _computerOctave - 1);
+        if (KeyPressed(_config.LiveOctaveUpKey, ref _octaveUpHeld)) _computerOctave = Math.Min(8, _computerOctave + 1);
 
-        foreach (var (key, _) in ComputerKeys)
+        foreach (var computerKey in ComputerKeys)
         {
-            if (ImGui.IsKeyPressed(key, false) && _computerHeld.Add(key))
+            var key = computerKey.Vk;
+            var down = IsKeyDown(key);
+            if (down && !_computerHeld.ContainsKey(key))
             {
-                var note = ComputerNote(key);
+                var note = (_computerOctave + 1) * 12 + computerKey.Semitone;
+                _computerHeld[key] = note;
                 if (note is >= 0 and <= 127)
                     _live.Submit(new NoteOnEvent((SevenBitNumber)note, (SevenBitNumber)100) { Channel = (FourBitNumber)_virtualChannel });
             }
-            else if (!ImGui.IsKeyDown(key) && _computerHeld.Contains(key))
+            else if (!down && _computerHeld.Remove(key, out var note))
             {
-                ComputerKeyUp(key);
+                ComputerNoteOff(note);
             }
         }
     }
 
-    private int ComputerNote(ImGuiKey key) => (_computerOctave + 1) * 12 + ComputerKeys.First(k => k.Key == key).Semitone;
-
-    private void ComputerKeyUp(ImGuiKey key)
+    private void ReleaseComputerKeys()
     {
-        if (!_computerHeld.Remove(key)) return;
-        var note = ComputerNote(key);
+        foreach (var note in _computerHeld.Values)
+            ComputerNoteOff(note);
+        _computerHeld.Clear();
+    }
+
+    private void ComputerNoteOff(int note)
+    {
         if (note is >= 0 and <= 127)
             _live.Submit(new NoteOffEvent((SevenBitNumber)note, SevenBitNumber.MinValue) { Channel = (FourBitNumber)_virtualChannel });
     }
+
+    /// <summary>True on the frame the key goes down.</summary>
+    private static bool KeyPressed(int key, ref bool held)
+    {
+        if (key == 0) return held = false; // no key assigned
+        var down = IsKeyDown(key);
+        var pressed = down && !held;
+        held = down;
+        return pressed;
+    }
+
+    /// <summary>The physical state of the key; the game does not see it this frame.</summary>
+    private static bool IsKeyDown(int key)
+    {
+        var down = (GetAsyncKeyState(key) & 0x8000) != 0;
+        if (DalamudApi.KeyState.IsVirtualKeyValid(key))
+            DalamudApi.KeyState[(VirtualKey)key] = false;
+        return down;
+    }
+
+    private static bool IsGameForeground()
+    {
+        ZuneCommon.Util.WindowsApi.GetWindowThreadProcessId(ZuneCommon.Util.WindowsApi.GetForegroundWindow(), out var pid);
+        return pid == Environment.ProcessId;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
 
     // ==================== Session ====================
 
@@ -863,34 +1035,50 @@ internal sealed class LiveInputWindow : ThemedWindow
 
     private void DrawOptionsAndDebug()
     {
-        if (ImGui.CollapsingHeader("Options##LiveOptions"))
+        var optionsOpen = _config.LiveOptionsCardOpen;
+        using (var card = ImUi.CollapsibleCard("Options###LiveOptionsCard", ref optionsOpen, FontAwesomeIcon.Cog))
         {
-            ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 160);
-            if (ImGui.SliderInt("Sync buffer (ms)##LiveBuffer", ref _config.LiveBufferMs, 0, 200))
-                Save();
-            ImUi.HelpMarker("Live ensemble: every client plays a note this long after the Host received it, so the delay of the messages between the clients does not desync them. Raise it when the debug section shows late events. Live solo plays the notes on arrival: each client sends them to the server on its own.");
-
-            if (ImGui.Checkbox("Restart the ensemble when it ends##LiveRestart", ref _config.LiveAutoRestart))
-                Save();
-            ImUi.HelpMarker("Live ensemble: the game ends an ensemble after ~3 s of silence from every performer. The party leader then begins a new ready check: every client accepts it and starts again after the usual countdown, like a manual start. Notes played before zero are not sent to the game.");
-
-            var showPartBars = _config.LiveShowPartBars;
-            if (ImGui.Checkbox("Show the part bars over the keyboard##LivePartBars", ref showPartBars))
-                SaveLayout(ref _config.LiveShowPartBars, showPartBars);
-            ImUi.HelpMarker("One bar per enabled part, over the notes it plays. Hidden, the keyboard takes less room; the held keys keep the color of their part.");
+            if (card.Open)
+                DrawOptions();
         }
+        SaveLayout(ref _config.LiveOptionsCardOpen, optionsOpen);
+        ImGui.Spacing();
 
-        if (ImGui.CollapsingHeader("Debug##LiveDebug"))
+        // closed at each start: only for checking the timing between the clients
+        using (var card = ImUi.CollapsibleCard("Debug###LiveDebugCard", FontAwesomeIcon.Bug, defaultOpen: false))
         {
-            var stats = _live.Stats;
-            ImGui.TextUnformatted($"Received {stats.Received}   Played {stats.Played}   Not for this client {stats.Filtered}   Before ensemble start {stats.Gated}   Late {stats.Late}");
-            if (stats.Latency() is { } latency)
-                ImGui.TextUnformatted($"Host → this client: p50 {latency.P50:0.0} ms   p99 {latency.P99:0.0} ms   max {latency.Max:0.0} ms");
-            else
-                ImGui.TextColored(Style.Colors.Gray, "Host → this client: no event from another client yet (open this window on a receiving client)");
-            if (ImGui.Button("Reset##LiveStatsReset"))
-                stats.Reset();
+            if (card.Open)
+                DrawDebug();
         }
+    }
+
+    private void DrawOptions()
+    {
+        ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 160);
+        if (ImGui.SliderInt("Sync buffer (ms)##LiveBuffer", ref _config.LiveBufferMs, 0, 200))
+            Save();
+        ImUi.HelpMarker("Live ensemble: every client plays a note this long after the Host received it, so the delay of the messages between the clients does not desync them. Raise it when the debug section shows late events. Live solo plays the notes on arrival: each client sends them to the server on its own.");
+
+        if (ImGui.Checkbox("Restart the ensemble when it ends##LiveRestart", ref _config.LiveAutoRestart))
+            Save();
+        ImUi.HelpMarker("Live ensemble: the game ends an ensemble after ~3 s of silence from every performer. The party leader then begins a new ready check: every client accepts it and starts again after the usual countdown, like a manual start. Notes played before zero are not sent to the game.");
+
+        var showPartBars = _config.LiveShowPartBars;
+        if (ImGui.Checkbox("Show the part bars over the keyboard##LivePartBars", ref showPartBars))
+            SaveLayout(ref _config.LiveShowPartBars, showPartBars);
+        ImUi.HelpMarker("One bar per enabled part, over the notes it plays. Hidden, the keyboard takes less room; the held keys keep the color of their part.");
+    }
+
+    private void DrawDebug()
+    {
+        var stats = _live.Stats;
+        ImGui.TextUnformatted($"Received {stats.Received}   Played {stats.Played}   Not for this client {stats.Filtered}   Before ensemble start {stats.Gated}   Late {stats.Late}");
+        if (stats.Latency() is { } latency)
+            ImGui.TextUnformatted($"Host → this client: p50 {latency.P50:0.0} ms   p99 {latency.P99:0.0} ms   max {latency.Max:0.0} ms");
+        else
+            ImGui.TextColored(Style.Colors.Gray, "Host → this client: no event from another client yet (open this window on a receiving client)");
+        if (ImGui.Button("Reset##LiveStatsReset"))
+            stats.Reset();
     }
 
     // Saves and sends the presets to the other clients, once the edits pause (a name typed key by key is one send).

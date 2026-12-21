@@ -18,6 +18,16 @@ internal partial class IpcProvider
         BroadCast(message);
     }
 
+    /// <summary>
+    /// Every other local client puts its instrument away, in a party or not, like <see cref="LiveEquip"/>
+    /// (<see cref="UpdateInstrument"/> is sent by the party leader only).
+    /// </summary>
+    public void LiveUnequip()
+    {
+        var message = IpcMessage.Create(IpcMessageType.SetInstrument, false).Serialize();
+        BroadCast(message);
+    }
+
     /// <summary>Every local client equips the instrument of its slot in <paramref name="preset"/> (no session needed).</summary>
     public void LiveEquip(LiveRoutingPreset preset)
     {

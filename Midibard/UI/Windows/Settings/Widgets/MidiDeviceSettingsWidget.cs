@@ -17,12 +17,14 @@ internal sealed class MidiDeviceSettingsWidget : Widget
     private Configuration Config { get; }
     private IpcProvider IpcProvider { get; }
     private InputDeviceManager InputDeviceManager { get; }
+    private WindowManager Windows { get; }
 
-    public MidiDeviceSettingsWidget(Configuration config, IpcProvider ipcProvider, InputDeviceManager inputDeviceManager)
+    public MidiDeviceSettingsWidget(Configuration config, IpcProvider ipcProvider, InputDeviceManager inputDeviceManager, WindowManager windows)
     {
         Config = config;
         IpcProvider = ipcProvider;
         InputDeviceManager = inputDeviceManager;
+        Windows = windows;
     }
 
     public override void Draw()
@@ -55,6 +57,13 @@ internal sealed class MidiDeviceSettingsWidget : Widget
                 ImGui.SameLine();
                 ImGui.Text(Language.setting_midi_device_scan_devices);
             }
+
+            // Same shortcut as the music control panel of the main window
+            if (ImUi.IconButtonStyled(FontAwesomeIcon.Random, ImUiTone.Primary, "##MidiOpenLiveInput", "Live input: play the device on several clients"))
+                Windows.Toggle<LiveInputWindow>();
+
+            ImGui.SameLine();
+            ImGui.Text("Live input");
         }
 
         ImGui.Spacing();

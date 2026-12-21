@@ -364,17 +364,21 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
                 if (semitone > LiveComputerKeyboard.MaxSemitone) break;
                 ImGui.SameLine(ImGuiHelpers.GlobalScale * 56 + note * (cell.X + ImGui.GetStyle().ItemSpacing.X));
                 var name = LiveComputerKeyboard.NoteName(semitone);
-                var usedBy = ComputerKeys.Where(k => k.Vk != vk && k.Semitone == semitone)
-                    .Select(k => KeyboardLayouts.LabelOf(k.Vk)).ToList();
+                // One key per note: a note on another key can't be picked here (set that key to "Not used" first)
+                var usedBy = ComputerKeys.FirstOrDefault(k => k.Vk != vk && k.Semitone == semitone);
                 var black = name.Length > 1;
-                using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Gray, black && current?.Semitone != semitone))
+                using (ImRaii.PushId(semitone))
+                using (ImRaii.Disabled(usedBy != null))
+                using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Gray, black && usedBy == null && current?.Semitone != semitone))
                 {
-                    if (ImGui.Selectable($"{name}##LiveAssign{semitone}", current?.Semitone == semitone, ImGuiSelectableFlags.None, cell))
+                    // The id is pushed, not appended: "C#" followed by "##" would read as "###" and hide the '#'
+                    if (ImGui.Selectable(name, current?.Semitone == semitone, ImGuiSelectableFlags.None, cell))
                         AssignComputerKey(vk, semitone, octave: 0);
                 }
-                ImUi.ToolTip(usedBy.Count > 0
-                    ? $"{LiveComputerKeyboard.SemitoneName(semitone)} (also on {string.Join(", ", usedBy)})"
-                    : LiveComputerKeyboard.SemitoneName(semitone));
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                    ImGui.SetTooltip(usedBy != null
+                        ? $"{LiveComputerKeyboard.SemitoneName(semitone)}: already on {KeyboardLayouts.LabelOf(usedBy.Vk)}"
+                        : LiveComputerKeyboard.SemitoneName(semitone));
             }
         }
     }

@@ -11,7 +11,13 @@ internal static partial class MidiEditorOperationHelp
         "Tool for the right mouse button. Context menu opens the note menu.";
 
     public const string PencilLength =
-        "On: a new note takes the length of the last note drawn or resized. Off: the grid length.";
+        "On: a new note takes the length of the last note drawn or resized. Off: the length picked in Note (top bar).";
+
+    public const string PencilLengthCombo =
+        "Length of a new pencil note: Last (the last note drawn or resized), Grid (the grid step) or a note value, dotted or triplet.";
+
+    public const string PencilLengthLast =
+        "The length of the last note drawn or resized (the grid step until there is one).";
 
     public const string FitPlayableRange =
         "Fit C3-C6, the range the game plays (Home).";

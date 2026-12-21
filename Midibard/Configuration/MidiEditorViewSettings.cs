@@ -24,5 +24,9 @@ public class MidiEditorViewSettings
     public EditorMouseTool LeftTool { get; set; } = EditorMouseTool.Pointer;
     public EditorMouseTool RightTool { get; set; } = EditorMouseTool.ContextMenu;
     public bool PencilUseLastLength { get; set; } = true;
+    /// <summary>Length of a new pencil note when <see cref="PencilUseLastLength"/> is off: 0 = the grid step, N = a 1/N note.</summary>
+    public int PencilNoteValue { get; set; } = 0;
+    public bool PencilDotted { get; set; }
+    public bool PencilTriplet { get; set; }
     public bool PencilAutoTrim { get; set; } = true;
 }

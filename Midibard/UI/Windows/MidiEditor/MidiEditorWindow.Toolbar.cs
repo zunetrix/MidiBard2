@@ -158,6 +158,58 @@ internal partial class MidiEditorWindow
                 snapActive ? MidiEditorOperationHelp.SnapToGridOn : MidiEditorOperationHelp.SnapToGridOff))
                 _previewState.SnapToGrid = !_previewState.SnapToGrid;
         }
+
+        DrawPencilLengthCombo();
+    }
+
+    /// <summary>"Note": the length of a new pencil note (last length, the grid, or a note value, dotted or triplet).</summary>
+    private void DrawPencilLengthCombo()
+    {
+        ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Note");
+        ImGui.SameLine();
+
+        ImGui.SetNextItemWidth(ImGui.CalcTextSize("1/64 T.").X + ImGui.GetFrameHeight() + ImGui.GetStyle().FramePadding.X * 2f);
+        using (var combo = ImRaii.Combo("##pencilLength", PencilLengthLabel()))
+        {
+            if (combo)
+            {
+                if (ImGui.Selectable("Last", _pencilUseLastLength))
+                    SetPencilLength(useLast: true, _pencilNoteValue);
+                ImUi.ToolTip(MidiEditorOperationHelp.PencilLengthLast);
+                foreach (var value in PencilNoteValues)
+                {
+                    var label = value == 0 ? "Grid" : $"1/{value} note";
+                    if (ImGui.Selectable(label, !_pencilUseLastLength && _pencilNoteValue == value))
+                        SetPencilLength(useLast: false, value);
+                }
+
+                ImGui.Separator();
+                using (ImRaii.Disabled(_pencilUseLastLength || _pencilNoteValue == 0))
+                {
+                    if (ImGui.Checkbox("Dotted##pencilDotted", ref _pencilDotted))
+                        PersistToolSettings();
+                    if (ImGui.Checkbox("Triplet##pencilTriplet", ref _pencilTriplet))
+                        PersistToolSettings();
+                }
+            }
+        }
+        ImUi.ToolTip(MidiEditorOperationHelp.PencilLengthCombo);
+    }
+
+    private void SetPencilLength(bool useLast, int noteValue)
+    {
+        _pencilUseLastLength = useLast;
+        _pencilNoteValue = noteValue;
+        PersistToolSettings();
+    }
+
+    private string PencilLengthLabel()
+    {
+        if (_pencilUseLastLength) return "Last";
+        if (_pencilNoteValue == 0) return "Grid";
+        return $"1/{_pencilNoteValue}{(_pencilTriplet ? " T" : "")}{(_pencilDotted ? "." : "")}";
     }
 
     private void OpenMidiFileDialog()

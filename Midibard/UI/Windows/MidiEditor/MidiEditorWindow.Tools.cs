@@ -136,11 +136,25 @@ internal partial class MidiEditorWindow
 
     // ==================== Pencil ====================
 
-    /// <summary>The length of a new pencil note: the last note drawn or resized, or the grid step.</summary>
+    /// <summary>Note values of the pencil's "Note" combo (1/N note); 0 is the grid step.</summary>
+    private static readonly int[] PencilNoteValues = [0, 1, 2, 4, 8, 16, 32, 64];
+
+    /// <summary>
+    /// The length of a new pencil note: the last note drawn or resized, the note value picked in the top bar (dotted:
+    /// x1.5, triplet: x2/3), or the grid step.
+    /// </summary>
     private long GetPencilNoteLengthTicks(long tick, TempoMap tmap, int ppqn)
     {
         if (_pencilUseLastLength && _lastNoteLengthTicks > 0)
             return _lastNoteLengthTicks;
+
+        if (!_pencilUseLastLength && _pencilNoteValue > 0)
+        {
+            double length = ppqn * 4.0 / _pencilNoteValue;
+            if (_pencilDotted) length *= 1.5;
+            if (_pencilTriplet) length *= 2.0 / 3.0;
+            return Math.Max(1, (long)Math.Round(length));
+        }
 
         var grid = GetGridStepTicks(tick, tmap);
         return grid > 0 ? grid : Math.Max(1, ppqn / 4);
@@ -370,6 +384,9 @@ internal partial class MidiEditorWindow
         settings.LeftTool = _leftTool;
         settings.RightTool = _rightTool;
         settings.PencilUseLastLength = _pencilUseLastLength;
+        settings.PencilNoteValue = _pencilNoteValue;
+        settings.PencilDotted = _pencilDotted;
+        settings.PencilTriplet = _pencilTriplet;
         settings.PencilAutoTrim = _pencilAutoTrim;
         Config.PersistViewSettings();
     }

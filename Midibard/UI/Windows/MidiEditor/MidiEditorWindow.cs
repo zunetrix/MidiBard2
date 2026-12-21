@@ -182,7 +182,10 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
 
     // Pencil tool state
     private bool _pencilAutoTrim = true;    // true = trim to fit; false = block if would overlap
-    private bool _pencilUseLastLength = true; // false = the grid length
+    private bool _pencilUseLastLength = true; // false = _pencilNoteValue
+    private int _pencilNoteValue;             // 0 = the grid step, N = a 1/N note
+    private bool _pencilDotted;
+    private bool _pencilTriplet;
     private long _lastNoteLengthTicks;        // length of the last note drawn or resized
     private EditableEvent? _pencilDragEvent;
     private double _pencilDragOriginSec;
@@ -276,6 +279,9 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
         _leftTool = Array.IndexOf(MidiEditorToolMapping.LeftTools, settings.LeftTool) >= 0 ? settings.LeftTool : EditorMouseTool.Pointer;
         _rightTool = Array.IndexOf(MidiEditorToolMapping.RightTools, settings.RightTool) >= 0 ? settings.RightTool : EditorMouseTool.ContextMenu;
         _pencilUseLastLength = settings.PencilUseLastLength;
+        _pencilNoteValue = Array.IndexOf(PencilNoteValues, settings.PencilNoteValue) >= 0 ? settings.PencilNoteValue : 0;
+        _pencilDotted = settings.PencilDotted;
+        _pencilTriplet = settings.PencilTriplet;
         _pencilAutoTrim = settings.PencilAutoTrim;
     }
 

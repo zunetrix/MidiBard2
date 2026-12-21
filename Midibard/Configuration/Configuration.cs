@@ -23,8 +23,7 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     public int Version { get; set; } = 1;
     public event Action? OnConfigurationChanged;
 
-    // MIDI Editor view menu toggles - persisted per-client, not synced
-    [NoSync]
+    // MIDI Editor view menu toggles
     public MidiEditorViewSettings MidiEditor { get; set; } = new();
 
     private IDalamudPluginInterface PluginInterface { get; set; }
@@ -105,30 +104,20 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     // Live input (LiveInputWindow): routing presets, the selected one, and the session options.
     // The presets are kept in step by their own message (IpcMessageType.LivePresets) on every edit: the settings sync
     // of the leader would put back its own copy, older than the one just edited on another client.
-    [NoSync]
     public List<LiveInput.LiveRoutingPreset> LiveRoutingPresets = new();
-    [NoSync]
     public string LiveSelectedPreset = string.Empty;
     /// <summary>Every client plays a live note this many ms after the Host received it (absorbs the IPC delay).</summary>
     public int LiveBufferMs = 20;
     /// <summary>Live ensemble: the leader begins a new ready check when the game ends the ensemble (silence).</summary>
     public bool LiveAutoRestart = true;
     public int LiveRestartDelayMs = 1000;
-    // Live input window layout (each client keeps its own): folded cards and the part bars over the keyboard
-    [NoSync]
     public bool LiveSourceCardOpen = true;
-    [NoSync]
     public bool LiveRoutingCardOpen = true;
-    [NoSync]
     public bool LiveOptionsCardOpen = false;
-    [NoSync]
     public bool LiveShowPartBars = true;
-    [NoSync]
     public bool LiveShowComputerKeyLabels = true;
     // Live computer keyboard keys (virtual-key codes); null = LiveComputerKeyboard.DefaultKeys. A list and not a
     // dictionary with defaults: the deserializer would add the saved entries to the defaults instead of replacing them.
-    // Synced, not [NoSync]: the local clients share one config file, so a client that kept other keys in memory would
-    // write them over these on its next save (the keys were lost on restart). Sent with the live presets.
     public List<LiveInput.LiveComputerKey> LiveComputerKeys = null;
     public int LiveOctaveDownKey = LiveInput.LiveComputerKeyboard.DefaultOctaveDownKey;
     public int LiveOctaveUpKey = LiveInput.LiveComputerKeyboard.DefaultOctaveUpKey;
@@ -147,8 +136,6 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     public string NowPlayingFilePath = Path.Combine(DalamudApi.PluginInterface.ConfigDirectory.FullName, "midibard-now-playing.txt");
 
     // online midi library
-    [NoSync]
-    [Newtonsoft.Json.JsonIgnore]
     public static string DefaultOnlineLibraryDownloadFolder = Path.Combine(DalamudApi.PluginInterface.ConfigDirectory.FullName, "OnlineLibrary");
     public string OnlineLibraryDownloadFolder = DefaultOnlineLibraryDownloadFolder;
 

@@ -150,7 +150,9 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
             && ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows)
             && !ImGui.GetIO().WantTextInput)
         {
-            _keys.SetKeys(ComputerKeys.Select(k => k.Vk).Append(_config.LiveOctaveDownKey).Append(_config.LiveOctaveUpKey));
+            // every character key, mapped or not: an unmapped key would still reach the game (its performance keybinds
+            // play notes too). Esc, Enter, Tab, F-keys and the modifiers stay with the game.
+            _keys.SetKeys(CharacterKeys.Concat(ComputerKeys.Select(k => k.Vk)).Append(_config.LiveOctaveDownKey).Append(_config.LiveOctaveUpKey));
             _keys.Capture();
         }
         FlushSave();
@@ -939,6 +941,10 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
             }
         }
     }
+
+    /// <summary>Space, digits, letters and punctuation: the keys kept from the game while the computer keyboard plays.</summary>
+    private static readonly int[] CharacterKeys =
+        [0x20, .. Enumerable.Range(0x30, 10), .. Enumerable.Range(0x41, 26), .. Enumerable.Range(0xBA, 7), .. Enumerable.Range(0xDB, 4), 0xC1, 0xC2, 0xE2]; // C1/C2: ABNT2 / and keypad ., E2: the extra key of ISO layouts
 
     private static readonly Vector4 UnroutedKeyColor = new(0.55f, 0.55f, 0.55f, 1f);
 

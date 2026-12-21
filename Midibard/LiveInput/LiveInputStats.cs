@@ -80,9 +80,13 @@ internal sealed class LiveInputStats
 internal sealed class LiveKeyboardMonitor
 {
     private readonly bool[] _held = new bool[128];
+    private readonly int[] _heldChannel = new int[128];
     private readonly double[] _slotActivity = new double[64];
 
     public bool IsHeld(int note) => note is >= 0 and < 128 && Volatile.Read(ref _held[note]);
+
+    /// <summary>The MIDI channel (0-15) the held <paramref name="note"/> came on.</summary>
+    public int HeldChannel(int note) => note is >= 0 and < 128 ? Volatile.Read(ref _heldChannel[note]) : 0;
 
     /// <summary>Milliseconds (<see cref="LiveRouter.NowMs"/>) of the last note that slot <paramref name="index"/> accepted.</summary>
     public double LastSlotActivity(int index) => index is >= 0 and < 64 ? Volatile.Read(ref _slotActivity[index]) : 0;
@@ -106,6 +110,7 @@ internal sealed class LiveKeyboardMonitor
         switch (midiEvent)
         {
             case NoteOnEvent on when on.Velocity > 0:
+                Volatile.Write(ref _heldChannel[on.NoteNumber], on.Channel);
                 Volatile.Write(ref _held[on.NoteNumber], true);
                 Interlocked.Exchange(ref _lastNoteOn, (Interlocked.Increment(ref _noteOnCount) << 8) | (byte)on.NoteNumber);
                 break;

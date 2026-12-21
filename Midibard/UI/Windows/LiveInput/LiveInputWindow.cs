@@ -910,8 +910,15 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         }
 
         var keysY = origin.Y + zonesH + 2 * scale;
-        var hovered = PianoKeyboard.DrawHorizontal(draw, layout, keysY, whiteH, PianoKeyColors.Neutral,
-            n => _live.Keyboard.IsHeld(n) ? ImGui.GetColorU32(ZoneColor(preset, n) ?? Style.Colors.Green) : null);
+        // a held key takes the color of the part that plays it (same channel and range), gray when no part plays it
+        var hovered = PianoKeyboard.DrawHorizontal(draw, layout, keysY, whiteH, PianoKeyColors.Neutral, n =>
+        {
+            var channel = n == _virtualHeldNote || _computerHeld.ContainsValue(n) ? _virtualChannel
+                : _live.Keyboard.IsHeld(n) ? _live.Keyboard.HeldChannel(n) : -1;
+            return channel < 0 ? null : ImGui.GetColorU32(ZoneColor(preset, n, channel) ?? UnroutedKeyColor);
+        });
+        if (_computerKeyboard)
+            DrawComputerKeyLabels(draw, layout, keysY, whiteH);
 
         ImGui.SetCursorScreenPos(new Vector2(origin.X, keysY));
         ImGui.InvisibleButton("##LiveKeyboard", new Vector2(MathF.Max(1, layout.Width), whiteH));
@@ -932,12 +939,36 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         }
     }
 
-    private static Vector4? ZoneColor(LiveRoutingPreset preset, int note)
+    private static readonly Vector4 UnroutedKeyColor = new(0.55f, 0.55f, 0.55f, 1f);
+
+    /// <summary>
+    /// The computer key on each piano key it plays now (at the current octave), at the bottom of the key, so the
+    /// mapping and the octave read on the piano itself.
+    /// </summary>
+    private void DrawComputerKeyLabels(ImDrawListPtr draw, PianoKeyboard.HorizontalLayout layout, float top, float whiteHeight)
+    {
+        var baseNote = (_computerOctave + 1) * 12;
+        var lineHeight = ImGui.GetTextLineHeight();
+        foreach (var key in ComputerKeys)
+        {
+            var note = baseNote + key.Semitone;
+            if (note < layout.Low || note > layout.High) continue;
+            var label = KeyboardLayouts.LabelOf(key.Vk);
+            var black = PianoKeyboard.IsBlack(note);
+            var width = black ? layout.BlackWidth : layout.WhiteWidth;
+            var bottom = top + (black ? whiteHeight * PianoKeyboard.BlackKeyLength : whiteHeight) - 2f;
+            var textSize = ImGui.CalcTextSize(label);
+            var pos = new Vector2(layout.KeyLeft(note) + (width - textSize.X) * 0.5f, bottom - lineHeight - (black ? 0f : lineHeight));
+            draw.AddText(pos, ImGui.GetColorU32(black ? Style.Colors.White : Style.Colors.Black), label);
+        }
+    }
+
+    private static Vector4? ZoneColor(LiveRoutingPreset preset, int note, int channel)
     {
         for (var i = 0; i < preset.Slots.Count; i++)
         {
             var slot = preset.Slots[i];
-            if (slot.Enabled && LiveRouter.AcceptsNote(slot, note))
+            if (slot.Enabled && LiveRouter.AcceptsChannel(slot.ChannelMask, channel) && LiveRouter.AcceptsNote(slot, note))
                 return SlotColors[i % SlotColors.Length];
         }
         return null;

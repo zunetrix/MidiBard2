@@ -408,12 +408,10 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
     private static bool DrawNoteCell(int semitone, LiveComputerKey? usedBy, bool mine, Vector2 size)
     {
         var name = LiveComputerKeyboard.NoteName(semitone);
-        var black = name.Length > 1;
-        var frame = ImGui.GetStyle().Colors[(int)ImGuiCol.FrameBg];
+        // the color says only whether the note is taken: this key, another key, or free
         var color = mine ? Style.Components.ButtonBlueNormal
             : usedBy != null ? TakenNoteColor
-            : black ? frame with { X = frame.X * 0.55f, Y = frame.Y * 0.55f, Z = frame.Z * 0.55f, W = 1f }
-            : frame;
+            : ImGui.GetStyle().Colors[(int)ImGuiCol.FrameBg];
         var hovered = usedBy != null ? color : color with { X = color.X * 1.25f, Y = color.Y * 1.25f, Z = color.Z * 1.25f };
 
         bool clicked;

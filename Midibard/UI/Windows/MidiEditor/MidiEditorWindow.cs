@@ -149,10 +149,10 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
     private static class EditorKeys
     {
         public const int Escape = 0x1B, Space = 0x20, Home = 0x24, Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28,
-            Delete = 0x2E, Digit1 = 0x31, A = 0x41, C = 0x43, O = 0x4F, S = 0x53, T = 0x54, V = 0x56, Y = 0x59, Z = 0x5A;
+            Delete = 0x2E, Digit1 = 0x31, F1 = 0x70, A = 0x41, C = 0x43, O = 0x4F, S = 0x53, T = 0x54, V = 0x56, Y = 0x59, Z = 0x5A;
 
         public static readonly int[] All =
-            [Escape, Space, Home, Left, Up, Right, Down, Delete, Digit1, Digit1 + 1, Digit1 + 2, Digit1 + 3, A, C, O, S, T, V, Y, Z];
+            [Escape, Space, Home, Left, Up, Right, Down, Delete, Digit1, Digit1 + 1, Digit1 + 2, Digit1 + 3, A, C, O, S, T, V, Y, Z, F1];
     }
 
     // Shortcut keys, read before the game and kept from it while the editor has the focus (see HandleGlobalEditorShortcuts)
@@ -357,6 +357,7 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
         DrawDeleteMeasuresPopup();
         DrawSetTempoPopup();
         DrawSetTimeSignaturePopup();
+        DrawShortcutsPopup();
 
         DrawMenuBar();
 

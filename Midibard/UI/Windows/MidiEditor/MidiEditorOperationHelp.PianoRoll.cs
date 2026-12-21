@@ -2,30 +2,7 @@ namespace MidiBard;
 
 internal static partial class MidiEditorOperationHelp
 {
-    public const string PianoRollKeyboardShortcuts = """
-        Mouse:
-        Left and right buttons use the tools picked in the top bar (L and R).
-        Pointer: click a note to select it, drag to move, drag an edge to resize,
-        drag on empty space to box select; Ctrl adds to the selection.
-        Middle drag or Space + drag = Pan
-        Alt + left-click = Draw a note (with the pointer)
-        Alt + right-click = Erase a note
-        Hold Shift while dragging = Keep timing fixed
-        Hold Alt after drag starts = Keep pitch fixed
-
-        Wheel = Scroll up/down, Shift + wheel = Scroll left/right
-        Ctrl + wheel = Zoom time, Alt + wheel = Zoom pitch
-
-        Keyboard:
-        1-4 = Left tool (Pointer, Pencil, Eraser, Hand), T = Tool menu
-        Home = Fit C3-C6
-        Ctrl + A = Select all notes
-        Ctrl + C / Ctrl + V = Copy or paste selected notes
-        Ctrl + Up / Down = Transpose selected notes by an octave
-        Ctrl + Left / Right = Move selected notes by the active grid
-        Ctrl + Z / Ctrl + Y = Undo / Redo, Ctrl + S = Save, Ctrl + O = Open
-        Delete = Delete selected notes, Esc = Clear selection
-        """;
+    public const string KeyboardShortcutsButton = "Keyboard and mouse shortcuts (F1).";
 
     public const string LeftTool =
         "Tool for the left mouse button (keys 1-4, T opens the tool menu).";

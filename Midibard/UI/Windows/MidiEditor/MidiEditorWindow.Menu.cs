@@ -27,6 +27,7 @@ internal partial class MidiEditorWindow
         DrawMenuNotes();
         DrawMenuBard();
         DrawMenuView();
+        DrawMenuHelp();
 
         if (_file?.IsDirty == true)
         {
@@ -496,6 +497,14 @@ internal partial class MidiEditorWindow
         ImGui.Separator();
         ImGui.MenuItem("Show Frame Timings", string.Empty, ref _showFrameTimings);
 #endif
+    }
+
+    private void DrawMenuHelp()
+    {
+        if (!ImGui.BeginMenu("Help")) return;
+        if (ImGui.MenuItem("Keyboard Shortcuts", "F1"))
+            OpenShortcutsWindow();
+        ImGui.EndMenu();
     }
 
     private void DrawViewToggle(string label, bool value, System.Action<bool> apply)

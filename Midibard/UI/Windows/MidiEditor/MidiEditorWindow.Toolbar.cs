@@ -80,7 +80,8 @@ internal partial class MidiEditorWindow
         DrawToolSelectors();
 
         ImGui.SameLine();
-        ImUi.HelpMarker(MidiEditorOperationHelp.PianoRollKeyboardShortcuts);
+        if (ImUi.IconButton(FontAwesomeIcon.Keyboard, "##midiEdShortcuts", MidiEditorOperationHelp.KeyboardShortcutsButton))
+            OpenShortcutsWindow();
     }
 
     private static void DrawTopBarSeparator()

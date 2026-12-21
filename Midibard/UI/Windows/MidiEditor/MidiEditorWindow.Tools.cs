@@ -375,7 +375,7 @@ internal partial class MidiEditorWindow
     }
 
     /// <summary>
-    /// Window-level shortcuts: Ctrl+O/S/Z/Y, T (tool menu at the mouse), 1-4 (left tool) and Home (fit C3-C6).
+    /// Window-level shortcuts: Ctrl+O/S/Z/Y, T (tool menu at the mouse), 1-4 (left tool), Home (fit C3-C6), F1 (shortcuts).
     /// </summary>
     private void HandleGlobalEditorShortcuts()
     {
@@ -399,7 +399,9 @@ internal partial class MidiEditorWindow
         if (io.KeyAlt)
             return;
 
-        if (_keys.Pressed(EditorKeys.T))
+        if (_keys.Pressed(EditorKeys.F1))
+            OpenShortcutsWindow();
+        else if (_keys.Pressed(EditorKeys.T))
             ImGui.OpenPopup("##ToolQuickMenu");
         else if (_keys.Pressed(EditorKeys.Home))
             RequestPitchFit(EditorPitchViewMode.FitPlayableRange);

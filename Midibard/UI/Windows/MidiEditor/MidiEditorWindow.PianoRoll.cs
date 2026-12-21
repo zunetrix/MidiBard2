@@ -35,10 +35,11 @@ internal partial class MidiEditorWindow
         using var timing = _frameTimings.Measure(EditorFrameSection.PianoRoll);
 
         var contentRegion = ImGui.GetContentRegionAvail();
-        const float splitterWidth = 5f;
+        // Panel | SameLine | splitter (5 px scaled) | SameLine | roll area: each SameLine adds ItemSpacing.X
+        float splitterWidth = 5f * ImGuiHelpers.GlobalScale + ImGui.GetStyle().ItemSpacing.X * 2f;
         float minPanelPx = 100f * ImGuiHelpers.GlobalScale;
         float pianoKeyWidth = PianoRollState.PianoKeyWidth;
-        float maxPanelPx = MathF.Max(minPanelPx, contentRegion.X - minPanelPx - pianoKeyWidth);
+        float maxPanelPx = MathF.Max(minPanelPx, contentRegion.X - splitterWidth - minPanelPx - pianoKeyWidth);
         _previewLeftPanelWidth = MathF.Max(minPanelPx, MathF.Min(_previewLeftPanelWidth, maxPanelPx));
 
         float trackPanelWidth = _previewState.ShowLeftPanel ? _previewLeftPanelWidth : 0f;

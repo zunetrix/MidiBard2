@@ -45,6 +45,12 @@ internal static partial class MidiEditorOperationHelp
     public const string TrackUnmuteAll =
         "Unmute all tracks and clear solo.";
 
+    public const string TrackMuteBelow =
+        "Mute this track and every track below it in the preview.";
+
+    public const string TrackUnmuteBelow =
+        "Unmute this track and every track below it in the preview.";
+
     public const string LaneZoomIn =
         "Zoom the lanes in (Ctrl + wheel over a lane). Zoomed in, the lanes follow the piano roll.";
 

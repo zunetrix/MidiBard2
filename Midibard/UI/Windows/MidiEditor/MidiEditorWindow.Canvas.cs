@@ -214,6 +214,18 @@ internal partial class MidiEditorWindow
         RefreshPreviewVoiceLimits();
     }
 
+    /// <summary>Mutes or unmutes the given track and every track after it in the list; the conductor track is skipped.</summary>
+    private void SetTracksMutedFrom(int startIndex, bool muted)
+    {
+        if (_previewTracks == null || _file == null) return;
+        for (int i = startIndex; i < _previewTracks.Length && i < _file.Tracks.Count; i++)
+        {
+            if (_file.Tracks[i].IsConductorTrack) continue;
+            _previewTracks[i].Visible = !muted;
+        }
+        RefreshPreviewVoiceLimits();
+    }
+
     private void ToggleTrackSolo(int index)
     {
         if (_previewTracks == null || (uint)index >= (uint)_previewTracks.Length) return;

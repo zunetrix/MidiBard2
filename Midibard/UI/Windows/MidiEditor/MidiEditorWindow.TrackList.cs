@@ -780,9 +780,6 @@ internal partial class MidiEditorWindow
 
         ImGui.Separator();
 
-        if (ImGui.MenuItem("Rename", default, false, !track.IsConductorTrack && _editingTrack == null))
-            BeginTrackNameEdit(track);
-
         if (ImGui.MenuItem("Add Blank Track After", default, false, !track.IsConductorTrack))
             AddBlankTrackAfter(index);
 
@@ -798,16 +795,15 @@ internal partial class MidiEditorWindow
 
         DrawDeleteTrackMenuItem(index, track);
 
-        var displayState = (_previewTracks != null && index < _previewTracks.Length) ? _previewTracks[index] : null;
-        if (displayState != null && !track.IsConductorTrack)
+        if (_previewTracks != null && index < _previewTracks.Length && !track.IsConductorTrack)
         {
             ImGui.Separator();
-            if (ImGui.MenuItem("Mute", default, !displayState.Visible))
-                ToggleTrackMute(index);
-            if (ImGui.MenuItem("Solo", default, displayState.IsSolo))
-                ToggleTrackSolo(index);
-            if (ImGui.MenuItem("Ghost Notes", default, displayState.ShowGhost, index != _selectedTrackIndex))
-                displayState.ShowGhost = !displayState.ShowGhost;
+            if (ImGui.MenuItem("Mute This and Tracks Below"))
+                SetTracksMutedFrom(index, true);
+            ImUi.ToolTip(MidiEditorOperationHelp.TrackMuteBelow);
+            if (ImGui.MenuItem("Unmute This and Tracks Below"))
+                SetTracksMutedFrom(index, false);
+            ImUi.ToolTip(MidiEditorOperationHelp.TrackUnmuteBelow);
         }
 
         ImGui.Separator();

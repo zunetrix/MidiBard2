@@ -7,6 +7,8 @@ using Melanchall.DryWetMidi.Common;
 using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Interaction;
 
+using MidiBard.Extensions.DryWetMidi;
+
 namespace MidiBard.Control.MidiControl.Editing;
 
 public enum MidiForgeTrimStartMode
@@ -405,7 +407,7 @@ public static class MidiForgeImporter
     }
 
     private static string GetTrackName(TrackChunk chunk)
-        => chunk.Events.OfType<SequenceTrackNameEvent>().FirstOrDefault()?.Text ?? string.Empty;
+        => chunk.GetSequenceTrackName();
 
     private static void SetTrackName(TrackChunk chunk, string name)
     {

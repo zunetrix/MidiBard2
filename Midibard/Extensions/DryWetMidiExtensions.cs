@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using Melanchall.DryWetMidi.Common;
 using Melanchall.DryWetMidi.Core;
@@ -10,6 +11,17 @@ namespace MidiBard.Extensions.DryWetMidi;
 
 public static class DryWetMidiExtensions
 {
+    /// <summary>
+    /// Removes NUL characters: some sequencers write track names as C strings ("cello+1\0"),
+    /// and ImGui would draw the NUL as the font's fallback glyph. Every other character is kept.
+    /// </summary>
+    public static string StripNullChars(this string? text)
+        => string.IsNullOrEmpty(text) ? string.Empty : text.Replace("\0", string.Empty);
+
+    /// <summary>Text of the chunk's first Sequence/Track Name event without NUL characters; empty when there is none.</summary>
+    public static string GetSequenceTrackName(this TrackChunk chunk)
+        => chunk.Events.OfType<SequenceTrackNameEvent>().FirstOrDefault()?.Text.StripNullChars() ?? string.Empty;
+
     public static string DeviceName(this InputDevice device)
     {
         return device?.Name ?? "None";

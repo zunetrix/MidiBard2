@@ -5,6 +5,8 @@ using System.Linq;
 using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Interaction;
 
+using MidiBard.Extensions.DryWetMidi;
+
 using DryWetMidiNote = Melanchall.DryWetMidi.Interaction.Note;
 
 namespace MidiBard.Control.MidiControl.Editing.Commands.Note;
@@ -152,7 +154,7 @@ public sealed class AdaptTracksToPlayableRangeCommand
             }
         }
 
-        var trackName = sourceChunk.Events.OfType<SequenceTrackNameEvent>().FirstOrDefault()?.Text ?? string.Empty;
+        var trackName = sourceChunk.GetSequenceTrackName();
         return new PhraseAdaptationResult(
             MidiForgeNotePrimitives.CreateTrackFromNotes(sourceChunk, trackName, adaptedNotes),
             changedNotes,

@@ -383,7 +383,7 @@ public class EditableTrack : IDisposable
     }
 
     private static string ExtractName(TrackChunk chunk)
-        => chunk.Events.OfType<SequenceTrackNameEvent>().FirstOrDefault()?.Text ?? string.Empty;
+        => chunk.GetSequenceTrackName();
 
     private static int ExtractChannel(TrackChunk chunk)
         => chunk.Events.OfType<ChannelEvent>().FirstOrDefault() is { } ev ? (byte)ev.Channel : 0;

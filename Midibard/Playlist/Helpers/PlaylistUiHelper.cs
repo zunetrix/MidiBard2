@@ -206,7 +206,7 @@ internal class PlaylistUiHelper
         if (sync && playbackIndex >= 0)
         {
             // Sync with other clients via IPC
-            _ipc.LoadPlayback(playbackIndex.Value);
+            _ipc.LoadPlayback(playbackIndex.Value, currentPlaylist);
         }
 
         try

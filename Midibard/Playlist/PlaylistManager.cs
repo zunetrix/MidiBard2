@@ -1034,7 +1034,7 @@ internal class PlaylistManager
         if (sync && playbackIndex >= 0)
         {
             // Use pre-calculated index instead of calling GetCurrentSongIndex() (O(n) lookup)
-            _ipc.LoadPlayback(playbackIndex.Value);
+            _ipc.LoadPlayback(playbackIndex.Value, CurrentPlaylist);
         }
 
         if (await LoadPlaybackPrivate())
@@ -1048,6 +1048,86 @@ internal class PlaylistManager
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// IPC client: loads the song at <paramref name="songIndex"/> of the leader's saved playlist, switching to that
+    /// playlist first when this client is on another one (0 = the leader's playlist has no id: use the current one).
+    /// </summary>
+    internal async Task LoadSyncedPlaybackAsync(int songIndex, int playlistId)
+    {
+        var version = ++_syncedLoadVersion;
+        if (playlistId > 0 && !IsCurrentSavedPlaylist(playlistId))
+        {
+            await LoadPlaylistByIdAsync(playlistId);
+            if (version != _syncedLoadVersion)
+                return;
+
+            if (!IsCurrentSavedPlaylist(playlistId))
+            {
+                DalamudApi.PluginLog.Warning($"[PlaylistManager] Cannot load the leader's song: playlist {playlistId} not loaded");
+                return;
+            }
+        }
+
+        _navigator.SelectSong(songIndex);
+        await LoadPlayback(null, false, false);
+    }
+
+    private bool IsCurrentSavedPlaylist(int playlistId) =>
+        CurrentPlaylist is { IsTemp: false } current && current.Id == playlistId;
+
+    // The latest song load received from the leader; an older one still preparing gives up
+    private int _syncedLoadVersion;
+
+    /// <summary>
+    /// IPC client: loads the song at <paramref name="songIndex"/> of the leader's temp playlist
+    /// (<paramref name="filePaths"/>), then brings this client's temp playlist in step with it. The song goes first
+    /// so a client opened late, which has none of the songs, is ready in time for the ensemble.
+    /// </summary>
+    internal async Task LoadSyncedTempPlaybackAsync(int songIndex, string[] filePaths)
+    {
+        if (songIndex < 0 || songIndex >= filePaths.Length)
+            return;
+
+        var version = ++_syncedLoadVersion;
+        var listVersion = _tempSyncVersion;
+        var filePath = filePaths[songIndex];
+
+        EnterTempPlaylist();
+        var song = FindSong(filePath);
+        if (song == null)
+        {
+            if (!File.Exists(filePath))
+            {
+                DalamudApi.PluginLog.Warning($"[PlaylistManager] Cannot load the leader's song, file not found: {filePath}");
+                return;
+            }
+
+            var created = await CreateTempSongAsync(filePath);
+            if (version != _syncedLoadVersion)
+                return;
+
+            // the playlist may have been synced meanwhile
+            EnterTempPlaylist();
+            song = FindSong(filePath);
+            if (song == null)
+            {
+                song = created;
+                CurrentPlaylist!.Songs.Add(song);
+            }
+        }
+
+        _currentSongController.CurrentPlayingSong = song;
+        var load = LoadPlayback(null, false, false);
+
+        // unless a newer list arrived
+        if (listVersion == _tempSyncVersion)
+            await ReplaceTempPlaylistAsync(filePaths);
+        await load;
+
+        PlaylistSong? FindSong(string path) => CurrentPlaylist?.Songs.FirstOrDefault(ps =>
+            string.Equals(ps.Song?.FilePath, path, StringComparison.OrdinalIgnoreCase));
     }
 
     private async Task<bool> LoadPlaybackPrivate()

@@ -17,7 +17,6 @@ internal sealed partial class PlaybackIpcHandler : IIpcHandler
     private readonly Configuration _config;
     private readonly IpcProvider _ipc;
     private readonly PlaybackSession _session;
-    private readonly PlaylistNavigator _navigator;
     private readonly PlaylistManager _playlistManager;
     private readonly SongLoader _songLoader;
     private readonly SongPlayer _songPlayer;
@@ -27,8 +26,14 @@ internal sealed partial class PlaybackIpcHandler : IIpcHandler
     [IpcHandle(IpcMessageType.LoadPlaybackIndex)]
     private void HandleLoadPlayback(IpcMessage message)
     {
-        _navigator.SelectSong(message.DataStruct<int>());
-        _playlistManager.LoadPlayback(null, false, false);
+        var (songIndex, playlistId) = message.DataStruct<(int, int)>();
+        _ = _playlistManager.LoadSyncedPlaybackAsync(songIndex, playlistId);
+    }
+
+    [IpcHandle(IpcMessageType.LoadTempPlayback)]
+    private void HandleLoadTempPlayback(IpcMessage message)
+    {
+        _ = _playlistManager.LoadSyncedTempPlaybackAsync(message.DataStruct<int>(), message.StringData ?? []);
     }
 
     [IpcHandle(IpcMessageType.UpdateMidiFileConfig)]

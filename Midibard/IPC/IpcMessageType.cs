@@ -41,4 +41,6 @@ public enum IpcMessageType
     LivePanic,
     LiveEquip,
     LivePresets,
+
+    LoadTempPlayback,
 }

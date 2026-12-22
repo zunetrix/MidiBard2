@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 using MidiBard.Managers;
 
@@ -6,12 +7,22 @@ namespace MidiBard.Ipc;
 
 internal partial class IpcProvider
 {
-    public void LoadPlayback(int index, bool includeSelf = false)
+    /// <summary>
+    /// Loads the song at <paramref name="index"/> of <paramref name="playlist"/> on the other clients. The message
+    /// says which playlist the index is for (the temp playlist goes whole, it is not in the database), so a client
+    /// opened after the playlist was sent still loads the right song.
+    /// </summary>
+    public void LoadPlayback(int index, Playlist.Playlist? playlist)
     {
         if (!Plugin.Party.Current.IsPartyLeader || _config.playOnMultipleDevices) return;
 
-        var message = IpcMessage.Create(IpcMessageType.LoadPlaybackIndex, index).Serialize();
-        BroadCast(message, includeSelf);
+        var message = playlist is { IsTemp: true }
+            ? new IpcMessage(
+                IpcMessageType.LoadTempPlayback,
+                index.ToBytesUnmanaged(),
+                playlist.Songs.Select(ps => ps.Song?.FilePath ?? string.Empty).ToArray())
+            : IpcMessage.Create(IpcMessageType.LoadPlaybackIndex, (index, playlist?.Id ?? 0));
+        BroadCast(message.Serialize());
     }
 
     public void UpdateMidiFileConfig(MidiFileConfig midiFileConfig)

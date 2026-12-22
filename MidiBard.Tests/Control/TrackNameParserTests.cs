@@ -91,6 +91,8 @@ public class TrackNameParserTests
     [InlineData("BassDrum+2", 24)]
     [InlineData("snare-1", -12)]
     [InlineData("Piano +12", 0)]
+    [InlineData("ElectricGuitarClean (Transposed -12)", 0)]
+    [InlineData("ElectricGuitarClean (Transposed -24)", 0)]
     [InlineData("Violin 1-2", 0)]
     [InlineData("Lute-2nd", 0)]
     [InlineData("Piano", 0)]

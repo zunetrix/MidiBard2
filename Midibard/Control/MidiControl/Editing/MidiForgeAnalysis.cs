@@ -238,11 +238,14 @@ public static class MidiForgeAnalysis
             return;
 
         var trackName = analysis.TrackName?.Trim() ?? string.Empty;
-        if (mapProvider.TryResolveInstrumentTrackNameAlias(trackName, out var aliasTrackName) &&
-            !string.Equals(trackName, aliasTrackName, StringComparison.OrdinalIgnoreCase))
+        // only names written with an alias ("Bass Drums b"): a fixed name with more words ("Flute b") already works.
+        // Standardize Names swaps just the instrument word and keeps the rest of the name.
+        if (TrackNameParser.IsInstrumentFromAlias(trackName) &&
+            mapProvider.TryStandardizeTrackName(trackName, out var standardTrackName) &&
+            !string.Equals(trackName, standardTrackName, StringComparison.Ordinal))
         {
             diagnostics.Add(
-                $"Track name alias resolves to {aliasTrackName}; use Track > Map Selected Instruments to apply the canonical name.");
+                $"Track name alias resolves to {standardTrackName}; use Track > Standardize Names to apply the standard name.");
         }
 
         if (!analysis.FirstProgramNumber.HasValue ||
@@ -253,13 +256,18 @@ public static class MidiForgeAnalysis
         }
 
         diagnostics.Add(
-            $"Program Change resolves to {programTrackName}; use Track > Map Selected Instruments to rename this track.");
+            $"Program Change resolves to {programTrackName}; use Track > Map Instruments... to rename this track.");
     }
 
     private static bool ShouldSuggestProgramNameMapping(string trackName, int programNumber)
     {
         if (string.IsNullOrWhiteSpace(trackName))
             return true;
+
+        // the name already picks a game instrument ("Cello", "Flute b"): nothing to rename, even when it is also
+        // the GM program name
+        if (TrackNameParser.GetInstrumentId(trackName) != null)
+            return false;
 
         var normalized = trackName.Trim().Replace(" ", string.Empty);
         if (normalized.Length > "Track".Length &&

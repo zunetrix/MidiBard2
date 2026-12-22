@@ -35,6 +35,18 @@ public sealed class TrackNameParserAliasTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Bass Drums", true)]
+    [InlineData("Sax +1", true)]
+    [InlineData("Flute b", false)]
+    [InlineData("Flute", false)]
+    [InlineData("Clean Flute", false)]
+    [InlineData("Melody", false)]
+    public void TellsWhenTheInstrumentComesFromAnAlias(string trackName, bool fromAlias)
+    {
+        TrackNameParser.IsInstrumentFromAlias(trackName).ShouldBe(fromAlias);
+    }
+
+    [Theory]
     [InlineData("Power Ballad Piano", PerformInstruments.Piano)]
     [InlineData("Clean Flute", PerformInstruments.Flute)]
     [InlineData("Kick Snare Drum", PerformInstruments.SnareDrum)]

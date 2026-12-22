@@ -312,6 +312,20 @@ public static class TrackNameParser
         return match != null;
     }
 
+    /// <summary>
+    /// Whether the instrument of a track name comes from an alias ("Bass Drums", "Sax +1"), not from a fixed name
+    /// ("Flute b", "Piano Left Hand"). False when the name has no instrument.
+    /// </summary>
+    public static bool IsInstrumentFromAlias(string trackName)
+    {
+        var name = trackName ?? string.Empty;
+        var wordMatches = WordPattern.Matches(name);
+        var words = new string[wordMatches.Count];
+        for (var i = 0; i < words.Length; i++)
+            words[i] = wordMatches[i].Value.ToLowerInvariant();
+        return _fixedNames.Find(name, words, wordMatches) == null && _aliases.Find(name, words, wordMatches) != null;
+    }
+
     private static NameMatch? FindName(string trackName)
     {
         var wordMatches = WordPattern.Matches(trackName);

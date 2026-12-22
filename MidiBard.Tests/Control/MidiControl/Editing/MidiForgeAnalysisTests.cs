@@ -174,7 +174,21 @@ public class MidiForgeAnalysisTests
             DefaultEditorMidiMapProvider.Instance);
 
         diagnostics.ShouldContain(
-            "Track name alias resolves to ElectricGuitarClean; use Track > Map Selected Instruments to apply the canonical name.");
+            "Track name alias resolves to ElectricGuitarClean; use Track > Standardize Names to apply the standard name.");
+    }
+
+    [Fact]
+    public void GetTrackDiagnostics_AliasHintKeepsTheRestOfTheName()
+    {
+        using var aliases = new TrackNameAliasScope();
+        var analysis = MidiForgeAnalysis.AnalyzeTrackChunk(CreateTrack(), 0, "Clean b +1", 0);
+
+        var diagnostics = MidiForgeAnalysis.GetTrackDiagnostics(
+            analysis,
+            DefaultEditorMidiMapProvider.Instance);
+
+        diagnostics.ShouldContain(
+            "Track name alias resolves to ElectricGuitarClean b +1; use Track > Standardize Names to apply the standard name.");
     }
 
     [Fact]
@@ -188,7 +202,22 @@ public class MidiForgeAnalysisTests
             DefaultEditorMidiMapProvider.Instance);
 
         diagnostics.ShouldContain(
-            "Program Change resolves to Panpipes; use Track > Map Selected Instruments to rename this track.");
+            "Program Change resolves to Panpipes; use Track > Map Instruments... to rename this track.");
+    }
+
+    [Theory]
+    [InlineData("Cello", 42)]
+    [InlineData("Flute b", 73)]
+    public void GetTrackDiagnostics_NoRenameHintWhenTheNameAlreadyPicksAnInstrument(string trackName, int program)
+    {
+        var chunk = CreateTrack(Timed(new ProgramChangeEvent((SevenBitNumber)(byte)program), 0));
+        var analysis = MidiForgeAnalysis.AnalyzeTrackChunk(chunk, 0, trackName, 0);
+
+        var diagnostics = MidiForgeAnalysis.GetTrackDiagnostics(
+            analysis,
+            DefaultEditorMidiMapProvider.Instance);
+
+        diagnostics.ShouldNotContain(diagnostic => diagnostic.Contains("resolves to"));
     }
 
     private static TrackChunk CreateTrack(params object[] objects)

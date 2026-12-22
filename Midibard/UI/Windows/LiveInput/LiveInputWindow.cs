@@ -265,7 +265,10 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
             _virtualChannel = Math.Clamp(channel, 1, 16) - 1;
         ImGui.SameLine();
         ImGui.Checkbox("Computer keyboard##LiveComputerKeyboard", ref _computerKeyboard);
-        ImUi.HelpMarker("While this window is focused, the keys set with the keyboard button play notes (by default A W S E D F T G Y H U J K O L P ; play C to E, Z / X change the octave). The game does not receive these keys meanwhile (no performance keybinds, no movement).");
+        ImUi.HelpMarker("""
+        While this window is focused, the keys set with the keyboard button play notes.
+        The game does not receive these keys meanwhile (no performance keybinds, no movement).
+        """);
         ImGui.SameLine();
         if (ImUi.IconButton(FontAwesomeIcon.Keyboard, "##LiveComputerKeysBtn", "Choose the keys of the computer keyboard"))
             ImGui.OpenPopup(ComputerKeysPopupId);

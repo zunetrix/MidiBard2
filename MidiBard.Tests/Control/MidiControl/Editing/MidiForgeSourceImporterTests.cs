@@ -87,7 +87,7 @@ public class MidiForgeSourceImporterTests
             new MidiForgeImportOptions()));
         var guitarTab = await importer.ImportAsync(new MidiForgeSourceImportRequest(
             FindDataFile("tab-example-1.gp"),
-            new MidiForgeImportOptions(RemoveSequencerSpecificEvents: true)));
+            new MidiForgeImportOptions(IgnoredEvents: [MidiForgeIgnorableEvents.ProgramData])));
 
         direct.SourceKind.ShouldBe(MidiForgeImportSourceKind.DirectUrl);
         museScore.SourceKind.ShouldBe(MidiForgeImportSourceKind.MuseScoreUrl);
@@ -160,12 +160,9 @@ public class MidiForgeSourceImporterTests
 
         var result = await importer.ImportDirectUrlAsync(
             "https://example.test/lyrics.mid",
-            new MidiForgeImportOptions(
-                RemoveNonLyricMetadata: true,
-                RemoveSequencerSpecificEvents: true));
+            new MidiForgeImportOptions(IgnoredEvents: MidiForgeIgnorableEvents.DefaultIds));
 
-        result.NormalizationResult.RemovedNonLyricMetadataEvents.ShouldBe(1);
-        result.NormalizationResult.RemovedLyricTextEvents.ShouldBe(0);
+        result.NormalizationResult.RemovedIgnoredEvents.ShouldBe(1);
         result.MidiFile.GetTrackChunks()
             .SelectMany(chunk => chunk.Events)
             .ShouldContain(e => e is LyricEvent || e is TextEvent);
@@ -370,7 +367,7 @@ public class MidiForgeSourceImporterTests
 
         var result = importer.ImportGuitarTabFile(
             tabPath,
-            new MidiForgeImportOptions(RemoveSequencerSpecificEvents: true));
+            new MidiForgeImportOptions(IgnoredEvents: [MidiForgeIgnorableEvents.ProgramData]));
 
         result.SourceKind.ShouldBe(MidiForgeImportSourceKind.LocalGuitarTab);
         result.DisplayName.ShouldBe("tab-example-1.mid");
@@ -390,7 +387,7 @@ public class MidiForgeSourceImporterTests
 
         var result = importer.ImportGuitarTabFile(
             tabPath,
-            new MidiForgeImportOptions(RemoveSequencerSpecificEvents: true));
+            new MidiForgeImportOptions(IgnoredEvents: [MidiForgeIgnorableEvents.ProgramData]));
 
         result.SourceKind.ShouldBe(MidiForgeImportSourceKind.LocalGuitarTab);
         result.DisplayName.ShouldBe(Path.ChangeExtension(fileName, ".mid"));
@@ -414,7 +411,7 @@ public class MidiForgeSourceImporterTests
         {
             var result = importer.ImportGuitarTabFile(
                 aliasPath,
-                new MidiForgeImportOptions(RemoveSequencerSpecificEvents: true));
+                new MidiForgeImportOptions(IgnoredEvents: [MidiForgeIgnorableEvents.ProgramData]));
 
             result.SourceKind.ShouldBe(MidiForgeImportSourceKind.LocalGuitarTab);
             result.DisplayName.ShouldBe($"{Path.GetFileNameWithoutExtension(aliasPath)}.mid");

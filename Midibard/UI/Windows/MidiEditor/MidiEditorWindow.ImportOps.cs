@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -130,15 +131,6 @@ internal partial class MidiEditorWindow
         ImGui.Checkbox("Overwrite track names##importOverwriteNames", ref state.OverwriteTrackNames);
         ImUi.ToolTip(MidiEditorOperationHelp.ImportOverwriteTrackNames);
 
-        ImGui.Checkbox("Remove non-lyric metadata##importRemoveNonLyricMetadata", ref state.RemoveNonLyricMetadata);
-        ImUi.ToolTip(MidiEditorOperationHelp.ImportRemoveNonLyricMetadata);
-
-        ImGui.Checkbox("Remove lyrics/text events##importRemoveLyricsText", ref state.RemoveLyricsAndText);
-        ImUi.ToolTip(MidiEditorOperationHelp.ImportRemoveLyricsAndText);
-
-        ImGui.Checkbox("Remove sequencer-specific events##importRemoveSequencerSpecific", ref state.RemoveSequencerSpecificEvents);
-        ImUi.ToolTip(MidiEditorOperationHelp.ImportRemoveSequencerSpecificEvents);
-
         ImGui.Checkbox("Optimize track channels##importOptimizeChannels", ref state.OptimizeChannels);
         ImUi.ToolTip(MidiEditorOperationHelp.ImportOptimizeChannels);
 
@@ -146,9 +138,53 @@ internal partial class MidiEditorWindow
         ImGui.SetNextItemWidth(220f * ImGuiHelpers.GlobalScale);
         ImGui.Combo("Trim start##importTrimStart", ref state.TrimStartModeIndex, ImportTrimStartLabels, ImportTrimStartLabels.Length);
         ImUi.ToolTip(MidiEditorOperationHelp.ImportTrimStart);
+
+        DrawIgnoredEventsCombo();
     }
 
-    private static MidiForgeImportOptions BuildImportOptions(ImportPopupState state)
+    // saved: the same choice is used for every import
+    private void DrawIgnoredEventsCombo()
+    {
+        var settings = Config.MidiEditor;
+        var ignored = MidiForgeIgnorableEvents.Resolve(settings.IgnoredImportEvents);
+        var options = MidiForgeIgnorableEvents.All
+            .Select(item => new ImUi.MultiComboOption(item.Label, ignored.Contains(item.Id)))
+            .ToArray();
+
+        ImGui.SetNextItemWidth(220f * ImGuiHelpers.GlobalScale);
+        var toggled = ImUi.MultiSearchCombo(
+            "##importIgnoredEvents",
+            options,
+            placeholder: "None",
+            maxVisible: options.Length,
+            showUncheckAll: true);
+        ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
+        ImGui.Text("Ignored events");
+        ImUi.ToolTip(MidiEditorOperationHelp.ImportIgnoredEvents);
+
+        ImGui.SameLine();
+        if (ImGui.SmallButton("Default##importIgnoredEventsDefault"))
+        {
+            settings.IgnoredImportEvents = null;
+            Config.PersistViewSettings();
+            return;
+        }
+
+        if (toggled.Count == 0)
+            return;
+
+        foreach (var index in toggled)
+        {
+            var id = MidiForgeIgnorableEvents.All[index].Id;
+            if (!ignored.Remove(id))
+                ignored.Add(id);
+        }
+
+        settings.IgnoredImportEvents = ignored.ToList();
+        Config.PersistViewSettings();
+    }
+
+    private MidiForgeImportOptions BuildImportOptions(ImportPopupState state)
     {
         var trimMode = state.TrimStartModeIndex switch
         {
@@ -161,11 +197,9 @@ internal partial class MidiEditorWindow
             SplitTracksByChannel: state.SplitTracksByChannel,
             SortTracks: state.SortTracks,
             OverwriteTrackNames: state.OverwriteTrackNames,
-            RemoveNonLyricMetadata: state.RemoveNonLyricMetadata,
-            RemoveLyricsAndText: state.RemoveLyricsAndText,
-            RemoveSequencerSpecificEvents: state.RemoveSequencerSpecificEvents,
             OptimizeChannels: state.OptimizeChannels,
-            TrimStartMode: trimMode);
+            TrimStartMode: trimMode,
+            IgnoredEvents: MidiForgeIgnorableEvents.Resolve(Config.MidiEditor.IgnoredImportEvents));
     }
 
     private void OpenMidiFileWithOptionsDialog(MidiForgeImportOptions options)
@@ -186,8 +220,12 @@ internal partial class MidiEditorWindow
     {
         var initDir = Config.lastOpenedFolderPath;
         var options = new MidiForgeImportOptions(
-            RemoveNonLyricMetadata: true,
-            RemoveSequencerSpecificEvents: true);
+            IgnoredEvents:
+            [
+                MidiForgeIgnorableEvents.Markers,
+                MidiForgeIgnorableEvents.FileDetails,
+                MidiForgeIgnorableEvents.ProgramData,
+            ]);
 
         FileDialogService.FileDialogManager.OpenFileDialog(
             "Import Guitar Tab", GuitarTabOpenDialogExtensions,
@@ -328,9 +366,6 @@ internal partial class MidiEditorWindow
         public bool SplitTracksByChannel = false;
         public bool SortTracks = false;
         public bool OverwriteTrackNames = false;
-        public bool RemoveNonLyricMetadata = false;
-        public bool RemoveLyricsAndText = false;
-        public bool RemoveSequencerSpecificEvents = false;
         public bool OptimizeChannels = false;
         public int TrimStartModeIndex = 0;
         public string SourceUrl = string.Empty;
@@ -345,9 +380,6 @@ internal partial class MidiEditorWindow
             SplitTracksByChannel = false;
             SortTracks = false;
             OverwriteTrackNames = false;
-            RemoveNonLyricMetadata = true;
-            RemoveLyricsAndText = false;
-            RemoveSequencerSpecificEvents = true;
             OptimizeChannels = false;
             TrimStartModeIndex = 0;
         }

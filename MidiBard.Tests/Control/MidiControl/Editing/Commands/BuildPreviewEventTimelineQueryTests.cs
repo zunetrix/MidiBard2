@@ -49,6 +49,21 @@ public class BuildPreviewEventTimelineQueryTests
     }
 
     [Fact]
+    public void Execute_LeavesOutControlChangesAndPitchBends()
+    {
+        var file = CreateEditableFile(CreateTrack("Flute",
+            Timed(new ControlChangeEvent((SevenBitNumber)(byte)2, (SevenBitNumber)(byte)0), 0),
+            Timed(new PitchBendEvent(0), 0),
+            Timed(NoteOn(60), 0),
+            Timed(NoteOff(60), 120)));
+
+        var result = Execute(file, new FakePreviewSettings());
+
+        result.Result!.Value.Events.Select(timelineEvent => timelineEvent.Event.EventType)
+            .ShouldBe(new[] { MidiEventType.NoteOn, MidiEventType.NoteOff });
+    }
+
+    [Fact]
     public void Execute_UsesLiveEditableNoteDurationWithoutFlushingTrack()
     {
         var file = CreateEditableFile(

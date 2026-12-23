@@ -67,12 +67,15 @@ public class MidiForgeImporterTests
 
         var result = MidiForgeImporter.Normalize(
             midiFile,
-            new MidiForgeImportOptions(RemoveNonLyricMetadata: true, RemoveSequencerSpecificEvents: true));
+            new MidiForgeImportOptions(IgnoredEvents:
+            [
+                MidiForgeIgnorableEvents.Markers,
+                MidiForgeIgnorableEvents.FileDetails,
+                MidiForgeIgnorableEvents.ProgramData,
+            ]));
 
         var events = result.MidiFile.GetTrackChunks().Single().Events;
-        result.RemovedNonLyricMetadataEvents.ShouldBe(5);
-        result.RemovedLyricTextEvents.ShouldBe(0);
-        result.RemovedSequencerSpecificEvents.ShouldBe(1);
+        result.RemovedIgnoredEvents.ShouldBe(6);
         events.ShouldContain(e => e is SequenceTrackNameEvent);
         events.ShouldContain(e => e is SetTempoEvent);
         events.ShouldContain(e => e is TextEvent);
@@ -96,14 +99,54 @@ public class MidiForgeImporterTests
 
         var result = MidiForgeImporter.Normalize(
             midiFile,
-            new MidiForgeImportOptions(RemoveLyricsAndText: true));
+            new MidiForgeImportOptions(IgnoredEvents: [MidiForgeIgnorableEvents.Lyrics, MidiForgeIgnorableEvents.Texts]));
 
         var events = result.MidiFile.GetTrackChunks().Single().Events;
-        result.RemovedNonLyricMetadataEvents.ShouldBe(0);
-        result.RemovedLyricTextEvents.ShouldBe(2);
+        result.RemovedIgnoredEvents.ShouldBe(2);
         events.ShouldNotContain(e => e is TextEvent);
         events.ShouldNotContain(e => e is LyricEvent);
         MidiForgeLyricsExporter.Export(result.MidiFile, "Song").HasLyrics.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Normalize_IgnoredEvents_RemovesOnlyTheChosenOnesAndKeepsTheTimeOfTheOthers()
+    {
+        static TimedEvent Control(int number, long time)
+            => Timed(new ControlChangeEvent((SevenBitNumber)(byte)number, (SevenBitNumber)100), time);
+        MidiFile CreateSong() => CreateMidiFile(CreateTrack(
+            Timed(new SequenceTrackNameEvent("Flute"), 0),
+            Control(2, 60),
+            Control(64, 120),
+            Control(7, 180),
+            Timed(new PitchBendEvent(12288), 200),
+            Control(121, 220),
+            Timed(new LyricEvent("la"), 230),
+            Note(60, 240, 120)));
+        static long[] Times(MidiForgeImportResult result)
+            => result.MidiFile.GetTrackChunks().Single().GetTimedEvents().Select(te => te.Time).ToArray();
+
+        var byDefault = MidiForgeImporter.Normalize(
+            CreateSong(),
+            new MidiForgeImportOptions(IgnoredEvents: MidiForgeIgnorableEvents.DefaultIds));
+        byDefault.RemovedIgnoredEvents.ShouldBe(2);
+        Times(byDefault).ShouldBe(new long[] { 0, 180, 200, 220, 230, 240, 360 });
+
+        var chosen = MidiForgeImporter.Normalize(
+            CreateSong(),
+            new MidiForgeImportOptions(IgnoredEvents: ["volume", "pitchBend", "resetControllers", "from another version"]));
+        chosen.RemovedIgnoredEvents.ShouldBe(3);
+        Times(chosen).ShouldBe(new long[] { 0, 60, 120, 230, 240, 360 });
+
+        MidiForgeImporter.Normalize(CreateSong(), new MidiForgeImportOptions(IgnoredEvents: []))
+            .RemovedIgnoredEvents.ShouldBe(0);
+    }
+
+    [Fact]
+    public void IgnorableEvents_ResolveUsesTheDefaultOnlyWhenNothingWasSaved()
+    {
+        MidiForgeIgnorableEvents.Resolve(null).ShouldBe(MidiForgeIgnorableEvents.DefaultIds, ignoreOrder: true);
+        MidiForgeIgnorableEvents.Resolve([]).ShouldBeEmpty();
+        MidiForgeIgnorableEvents.All.Select(item => item.Id).ShouldBeUnique();
     }
 
     [Fact]
@@ -120,15 +163,16 @@ public class MidiForgeImporterTests
 
         var result = MidiForgeImporter.Normalize(
             midiFile,
-            new MidiForgeImportOptions(
-                RemoveNonLyricMetadata: true,
-                RemoveLyricsAndText: true,
-                RemoveSequencerSpecificEvents: true));
+            new MidiForgeImportOptions(IgnoredEvents:
+            [
+                MidiForgeIgnorableEvents.Lyrics,
+                MidiForgeIgnorableEvents.Texts,
+                MidiForgeIgnorableEvents.Markers,
+                MidiForgeIgnorableEvents.ProgramData,
+            ]));
 
         var events = result.MidiFile.GetTrackChunks().Single().Events;
-        result.RemovedNonLyricMetadataEvents.ShouldBe(1);
-        result.RemovedLyricTextEvents.ShouldBe(2);
-        result.RemovedSequencerSpecificEvents.ShouldBe(1);
+        result.RemovedIgnoredEvents.ShouldBe(4);
         events.ShouldContain(e => e is SequenceTrackNameEvent);
         events.ShouldContain(e => e is SetTempoEvent);
         events.ShouldNotContain(e => e is TextEvent);

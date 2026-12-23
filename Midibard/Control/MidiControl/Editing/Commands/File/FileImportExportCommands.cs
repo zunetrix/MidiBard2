@@ -66,9 +66,7 @@ public sealed class OpenNormalizedMidiFileCommand
 
     public static bool ImportResultHasChanges(MidiForgeImportResult result)
         => result.RemovedEmptyTracks > 0
-           || result.RemovedNonLyricMetadataEvents > 0
-           || result.RemovedLyricTextEvents > 0
-           || result.RemovedSequencerSpecificEvents > 0
+           || result.RemovedIgnoredEvents > 0
            || result.SplitSourceTracks > 0
            || result.CreatedSplitTracks > 0
            || result.RenamedTracks > 0
@@ -80,12 +78,8 @@ public sealed class OpenNormalizedMidiFileCommand
         var changes = new List<string>();
         if (result.RemovedEmptyTracks > 0)
             changes.Add($"removed {result.RemovedEmptyTracks} empty track(s)");
-        if (result.RemovedNonLyricMetadataEvents > 0)
-            changes.Add($"removed {result.RemovedNonLyricMetadataEvents} non-lyric metadata event(s)");
-        if (result.RemovedLyricTextEvents > 0)
-            changes.Add($"removed {result.RemovedLyricTextEvents} lyric/text event(s)");
-        if (result.RemovedSequencerSpecificEvents > 0)
-            changes.Add($"removed {result.RemovedSequencerSpecificEvents} sequencer event(s)");
+        if (result.RemovedIgnoredEvents > 0)
+            changes.Add($"removed {result.RemovedIgnoredEvents} ignored event(s)");
         if (result.CreatedSplitTracks > 0)
             changes.Add($"split {result.SplitSourceTracks} source track(s) into {result.CreatedSplitTracks} channel track(s)");
         if (result.RenamedTracks > 0)

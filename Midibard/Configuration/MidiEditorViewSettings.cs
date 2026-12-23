@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace MidiBard;
 
 public class MidiEditorViewSettings
@@ -29,4 +31,6 @@ public class MidiEditorViewSettings
     public bool PencilDotted { get; set; }
     public bool PencilTriplet { get; set; }
     public bool PencilAutoTrim { get; set; } = true;
+    /// <summary>Ids of the MIDI events left out on import; null = the default ones, so a new default reaches who never chose.</summary>
+    public List<string> IgnoredImportEvents { get; set; }
 }

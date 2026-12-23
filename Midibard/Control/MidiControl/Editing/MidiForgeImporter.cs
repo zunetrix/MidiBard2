@@ -22,18 +22,14 @@ public sealed record MidiForgeImportOptions(
     bool SplitTracksByChannel = false,
     bool SortTracks = false,
     bool OverwriteTrackNames = false,
-    bool RemoveNonLyricMetadata = false,
-    bool RemoveLyricsAndText = false,
-    bool RemoveSequencerSpecificEvents = false,
     bool OptimizeChannels = false,
-    MidiForgeTrimStartMode TrimStartMode = MidiForgeTrimStartMode.Off);
+    MidiForgeTrimStartMode TrimStartMode = MidiForgeTrimStartMode.Off,
+    IReadOnlyCollection<string> IgnoredEvents = null);
 
 public sealed record MidiForgeImportResult(
     MidiFile MidiFile,
     int RemovedEmptyTracks,
-    int RemovedNonLyricMetadataEvents,
-    int RemovedLyricTextEvents,
-    int RemovedSequencerSpecificEvents,
+    int RemovedIgnoredEvents,
     int SplitSourceTracks,
     int CreatedSplitTracks,
     int RenamedTracks,
@@ -54,9 +50,7 @@ public static class MidiForgeImporter
         var midi = CloneMidiFile(source);
 
         var removedEmptyTracks = RemoveEmptyNonConductorTracks(midi);
-        var removedNonLyricMetadataEvents = options.RemoveNonLyricMetadata ? RemoveNonLyricMetadataEvents(midi) : 0;
-        var removedLyricTextEvents = options.RemoveLyricsAndText ? RemoveLyricTextEvents(midi) : 0;
-        var removedSpecificEvents = options.RemoveSequencerSpecificEvents ? RemoveSequencerSpecificEvents(midi) : 0;
+        var removedIgnoredEvents = RemoveIgnoredEvents(midi, options.IgnoredEvents);
         var splitResult = options.SplitTracksByChannel
             ? SplitTracksByChannel(midi)
             : (SourceTracks: 0, CreatedTracks: 0);
@@ -71,9 +65,7 @@ public static class MidiForgeImporter
         return new MidiForgeImportResult(
             midi,
             removedEmptyTracks,
-            removedNonLyricMetadataEvents,
-            removedLyricTextEvents,
-            removedSpecificEvents,
+            removedIgnoredEvents,
             splitResult.SourceTracks,
             splitResult.CreatedTracks,
             renamedTracks,
@@ -124,33 +116,15 @@ public static class MidiForgeImporter
                || chunk.Events.OfType<TimeSignatureEvent>().Any()
                || chunk.Events.OfType<KeySignatureEvent>().Any());
 
-    private static int RemoveNonLyricMetadataEvents(MidiFile midi)
-        => RemoveEvents(midi, IsImportNonLyricMetadataEvent);
-
-    private static int RemoveLyricTextEvents(MidiFile midi)
-        => RemoveEvents(midi, midiEvent => midiEvent is LyricEvent or TextEvent);
-
-    private static int RemoveSequencerSpecificEvents(MidiFile midi)
-        => RemoveEvents(midi, midiEvent => midiEvent is SequencerSpecificEvent);
-
-    private static int RemoveEvents(MidiFile midi, Func<MidiEvent, bool> predicate)
+    private static int RemoveIgnoredEvents(MidiFile midi, IReadOnlyCollection<string> ignoredEvents)
     {
-        var removed = 0;
-        foreach (var chunk in midi.GetTrackChunks())
-        {
-            removed += chunk.Events.Count(predicate);
-            chunk.Events.RemoveAll(e => predicate(e));
-        }
+        if (ignoredEvents is not { Count: > 0 })
+            return 0;
 
-        return removed;
+        var isIgnored = MidiForgeIgnorableEvents.CreateMatcher(ignoredEvents);
+        // not Events.RemoveAll: it drops the delta time of the event too, and what comes after would start earlier
+        return midi.GetTrackChunks().Sum(chunk => chunk.RemoveTimedEvents(timedEvent => isIgnored(timedEvent.Event)));
     }
-
-    private static bool IsImportNonLyricMetadataEvent(MidiEvent midiEvent)
-        => midiEvent is CopyrightNoticeEvent
-            or MarkerEvent
-            or CuePointEvent
-            or DeviceNameEvent
-            or SequenceNumberEvent;
 
     private static (int SourceTracks, int CreatedTracks) SplitTracksByChannel(MidiFile midi)
     {

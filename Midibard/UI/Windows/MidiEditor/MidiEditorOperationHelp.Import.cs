@@ -17,14 +17,8 @@ internal static partial class MidiEditorOperationHelp
     public const string ImportOverwriteTrackNames =
         "Replaces existing performance-track names with inferred FFXIV instrument, MIDI program, or drum names. Leave off for files that were already edited.";
 
-    public const string ImportRemoveNonLyricMetadata =
-        "Removes nonessential copyright, marker, cue point, device name, and sequence number events while keeping lyrics available for LRC export.";
-
-    public const string ImportRemoveLyricsAndText =
-        "Removes MIDI lyric and text events. Leave this off if you want to export LRC lyrics after import.";
-
-    public const string ImportRemoveSequencerSpecificEvents =
-        "Removes sequencer-specific events such as editor helper data, mute state, and track color data from other tools.";
+    public const string ImportIgnoredEvents =
+        "The checked MIDI events are left out when the file is imported. The choice is saved. Keep Lyrics and Texts unchecked to export LRC lyrics after import.";
 
     public const string ImportOptimizeChannels =
         "Assigns non-drum performance tracks to compact MIDI channels while preserving shared channels for tracks with the same program.";

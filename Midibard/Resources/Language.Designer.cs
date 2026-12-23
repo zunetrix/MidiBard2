@@ -3072,20 +3072,6 @@ internal class Language
             return ResourceManager.GetString("ensemble_settings_settings_synced", resourceCulture);
         }
     }
-    internal static string ensemble_settings_chat_playlist_sync
-    {
-        get
-        {
-            return ResourceManager.GetString("ensemble_settings_chat_playlist_sync", resourceCulture);
-        }
-    }
-    internal static string ensemble_settings_chat_playlist_sync_help
-    {
-        get
-        {
-            return ResourceManager.GetString("ensemble_settings_chat_playlist_sync_help", resourceCulture);
-        }
-    }
     internal static string ensemble_settings_use_heartbeat
     {
         get
@@ -4317,18 +4303,11 @@ internal class Language
             return ResourceManager.GetString("pmd_cmd_transpose", resourceCulture);
         }
     }
-    internal static string pmd_cmd_playlistmove
+    internal static string pmd_playlist_order_changed
     {
         get
         {
-            return ResourceManager.GetString("pmd_cmd_playlistmove", resourceCulture);
-        }
-    }
-    internal static string pmd_cmd_playlistremove
-    {
-        get
-        {
-            return ResourceManager.GetString("pmd_cmd_playlistremove", resourceCulture);
+            return ResourceManager.GetString("pmd_playlist_order_changed", resourceCulture);
         }
     }
     internal static string pmd_cmd_downloadsong

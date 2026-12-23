@@ -47,9 +47,6 @@ internal sealed partial class ChatWatcher : IDisposable
         Register("switchto", HandleSwitchTo);
         Register("startensemble", HandleStartEnsemble);
         Register("stopensemble", HandleStopEnsemble);
-        Register("usechatplaylistsync", HandleSendUseChatPlaylistSync);
-        Register("playlistremove", HandleRemoveSong);
-        Register("playlistmove", HandleChangeSongOrder);
         Register("reloadplaylist", HandleReloadPlaylist);
         Register("updatedefaultperformer", HandleUpdateDefaultPerformer);
         Register("updateinstrument", HandleUpdateInstrument);
@@ -103,33 +100,6 @@ internal sealed partial class ChatWatcher : IDisposable
             _config.playOnMultipleDevices = true;
         else if (value == "off")
             _config.playOnMultipleDevices = false;
-    }
-
-    // -------------------------
-
-    internal void SendUseChatPlaylistSync(bool isOn)
-    {
-        if (!_config.playOnMultipleDevices || !_party.Current.IsInParty)
-        {
-            return;
-        }
-
-        var str = isOn ? "on" : "off";
-        Chat.SendMessage($"/p usechatplaylistsync {str}");
-    }
-
-    private void HandleSendUseChatPlaylistSync(string[] args)
-    {
-        if (!_config.playOnMultipleDevices) return;
-
-        if (args.Length < 1)
-            return;
-
-        var value = args[0].ToLower();
-        if (value == "on")
-            _config.useChatPlaylistSync = true;
-        else if (value == "off")
-            _config.useChatPlaylistSync = false;
     }
 
     // -------------------------
@@ -241,62 +211,6 @@ internal sealed partial class ChatWatcher : IDisposable
 
     // -------------------------
 
-    internal void SendRemoveSong(int songIndex)
-    {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsPartyLeader)
-        {
-            return;
-        }
-
-        Chat.SendMessage($"/p playlistremove {songIndex + 1}");
-    }
-
-    private void HandleRemoveSong(string[] args)
-    {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || args.Length < 1)
-            return;
-
-        if (int.TryParse(args[0], out int songIndex))
-        {
-            _playlistManager.RemoveSongLocal(songIndex - 1);
-        }
-    }
-
-    // -------------------------
-
-    internal void SendChangeSongOrder(int songIndex, int targetIndex)
-    {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsPartyLeader)
-        {
-            return;
-        }
-
-        Chat.SendMessage($"/p playlistmove {songIndex + 1} {targetIndex + 1}");
-    }
-
-    private void HandleChangeSongOrder(string[] args)
-    {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || args.Length < 2)
-            return;
-
-        if (int.TryParse(args[0], out int fromIndex) && int.TryParse(args[1], out int toIndex))
-        {
-            _playlistManager.MoveSongToIndexLocal(fromIndex - 1, toIndex - 1);
-        }
-    }
-
-    // -------------------------
-
-    internal void SendChangeSpeed(float speed)
-    {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsPartyLeader)
-        {
-            return;
-        }
-
-        Chat.SendMessage($"/p speed {speed.ToString(CultureInfo.InvariantCulture)}");
-    }
-
     private void HandleChangeSpeed(string[] args)
     {
         if (!_config.playOnMultipleDevices || !_party.Current.IsInParty || args.Length < 1)
@@ -309,16 +223,6 @@ internal sealed partial class ChatWatcher : IDisposable
     }
 
     // -------------------------
-
-    internal void SendSetGlobalTranspose(int transpose)
-    {
-        if (!_config.playOnMultipleDevices || !_config.useChatPlaylistSync || !_party.Current.IsInParty || !_party.Current.IsPartyLeader)
-        {
-            return;
-        }
-
-        Chat.SendMessage($"/p transpose {transpose}");
-    }
 
     private void HandleSetGlobalTranspose(string[] args)
     {

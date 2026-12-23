@@ -16,12 +16,9 @@ internal sealed partial class EnsembleSettingsWidget
     private int _pmdSwitchTo = 1;
     private float _pmdSpeed = 1f;
     private int _pmdTranspose;
-    private int _pmdMoveFrom = 1;
-    private int _pmdMoveTo = 1;
-    private int _pmdRemove = 1;
     private string _pmdDownloadUrl = string.Empty;
 
-    /// <summary>Play on multiple devices: the toggle, chat playlist sync and a panel that sends the party commands.</summary>
+    /// <summary>Play on multiple devices: the toggle and a panel that sends the party commands.</summary>
     private void DrawMultipleDevicesCard()
     {
         var cfg = Config;
@@ -37,14 +34,6 @@ internal sealed partial class EnsembleSettingsWidget
 
             if (!cfg.playOnMultipleDevices)
                 return;
-
-            bool chatWasOn = cfg.useChatPlaylistSync;
-            if (ImGui.Checkbox($"{Language.ensemble_settings_chat_playlist_sync}##useChatPlaylistSync", ref cfg.useChatPlaylistSync))
-            {
-                if (chatWasOn || cfg.useChatPlaylistSync)
-                    ChatWatcher.SendUseChatPlaylistSync(cfg.useChatPlaylistSync);
-            }
-            ImUi.HelpMarker(Language.ensemble_settings_chat_playlist_sync_help);
 
             ImGuiHelpers.ScaledDummy(0, 4);
             DrawPartyCommands();
@@ -101,22 +90,6 @@ internal sealed partial class EnsembleSettingsWidget
         ImGui.SetNextItemWidth(inputWidth);
         ImGui.InputInt("##PmdTranspose", ref _pmdTranspose);
         SendCell("transpose", $"transpose {_pmdTranspose}", Language.pmd_cmd_transpose);
-
-        CommandRow("playlistmove", Language.pmd_cmd_playlistmove);
-        ImGui.SetNextItemWidth(inputWidth);
-        ImGui.InputInt("##PmdMoveFrom", ref _pmdMoveFrom);
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(inputWidth);
-        ImGui.InputInt("##PmdMoveTo", ref _pmdMoveTo);
-        _pmdMoveFrom = Math.Max(1, _pmdMoveFrom);
-        _pmdMoveTo = Math.Max(1, _pmdMoveTo);
-        SendCell("playlistmove", $"playlistmove {_pmdMoveFrom} {_pmdMoveTo}", Language.pmd_cmd_playlistmove);
-
-        CommandRow("playlistremove", Language.pmd_cmd_playlistremove);
-        ImGui.SetNextItemWidth(inputWidth);
-        ImGui.InputInt("##PmdRemove", ref _pmdRemove);
-        _pmdRemove = Math.Max(1, _pmdRemove);
-        SendCell("playlistremove", $"playlistremove {_pmdRemove}", Language.pmd_cmd_playlistremove);
 
         CommandRow("downloadsong", Language.pmd_cmd_downloadsong);
         ImGui.SetNextItemWidth(-1);

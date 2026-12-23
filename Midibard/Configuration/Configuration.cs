@@ -193,7 +193,6 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
 
     // Play on multiple devices
     public bool playOnMultipleDevices = false;
-    public bool useChatPlaylistSync = false;
     public bool IgnoreDefaultPerformer = false;
     public bool IgnoreJsonConfigFile = false;
     public bool IgnoreJsonConfigFileCheck = false;

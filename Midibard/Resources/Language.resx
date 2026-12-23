@@ -1802,12 +1802,6 @@ Click to reset the default performer.</value>
     <data name="ensemble_settings_settings_synced" xml:space="preserve">
         <value>Settings synced</value>
     </data>
-    <data name="ensemble_settings_chat_playlist_sync" xml:space="preserve">
-        <value>Use party chat for playlist sync</value>
-    </data>
-    <data name="ensemble_settings_chat_playlist_sync_help" xml:space="preserve">
-        <value>When this option is active, only the party leader can remove and reorder songs from the playlist, these options are blocked for other members.</value>
-    </data>
     <data name="ensemble_settings_use_heartbeat" xml:space="preserve">
         <value>Use Heartbeat Sync</value>
     </data>
@@ -2369,11 +2363,8 @@ Commands marked (leader) only run on the party leader.</value>
     <data name="pmd_cmd_transpose" xml:space="preserve">
         <value>Set the global transpose, in semitones.</value>
     </data>
-    <data name="pmd_cmd_playlistmove" xml:space="preserve">
-        <value>Move a playlist song to another position (needs Chat Playlist Sync).</value>
-    </data>
-    <data name="pmd_cmd_playlistremove" xml:space="preserve">
-        <value>Remove a song from the playlist (needs Chat Playlist Sync).</value>
+    <data name="pmd_playlist_order_changed" xml:space="preserve">
+        <value>The song order changed. Play on Multiple Devices loads songs by number: the other devices need the same playlist.</value>
     </data>
     <data name="pmd_cmd_downloadsong" xml:space="preserve">
         <value>Download a song from the online library and load it.</value>

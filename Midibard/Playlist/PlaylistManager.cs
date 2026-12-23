@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
+using Dalamud.Interface.ImGuiNotification;
+
 using MidiBard.Control;
 using MidiBard.Control.MidiControl;
 using MidiBard.Control.SongFlow;
@@ -12,6 +14,7 @@ using MidiBard.Ipc;
 using MidiBard.Playlist;
 using MidiBard.Playlist.Helpers;
 using MidiBard.RemoteControl;
+using MidiBard.Resources;
 using MidiBard.Structs;
 
 namespace MidiBard;
@@ -52,7 +55,6 @@ internal class PlaylistManager
     private readonly Lazy<SongLoader> _songLoader;
     private readonly Lazy<SongPlayer> _songPlayer;
     private readonly Lazy<SongFlowCoordinator> _songFlow;
-    private readonly Lazy<ChatWatcher> _chatWatcher;
     private readonly Lazy<SongRequestService> _songRequests;
     private readonly IPartyService _party;
 
@@ -65,7 +67,6 @@ internal class PlaylistManager
         Lazy<SongLoader> songLoader,
         Lazy<SongPlayer> songPlayer,
         Lazy<SongFlowCoordinator> songFlow,
-        Lazy<ChatWatcher> chatWatcher,
         Lazy<SongRequestService> songRequests,
         IPartyService party)
     {
@@ -79,7 +80,6 @@ internal class PlaylistManager
         _songLoader = songLoader;
         _songPlayer = songPlayer;
         _songFlow = songFlow;
-        _chatWatcher = chatWatcher;
 
         // Initialize helpers (composition pattern); they share the navigator's current song
         _currentSongController = navigator.SongController;
@@ -706,15 +706,29 @@ internal class PlaylistManager
         if (!_navigator.IsValidSongIndex(songIndex))
             return;
 
-        var pmdUseChatPlaylistSync = !(CurrentPlaylist?.IsTemp == true) && _config.playOnMultipleDevices && _config.useChatPlaylistSync && _party.Current.IsInParty;
-        if (pmdUseChatPlaylistSync)
-        {
-            _chatWatcher.Value.SendRemoveSong(songIndex);
-            return;
-        }
+        NotifyPlaylistOrderChanged();
 
         // Delegate to state manager (handles local > persist > broadcast)
         await _stateManager.RemoveSongAsync(CurrentPlaylist, songIndex, persistToDb: !(CurrentPlaylist?.IsTemp == true));
+    }
+
+    private DateTime _lastOrderNotice;
+
+    /// <summary>
+    /// Play on multiple devices loads songs by their number in the playlist: tells the party leader that the other
+    /// devices need the same change (at most once a minute).
+    /// </summary>
+    private void NotifyPlaylistOrderChanged()
+    {
+        if (!_config.playOnMultipleDevices || !_party.Current.IsPartyLeader)
+            return;
+
+        var now = DateTime.UtcNow;
+        if (now - _lastOrderNotice < TimeSpan.FromMinutes(1))
+            return;
+
+        _lastOrderNotice = now;
+        DalamudApi.ShowNotification(Language.pmd_playlist_order_changed, NotificationType.Warning, 8000);
     }
 
     public Task RemoveSongLocal(int songIndex)
@@ -760,12 +774,7 @@ internal class PlaylistManager
         if (songIndex == targetIndex)
             return;
 
-        var pmdUseChatPlaylistSync = !(CurrentPlaylist?.IsTemp == true) && _config.playOnMultipleDevices && _config.useChatPlaylistSync && _party.Current.IsInParty;
-        if (pmdUseChatPlaylistSync)
-        {
-            _chatWatcher.Value.SendChangeSongOrder(songIndex, targetIndex);
-            return;
-        }
+        NotifyPlaylistOrderChanged();
 
         // Delegate to state manager (handles local > persist > broadcast)
         await _stateManager.MoveSongToIndexAsync(CurrentPlaylist, songIndex, targetIndex, persistToDb: !(CurrentPlaylist?.IsTemp == true));

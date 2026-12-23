@@ -98,11 +98,6 @@ internal partial class MainWindow
             ImGui.TableSetupColumn("##durationColumn", ImGuiTableColumnFlags.WidthFixed);
             ImGui.TableSetupColumn("##fileNameColumn", ImGuiTableColumnFlags.WidthStretch);
 
-            bool lockMultipleDevicesOptions = Config.playOnMultipleDevices
-                                        && Config.useChatPlaylistSync
-                                        && Plugin.Party.Current.IsInParty
-                                        && !Plugin.Party.Current.IsPartyLeader;
-
             var clipper = new ImGuiListClipper();
             clipper.Begin(itemCount);
 
@@ -116,7 +111,7 @@ internal partial class MainWindow
 
                     if (realIndex >= (_navigator.CurrentPlaylist?.Songs?.Count ?? 0)) continue;
 
-                    DrawPlayListEntry(realIndex, lockMultipleDevicesOptions);
+                    DrawPlayListEntry(realIndex);
                 }
             }
 
@@ -139,7 +134,7 @@ internal partial class MainWindow
         }
     }
 
-    private void DrawPlayListEntry(int i, bool lockMultipleDevicesOptions)
+    private void DrawPlayListEntry(int i)
     {
         var isInvalidSongIndex = i < 0 || i >= (_navigator.CurrentPlaylist?.Songs?.Count ?? 0);
         if (isInvalidSongIndex) return;
@@ -154,12 +149,10 @@ internal partial class MainWindow
 
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
-        DrawPlaylistItemSelectable(i, lockMultipleDevicesOptions);
+        DrawPlaylistItemSelectable(i);
 
         ImGui.TableNextColumn();
-        ImGui.BeginDisabled(lockMultipleDevicesOptions);
         DrawPlaylistDeleteButton(i);
-        ImGui.EndDisabled();
 
         ImGui.TableNextColumn();
         DrawPlaylistTrackDuration(entry);
@@ -170,7 +163,7 @@ internal partial class MainWindow
         ImGui.PopID();
     }
 
-    private void DrawPlaylistItemSelectable(int songIndex, bool lockMultipleDevicesOptions)
+    private void DrawPlaylistItemSelectable(int songIndex)
     {
         if (ImGui.Selectable($"{songIndex + 1:000}##playlistItem", _navigator.CurrentSongIndex == songIndex,
                 ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowDoubleClick | ImGuiSelectableFlags.AllowItemOverlap))
@@ -184,10 +177,9 @@ internal partial class MainWindow
             }
         }
 
-        DrawPlaylistContextMenu(songIndex, lockMultipleDevicesOptions);
+        DrawPlaylistContextMenu(songIndex);
 
         // Drag & Drop
-        ImGui.BeginDisabled(lockMultipleDevicesOptions);
         if (ImGui.BeginDragDropSource())
         {
             unsafe
@@ -224,10 +216,9 @@ internal partial class MainWindow
             ImGui.EndDragDropTarget();
         }
         ImGui.PopStyleColor();
-        ImGui.EndDisabled();
     }
 
-    private void DrawPlaylistContextMenu(int songIndex, bool lockMultipleDevicesOptions)
+    private void DrawPlaylistContextMenu(int songIndex)
     {
         using (var popUp = ImUi.ContextMenu("##PlaylistContextMenu"))
         {
@@ -273,7 +264,6 @@ internal partial class MainWindow
             ImGui.Separator();
             ImGui.Spacing();
 
-            ImGui.BeginDisabled(lockMultipleDevicesOptions);
             if (ImGui.MenuItem(Language.playlist_menu_move_to_top))
             {
                 PlaylistManager.MoveSongToIndexSync(songIndex, 0);
@@ -300,7 +290,6 @@ internal partial class MainWindow
             {
                 PlaylistManager.MoveSongToIndexSync(songIndex, songTargetIndexInputValue - 1);
             }
-            ImGui.EndDisabled();
 
             ImGui.Spacing();
             ImGui.Separator();
@@ -329,12 +318,10 @@ internal partial class MainWindow
             ImGui.Separator();
             ImGui.Spacing();
 
-            ImGui.BeginDisabled(lockMultipleDevicesOptions);
             if (ImGui.MenuItem(Language.playlist_menu_remove_song))
             {
                 PlaylistManager.RemoveSync(songIndex);
             }
-            ImGui.EndDisabled();
         }
     }
 

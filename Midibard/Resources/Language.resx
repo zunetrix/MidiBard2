@@ -2325,7 +2325,7 @@ Lines stay sorted by time. Ctrl+Z / Ctrl+Y undo and redo, ↑ ↓ select, Ctrl+S
     </data>
     <data name="pmd_commands_help" xml:space="preserve">
         <value>Sends the command to party chat. Every party member with Play on Multiple Devices on runs it, this client included.
-Only the party leader is obeyed; any member can ask for the ensemble start.</value>
+Only the party leader is obeyed; any member can also change the song (load) and ask for the ensemble start.</value>
     </data>
     <data name="pmd_commands_not_in_party" xml:space="preserve">
         <value>Join a party to send party commands.</value>

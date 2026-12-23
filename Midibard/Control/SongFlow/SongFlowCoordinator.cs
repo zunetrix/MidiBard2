@@ -175,6 +175,7 @@ internal sealed class SongFlowCoordinator
     {
         var songIndex = _host.TakeNextSongRequest()
             ?? _host.NextIndex(_host.NavigationBaseIndex(_navigator.CurrentSongIndex));
+        ShareMemberChoice(songIndex);
         return _host.ChangeSongAsync(songIndex, _host.IsPlaybackRunning);
     }
 
@@ -182,6 +183,7 @@ internal sealed class SongFlowCoordinator
     public Task<bool> Prev()
     {
         var songIndex = _host.PreviousIndex(_navigator.CurrentSongIndex);
+        ShareMemberChoice(songIndex);
         return _host.ChangeSongAsync(songIndex, _host.IsPlaybackRunning);
     }
 
@@ -194,7 +196,14 @@ internal sealed class SongFlowCoordinator
         if (_host.IsEnsembleRunning || !_navigator.IsValidSongIndex(songIndex))
             return Task.FromResult(false);
 
+        ShareMemberChoice(songIndex);
         return _host.LoadSongAsync(songIndex);
+    }
+
+    private void ShareMemberChoice(int songIndex)
+    {
+        if (!_host.IsEnsembleRunning && _navigator.IsValidSongIndex(songIndex))
+            _host.ShareMemberChoice(songIndex);
     }
 
     /// <summary>

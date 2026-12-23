@@ -33,8 +33,9 @@ public class PartyChatProtocolTests
     [InlineData("ensemble", "stop", false)]
     [InlineData("armsync", "x", true)]
     [InlineData("close", "x", false)]
-    [InlineData("load", "2", false)]
-    public void OnlyEnsembleStartAndArmSyncAreOpenToMembers(string command, string arg, bool open) =>
+    [InlineData("load", "2", true)]
+    [InlineData("tracks", "2", false)]
+    public void OnlyLoadEnsembleStartAndArmSyncAreOpenToMembers(string command, string arg, bool open) =>
         PartyChatProtocol.IsOpenToMembers(command, [arg]).ShouldBe(open);
 
     [Fact]

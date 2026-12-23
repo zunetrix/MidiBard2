@@ -6,6 +6,7 @@ using Melanchall.DryWetMidi.Interaction;
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
 using MidiBard.Managers;
+using MidiBard.PartySync;
 using MidiBard.RemoteControl;
 using MidiBard.Structs;
 
@@ -28,6 +29,7 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
     // Lazy: it depends on SongFlowCoordinator, which depends on this host
     private readonly Lazy<SongRequestService> _songRequests;
     private readonly IPartyService _party;
+    private readonly IPartySync _partySync;
 
     public PluginSongFlowHost(
         Configuration config,
@@ -40,8 +42,10 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
         SongPlayer songPlayer,
         InstrumentSwitcher instrumentSwitcher,
         Lazy<SongRequestService> songRequests,
-        IPartyService party)
+        IPartyService party,
+        IPartySync partySync)
     {
+        _partySync = partySync;
         _party = party;
         _config = config;
         _playlistManager = playlistManager;
@@ -114,6 +118,8 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
     public int NextIndex(int songIndex) => _navigator.StepIndex(songIndex, (PlayMode)_config.PlayMode, true);
 
     public int PreviousIndex(int songIndex) => _navigator.StepIndex(songIndex, (PlayMode)_config.PlayMode, false);
+
+    public void ShareMemberChoice(int songIndex) => _partySync.ShareMemberChoice(songIndex);
 
     public Task<bool> LoadSongAsync(int songIndex)
     {

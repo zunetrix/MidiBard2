@@ -70,7 +70,6 @@ internal sealed partial class EnsembleSettingsWidget
         ImGuiHelpers.ScaledDummy(0, 4);
 
         var inputWidth = 90f * ImGuiHelpers.GlobalScale;
-        using var leaderOnly = ImRaii.Disabled(!Plugin.Party.Current.IsPartyLeader);
         using var table = ImRaii.Table("##PmdArgCommands", 3, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.NoSavedSettings);
         if (!table) return;
 
@@ -105,8 +104,7 @@ internal sealed partial class EnsembleSettingsWidget
     /// <summary>An icon button that sends a command without arguments; the tooltip names the command.</summary>
     private void CommandButton(FontAwesomeIcon icon, string command, string description, bool last = false)
     {
-        var openToMembers = PartyChatProtocol.IsOpenToMembers(command.Split(' ')[0], command.Split(' ')[1..]);
-        using (ImRaii.Disabled(!openToMembers && !Plugin.Party.Current.IsPartyLeader))
+        using (ImRaii.Disabled(!CanSend(command)))
         {
             if (ImUi.IconButton(icon, $"##PmdCmd_{command}", $"/p {PartyChatProtocol.Prefix} {command}\n{description}"))
                 PartyChat.SendCommand(command);
@@ -114,6 +112,13 @@ internal sealed partial class EnsembleSettingsWidget
 
         if (!last)
             ImGui.SameLine();
+    }
+
+    /// <summary>The party obeys this client for the command: it leads, or the command is open to every member.</summary>
+    private static bool CanSend(string commandLine)
+    {
+        var tokens = commandLine.Split(' ');
+        return Plugin.Party.Current.IsPartyLeader || PartyChatProtocol.IsOpenToMembers(tokens[0], tokens[1..]);
     }
 
     private static void GroupGap() => ImGui.SameLine(0, 12f * ImGuiHelpers.GlobalScale);
@@ -132,6 +137,7 @@ internal sealed partial class EnsembleSettingsWidget
     private void SendCell(string id, string commandLine, string description)
     {
         ImGui.TableNextColumn();
+        using var disabled = ImRaii.Disabled(!CanSend(commandLine));
         if (ImUi.IconButton(FontAwesomeIcon.PaperPlane, $"##PmdSend_{id}", $"/p {PartyChatProtocol.Prefix} {commandLine}\n{description}"))
             PartyChat.SendCommand(commandLine);
     }

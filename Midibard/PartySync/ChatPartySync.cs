@@ -26,6 +26,8 @@ internal sealed partial class ChatPartySync : IPartySync
 
     public void LoadSong(int songIndex, Playlist.Playlist? playlist) => _sender.SendLoad(songIndex);
 
+    public void ShareMemberChoice(int songIndex) => _sender.SendMemberLoad(songIndex);
+
     public void SendTracks()
     {
         if (_session.Current is not { } playback)

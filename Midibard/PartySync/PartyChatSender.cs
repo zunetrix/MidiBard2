@@ -50,6 +50,13 @@ internal sealed partial class PartyChatSender
             SendApplied($"{PartyChatProtocol.Load} {songIndex + 1}");
     }
 
+    /// <summary>The same for a member who does not lead the party; the leader sends <see cref="SendLoad"/>.</summary>
+    public void SendMemberLoad(int songIndex)
+    {
+        if (_config.playOnMultipleDevices && _party.Current is { IsInParty: true, IsPartyLeader: false })
+            SendApplied($"{PartyChatProtocol.Load} {songIndex + 1}");
+    }
+
     /// <summary>Every client, this one included, stops and unequips; false when nothing was sent.</summary>
     public bool SendClose()
     {

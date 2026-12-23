@@ -12,6 +12,8 @@ internal sealed partial class PartySyncSelector : IPartySync
 
     public void LoadSong(int songIndex, Playlist.Playlist? playlist) => Current.LoadSong(songIndex, playlist);
 
+    public void ShareMemberChoice(int songIndex) => Current.ShareMemberChoice(songIndex);
+
     public void SendTracks() => Current.SendTracks();
 
     public void OnTracksEdited() => Current.OnTracksEdited();

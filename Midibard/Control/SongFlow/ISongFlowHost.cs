@@ -75,6 +75,12 @@ internal interface ISongFlowHost
     /// <summary>Loads the song at <paramref name="songIndex"/> on every synced client, without playing it.</summary>
     Task<bool> LoadSongAsync(int songIndex);
 
+    /// <summary>
+    /// The user picked the song at <paramref name="songIndex"/>: a member who does not lead the party has the other
+    /// devices load it too. Not for songs the playlist advances to.
+    /// </summary>
+    void ShareMemberChoice(int songIndex);
+
     /// <summary>What this client may start for the loaded song.</summary>
     (bool CanStartEnsemble, bool CanPlay) GetStartAvailability();
 

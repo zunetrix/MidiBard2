@@ -10,6 +10,7 @@ using MidiBard.Control.SongFlow;
 using MidiBard.Managers;
 using MidiBard.OnlineLibrary;
 using MidiBard.PartySync;
+using MidiBard.Structs;
 
 namespace MidiBard;
 
@@ -100,6 +101,13 @@ internal sealed partial class ChatWatcher : IDisposable
             (!member.IsLeader && !PartyChatProtocol.IsOpenToMembers(context.Args[0], args)))
         {
             DalamudApi.PluginLog.Debug($"[ChatWatcher] Ignored '{context.Args[0]}': not from the party leader");
+            return;
+        }
+
+        // a member's pick must not cut a running performance
+        if (!member.IsLeader && context.Args[0].Equals(PartyChatProtocol.Load, StringComparison.OrdinalIgnoreCase) &&
+            AgentPerformanceMetronome.IsEnsembleModeRunning)
+        {
             return;
         }
 

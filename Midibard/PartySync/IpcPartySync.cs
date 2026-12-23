@@ -14,6 +14,9 @@ internal sealed partial class IpcPartySync : IPartySync
 
     public void LoadSong(int songIndex, Playlist.Playlist? playlist) => _ipc.LoadPlayback(songIndex, playlist);
 
+    // on the same computer only the leader changes the song
+    public void ShareMemberChoice(int songIndex) { }
+
     public void SendTracks()
     {
         if (_session.Current?.MidiFileConfig is { } config)

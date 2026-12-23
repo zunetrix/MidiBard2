@@ -27,11 +27,11 @@ internal static class PartyChatProtocol
     public const string ArmSync = "armsync";
 
     /// <summary>
-    /// Whether any party member may send the command: asking the leader's client to start the ensemble, and arming
+    /// Whether any party member may send the command: changing the song, asking the leader's client to start the ensemble, and arming
     /// the heartbeat sync. Everything else is obeyed only when it comes from the party leader.
     /// </summary>
     public static bool IsOpenToMembers(string command, IReadOnlyList<string> args) =>
-        Is(command, ArmSync) || (Is(command, Ensemble) && args.Count > 0 && Is(args[0], "start"));
+        Is(command, Load) || Is(command, ArmSync) || (Is(command, Ensemble) && args.Count > 0 && Is(args[0], "start"));
 
     /// <summary>
     /// The party member who sent a message. The game links the name of every sender but the local player, whose own

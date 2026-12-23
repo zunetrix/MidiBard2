@@ -74,6 +74,8 @@ public class SongFlowCoordinatorTests
         await finished;
 
         _host.SongChanges.ShouldBe([(1, true)]);
+        // every client advances on its own: only songs picked by hand are shared
+        _host.SharedChoices.ShouldBeEmpty();
         _flow.State.ShouldBe(SongFlowState.Idle);
         _states.ShouldBe([SongFlowState.SongGap, SongFlowState.LoadingNext, SongFlowState.Idle]);
         _host.TransitionStepsEnded.ShouldBe(1);
@@ -513,6 +515,17 @@ public class SongFlowCoordinatorTests
         await _flow.Next();
 
         _host.SongChanges.ShouldBe([(1, true)]);
+        _host.SharedChoices.ShouldBe([1]);
+    }
+
+    [Fact]
+    public async Task Next_DuringAnEnsemble_IsNotShared()
+    {
+        _host.IsEnsembleRunning = true;
+
+        await _flow.Next();
+
+        _host.SharedChoices.ShouldBeEmpty();
     }
 
     [Fact]
@@ -552,6 +565,7 @@ public class SongFlowCoordinatorTests
         (await _flow.LoadPlaylistSong(1)).ShouldBeTrue();
 
         _host.Loads.ShouldBe([1]);
+        _host.SharedChoices.ShouldBe([1]);
     }
 
     [Theory]
@@ -634,6 +648,8 @@ public class SongFlowCoordinatorTests
         public (bool CanStartEnsemble, bool CanPlay) StartAvailability { get; set; }
         public List<(int Index, bool StartPlaying)> SongChanges { get; } = [];
         public List<int> Loads { get; } = [];
+        public List<int> SharedChoices { get; } = [];
+        public void ShareMemberChoice(int songIndex) => SharedChoices.Add(songIndex);
         public List<int> ReadyCheckDelays { get; } = [];
         public int EnsemblesStopped;
         public int EnsembleStoppedNotifications;

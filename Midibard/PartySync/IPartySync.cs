@@ -10,6 +10,12 @@ internal interface IPartySync
     /// <summary>Loads the song at <paramref name="songIndex"/> of <paramref name="playlist"/> on the other clients.</summary>
     void LoadSong(int songIndex, Playlist.Playlist? playlist);
 
+    /// <summary>
+    /// A member who does not lead the party picked the song at <paramref name="songIndex"/>: the others load it too.
+    /// Only for songs picked by hand (every client advances on its own); the leader's loads go through <see cref="LoadSong"/>.
+    /// </summary>
+    void ShareMemberChoice(int songIndex);
+
     /// <summary>Sends the loaded song's track setup; every client, this one included, applies it and equips its instrument.</summary>
     void SendTracks();
 

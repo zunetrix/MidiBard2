@@ -182,7 +182,7 @@ Please make sure you are using the most recent Visual Studio, as there's a [bug]
 Use these commands in the party chat to control all bards in the same party who have `MidiBard 2` installed. **These commands only work if the `Play on Multiple Devices` option is enabled.**
 
 
-Every command starts with `mb` (`/p mb load 2`), so normal conversation never runs one. Only the **party leader** is obeyed, except for `ensemble start`, which any member can send. Every device needs the same playlist, with the songs in the same order, and the same plugin version.
+Every command starts with `mb` (`/p mb load 2`), so normal conversation never runs one. Only the **party leader** is obeyed, except for `load` (ignored while an ensemble runs) and `ensemble start`, which any member can send. Every device needs the same playlist, with the songs in the same order, and the same plugin version.
 
 | Command | What it does |
 |--|--|

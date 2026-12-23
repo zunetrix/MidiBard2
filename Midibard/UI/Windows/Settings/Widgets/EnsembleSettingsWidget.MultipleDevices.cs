@@ -57,7 +57,13 @@ internal sealed partial class EnsembleSettingsWidget
         CommandButton(FontAwesomeIcon.UserCheck, "ensemble start", Language.pmd_cmd_startensemble);
         CommandButton(FontAwesomeIcon.StopCircle, "ensemble stop", Language.pmd_cmd_stopensemble);
         GroupGap();
-        CommandButton(FontAwesomeIcon.Guitar, "updateinstrument", Language.pmd_cmd_updateinstrument);
+        using (ImRaii.Disabled(!PartyChat.CanCommandParty))
+        {
+            if (ImUi.IconButton(FontAwesomeIcon.Guitar, "##PmdCmd_tracks", $"/p {PartyChatProtocol.Prefix} {TrackSetup.Command} ...\n{Language.pmd_cmd_tracks}"))
+                PartySync.SendTracks();
+        }
+
+        ImGui.SameLine();
         CommandButton(FontAwesomeIcon.UserCog, "updatedefaultperformer", Language.pmd_cmd_updatedefaultperformer);
         CommandButton(FontAwesomeIcon.Sync, "playlist reload", Language.pmd_cmd_reloadplaylist, last: true);
 

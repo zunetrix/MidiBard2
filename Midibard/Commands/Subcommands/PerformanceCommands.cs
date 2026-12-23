@@ -12,6 +12,7 @@ internal sealed partial class PerformanceCommands : ISubcommandGroup
 {
     private const string Root = PluginCommandManager.Root;
 
+    private readonly Configuration _config;
     private readonly EnsembleController _ensemble;
     private readonly IpcProvider _ipc;
     private readonly PlaybackSession _session;
@@ -27,7 +28,12 @@ internal sealed partial class PerformanceCommands : ISubcommandGroup
         r.Add("updateinstrument", ctx =>
         {
             if (_session.Current?.MidiFileConfig is { } midiFileConfig)
+            {
                 _ipc.UpdateMidiFileConfig(midiFileConfig);
+                // the clients on other computers get it through party chat
+                if (_config.playOnMultipleDevices)
+                    _ensemble.BroadcastEquipInstruments();
+            }
             else
                 ctx.Error("No song is loaded.");
         }).Describe("Send the current song's track setup to every client");

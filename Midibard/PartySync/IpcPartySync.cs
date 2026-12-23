@@ -22,6 +22,11 @@ internal sealed partial class IpcPartySync : IPartySync
         _ipc.UpdateInstrument(true);
     }
 
+    // the track list sends each edit to the clients of this computer as it is made
+    public void OnTracksEdited() { }
+
+    public bool HasUnsentTracks => false;
+
     public void Unequip()
     {
         _ipc.UpdateInstrument(false); // the other clients

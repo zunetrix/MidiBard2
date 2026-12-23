@@ -4,8 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
-using Dalamud.Interface.ImGuiNotification;
-
 using MidiBard.Control;
 using MidiBard.Control.MidiControl;
 using MidiBard.Control.SongFlow;
@@ -15,7 +13,6 @@ using MidiBard.PartySync;
 using MidiBard.Playlist;
 using MidiBard.Playlist.Helpers;
 using MidiBard.RemoteControl;
-using MidiBard.Resources;
 using MidiBard.Structs;
 
 namespace MidiBard;
@@ -710,29 +707,8 @@ internal class PlaylistManager
         if (!_navigator.IsValidSongIndex(songIndex))
             return;
 
-        NotifyPlaylistOrderChanged();
-
         // Delegate to state manager (handles local > persist > broadcast)
         await _stateManager.RemoveSongAsync(CurrentPlaylist, songIndex, persistToDb: !(CurrentPlaylist?.IsTemp == true));
-    }
-
-    private DateTime _lastOrderNotice;
-
-    /// <summary>
-    /// Play on multiple devices loads songs by their number in the playlist: tells the party leader that the other
-    /// devices need the same change (at most once a minute).
-    /// </summary>
-    private void NotifyPlaylistOrderChanged()
-    {
-        if (!_config.playOnMultipleDevices || !_party.Current.IsPartyLeader)
-            return;
-
-        var now = DateTime.UtcNow;
-        if (now - _lastOrderNotice < TimeSpan.FromMinutes(1))
-            return;
-
-        _lastOrderNotice = now;
-        DalamudApi.ShowNotification(Language.pmd_playlist_order_changed, NotificationType.Warning, 8000);
     }
 
     public Task RemoveSongLocal(int songIndex)
@@ -777,8 +753,6 @@ internal class PlaylistManager
 
         if (songIndex == targetIndex)
             return;
-
-        NotifyPlaylistOrderChanged();
 
         // Delegate to state manager (handles local > persist > broadcast)
         await _stateManager.MoveSongToIndexAsync(CurrentPlaylist, songIndex, targetIndex, persistToDb: !(CurrentPlaylist?.IsTemp == true));

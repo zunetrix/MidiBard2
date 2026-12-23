@@ -11,6 +11,7 @@ using Dalamud.Interface.Utility.Raii;
 using MidiBard.Control.SongFlow;
 using MidiBard.Ipc;
 using MidiBard.Managers;
+using MidiBard.PartySync;
 using MidiBard.Resources;
 using MidiBard.Structs;
 
@@ -24,6 +25,7 @@ internal sealed partial class TrackListPanel
     private readonly MidiFileConfigManager _midiFileConfigManager;
     private readonly EnsembleManager _ensembleManager;
     private readonly EnsembleController _ensemble;
+    private readonly IPartySync _partySync;
     private readonly SongFlowCoordinator _songFlow;
 
     // Party list cache
@@ -106,9 +108,19 @@ internal sealed partial class TrackListPanel
         ImGui.SameLine();
         using (ImRaii.Disabled(isEnsembleButtonsDisabled))
         {
-            if (ImUi.IconButton(FontAwesomeIcon.Guitar, "##btnUpdateInstrument", Language.ensemble_action_update_instruments, size: Style.Dimensions.ButtonLarge))
+            // play on multiple devices: edits are sent by this button only
+            var unsent = _partySync.HasUnsentTracks;
+            var label = unsent
+                ? $"{Language.pmd_tracks_unsent}\n{Language.ensemble_action_update_instruments}"
+                : Language.ensemble_action_update_instruments;
+            using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonSuccessNormal, unsent)
+                .Push(ImGuiCol.ButtonHovered, Style.Components.ButtonSuccessHovered, unsent)
+                .Push(ImGuiCol.ButtonActive, Style.Components.ButtonSuccessActive, unsent))
             {
-                _ensemble.BroadcastEquipInstruments();
+                if (ImUi.IconButton(FontAwesomeIcon.Guitar, "##btnUpdateInstrument", label, size: Style.Dimensions.ButtonLarge))
+                {
+                    _ensemble.BroadcastEquipInstruments();
+                }
             }
 
             if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
@@ -189,6 +201,7 @@ internal sealed partial class TrackListPanel
                     _session.Current.MidiFileConfig = _midiFileConfigManager.GetMidiConfigFromTrack(_session.Current.TrackInfos);
                     _session.Current.MidiFileConfig = _session.Current.ReloadMidiFileConfig(_session.Current.MidiFileConfig);
                     _ipcProvider.UpdateInstrument(false);
+                    _partySync.OnTracksEdited();
                 }
 
                 ImGui.EndPopup();
@@ -387,6 +400,7 @@ internal sealed partial class TrackListPanel
                 {
                     _midiFileConfigManager.Save(fileConfig, _session.Current.FilePath);
                     _ipcProvider.UpdateMidiFileConfig(fileConfig);
+                    _partySync.OnTracksEdited();
                 }
             }
             catch (Exception e)

@@ -10,6 +10,7 @@ using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
 using MidiBard.Ipc;
 using MidiBard.Managers;
+using MidiBard.PartySync;
 using MidiBard.Resources;
 
 namespace MidiBard;
@@ -47,8 +48,10 @@ internal sealed partial class TrackListPanel
         EnsembleManager ensembleManager,
         EnsembleController ensemble,
         Control.SongFlow.SongFlowCoordinator songFlow,
-        IPartyService party)
+        IPartyService party,
+        IPartySync partySync)
     {
+        _partySync = partySync;
         _party = party;
         _config = config;
         _session = session;

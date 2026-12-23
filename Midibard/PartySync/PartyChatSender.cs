@@ -30,7 +30,7 @@ internal sealed partial class PartyChatSender
     }
 
     /// <summary>Sends a command this client already applied: its echo is ignored.</summary>
-    private void SendApplied(string command)
+    public void SendApplied(string command)
     {
         _applied.Add($"{PartyChatProtocol.Prefix} {command}", DateTime.UtcNow);
         SendCommand(command);
@@ -48,12 +48,6 @@ internal sealed partial class PartyChatSender
     {
         if (CanCommandParty)
             SendApplied($"{PartyChatProtocol.Load} {songIndex + 1}");
-    }
-
-    public void SendUpdateInstrument()
-    {
-        if (CanCommandParty)
-            SendCommand(PartyChatProtocol.UpdateInstrument);
     }
 
     /// <summary>Every client, this one included, stops and unequips; false when nothing was sent.</summary>

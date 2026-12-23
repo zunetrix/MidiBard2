@@ -2345,8 +2345,14 @@ Only the party leader is obeyed; any member can ask for the ensemble start.</val
     <data name="pmd_cmd_stopensemble" xml:space="preserve">
         <value>Stop the ensemble: every client stops and puts the instrument away.</value>
     </data>
-    <data name="pmd_cmd_updateinstrument" xml:space="preserve">
-        <value>Equip the instrument of the loaded song.</value>
+    <data name="pmd_cmd_tracks" xml:space="preserve">
+        <value>Send the track setup of the loaded song: every client enables its tracks and equips its instrument.</value>
+    </data>
+    <data name="pmd_tracks_unsent" xml:space="preserve">
+        <value>Track changes not sent to the other devices yet: click to send them.</value>
+    </data>
+    <data name="pmd_tracks_other_song" xml:space="preserve">
+        <value>The party leader's track setup for song {0} was ignored: it is not the song loaded here. Every device needs the same playlist.</value>
     </data>
     <data name="pmd_cmd_updatedefaultperformer" xml:space="preserve">
         <value>Reload the default performer from disk.</value>
@@ -2362,9 +2368,6 @@ Only the party leader is obeyed; any member can ask for the ensemble start.</val
     </data>
     <data name="pmd_cmd_transpose" xml:space="preserve">
         <value>Set the global transpose, in semitones.</value>
-    </data>
-    <data name="pmd_playlist_order_changed" xml:space="preserve">
-        <value>The song order changed. Play on Multiple Devices loads songs by number: the other devices need the same playlist.</value>
     </data>
     <data name="pmd_cmd_downloadsong" xml:space="preserve">
         <value>Download a song from the online library and load it.</value>

@@ -67,6 +67,9 @@ Details: README of DalamudPlugins.
 7. **Rsources** (`Midibard/Resources/`)
    - Internationalization, i18n
 
+8. **PartySync** (`MidiBard/PartySync/`):
+    - `IPartySync`: how the leader drives the other clients (load song, send tracks, unequip): IPC on the same computer, `mb` party chat commands with play on multiple devices (sent by `PartyChatSender`, run by `ChatWatcher`)
+
 ### Dependencies
 
 - **Dalamud.NET.Sdk**: FFXIV plugin framework

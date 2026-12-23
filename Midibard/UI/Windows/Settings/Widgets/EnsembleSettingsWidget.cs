@@ -43,8 +43,9 @@ internal sealed partial class EnsembleSettingsWidget : Widget
     private MidiFileConfigManager MidiFileConfigManager { get; }
     private EnsembleManager EnsembleManager { get; }
     private PartyChatSender PartyChat { get; }
+    private IPartySync PartySync { get; }
 
-    public EnsembleSettingsWidget(Configuration config, IpcProvider ipcProvider, WindowManager windows, FileDialogService fileDialogService, MidiFileConfigManager midiFileConfigManager, EnsembleManager ensembleManager, PartyChatSender partyChat)
+    public EnsembleSettingsWidget(Configuration config, IpcProvider ipcProvider, WindowManager windows, FileDialogService fileDialogService, MidiFileConfigManager midiFileConfigManager, EnsembleManager ensembleManager, PartyChatSender partyChat, IPartySync partySync)
     {
         Config = config;
         IpcProvider = ipcProvider;
@@ -53,6 +54,7 @@ internal sealed partial class EnsembleSettingsWidget : Widget
         MidiFileConfigManager = midiFileConfigManager;
         EnsembleManager = ensembleManager;
         PartyChat = partyChat;
+        PartySync = partySync;
     }
 
     public override void Draw()

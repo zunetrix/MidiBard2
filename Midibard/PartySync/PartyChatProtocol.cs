@@ -15,7 +15,6 @@ internal static class PartyChatProtocol
 
     public const string PlayOnMultipleDevices = "pmd";
     public const string Load = "load";
-    public const string UpdateInstrument = "updateinstrument";
     public const string Play = "play";
     public const string Stop = "stop";
     public const string Close = "close";

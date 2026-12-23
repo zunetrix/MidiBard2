@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Threading.Tasks;
 
 using Dalamud.Game.Text;
 
-using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
 using MidiBard.Control.SongFlow;
 using MidiBard.Managers;
@@ -28,13 +28,16 @@ internal sealed partial class ChatWatcher : IDisposable
     private readonly EnsembleController _ensemble;
     private readonly EnsembleManager _ensembleManager;
     private readonly PlaylistManager _playlistManager;
-    private readonly InstrumentSwitcher _instrumentSwitcher;
+    private readonly TrackSetupReceiver _trackSetup;
     private readonly MidiFileConfigManager _midiFileConfigManager;
     private readonly OnlineLibraryService _onlineLibrary;
     private readonly PartyChatSender _sender;
     private readonly IUiNavigator _ui;
 
     private readonly Dictionary<string, (Action<string[]> Run, bool NeedsOption)> _commands = new(StringComparer.OrdinalIgnoreCase);
+
+    // the last song the party asked for
+    private Task _songLoad = Task.CompletedTask;
 
     // party chat only; tokens are split on whitespace
     private readonly ChatCommandRouter _router = new(DalamudApi.ChatGui, DalamudApi.PluginLog)
@@ -52,7 +55,7 @@ internal sealed partial class ChatWatcher : IDisposable
         Register(PartyChatProtocol.ArmSync, HandleArmSync, needsOption: false);
 
         Register(PartyChatProtocol.Load, HandleLoad);
-        Register(PartyChatProtocol.UpdateInstrument, HandleUpdateInstrument);
+        Register(TrackSetup.Command, args => _trackSetup.Receive(args, _songLoad));
         Register(PartyChatProtocol.Play, _ => _songFlow.PlayPause());
         // every client applies the stop it received: re-broadcasting would make each one send a close
         Register(PartyChatProtocol.Stop, _ => _songFlow.Stop(unequipInstrument: true, broadcast: false));
@@ -124,17 +127,8 @@ internal sealed partial class ChatWatcher : IDisposable
 
         _songPlayer.StopLrc();
         // the song came from the party: do not send it again
-        _ = _playlistManager.LoadPlayback(songNumber - 1, sync: false);
+        _songLoad = _playlistManager.LoadPlayback(songNumber - 1, sync: false);
         _ui.OpenMainWindow(focus: false);
-    }
-
-    private void HandleUpdateInstrument(string[] args)
-    {
-        if (!_session.IsLoaded)
-            return;
-
-        _session.Current.SyncTrackStatusWithMidiFileConfig();
-        _instrumentSwitcher.SwitchToContinue(_session.Current.GetInstrumentId());
     }
 
     private void HandleEnsemble(string[] args)

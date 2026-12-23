@@ -4261,11 +4261,25 @@ internal class Language
             return ResourceManager.GetString("pmd_cmd_stopensemble", resourceCulture);
         }
     }
-    internal static string pmd_cmd_updateinstrument
+    internal static string pmd_tracks_other_song
     {
         get
         {
-            return ResourceManager.GetString("pmd_cmd_updateinstrument", resourceCulture);
+            return ResourceManager.GetString("pmd_tracks_other_song", resourceCulture);
+        }
+    }
+    internal static string pmd_tracks_unsent
+    {
+        get
+        {
+            return ResourceManager.GetString("pmd_tracks_unsent", resourceCulture);
+        }
+    }
+    internal static string pmd_cmd_tracks
+    {
+        get
+        {
+            return ResourceManager.GetString("pmd_cmd_tracks", resourceCulture);
         }
     }
     internal static string pmd_cmd_updatedefaultperformer
@@ -4301,13 +4315,6 @@ internal class Language
         get
         {
             return ResourceManager.GetString("pmd_cmd_transpose", resourceCulture);
-        }
-    }
-    internal static string pmd_playlist_order_changed
-    {
-        get
-        {
-            return ResourceManager.GetString("pmd_playlist_order_changed", resourceCulture);
         }
     }
     internal static string pmd_cmd_downloadsong

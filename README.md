@@ -182,29 +182,23 @@ Please make sure you are using the most recent Visual Studio, as there's a [bug]
 Use these commands in the party chat to control all bards in the same party who have `MidiBard 2` installed. **These commands only work if the `Play on Multiple Devices` option is enabled.**
 
 
--   **switchto [song number]**
+Every command starts with `mb` (`/p mb load 2`), so normal conversation never runs one. Only the **party leader** is obeyed, except for `ensemble start`, which any member can send. Every device needs the same playlist, with the songs in the same order, and the same plugin version.
 
-Switches to the Xth song on the playlist. For example, `switchto 2` will make every bard switch to the second song on the playlist (assuming everyone has the same playlist).
+| Command | What it does |
+|--|--|
+| `mb load [song number]` | Loads the song with this number in the playlist |
+| `mb play` | Plays or pauses the loaded song |
+| `mb stop` | Stops the song and puts the instrument away |
+| `mb close` | Stops playing, cancels the waits between songs and exits performance mode |
+| `mb ensemble start` / `mb ensemble stop` | Starts the ready check (done by the leader's client) / stops the ensemble |
+| `mb speed [number]` | Sets the playback speed. 1 is normal, the minimum is 0.1 |
+| `mb transpose [number]` | Sets the global transpose in semitones, e.g. `mb transpose -2` |
+| `mb playlist reload` | Reloads the last playlist |
+| `mb updatedefaultperformer` | Reloads the default performer from disk |
+| `mb downloadsong [url]` | Downloads a song from the online library and loads it |
+| `mb pmd on` / `mb pmd off` | Turns `Play on Multiple Devices` on or off on all clients |
 
--   **close**
-
-Stops playing and exits performance mode.
-
--   **reloadconfig**
-
-Reloads the configuration file.
-
--   **speed [number]**
-
-Sets the playback speed on all clients. 1 means normal speed, and the value should be larger than 0.1. For instance, `speed 2` makes the song play twice as fast.
-
--   **transpose [number]**
-
-Sets the global transpose between all clients, excluding the drum tracks. For example, `transpose -2`.
-
--   **pmd [on|off] playonmultipledevices [on|off]**
-
-Sets the option `Play on Multiple Devices` on all clients. For example, `pmd on` or `playonmultipledevices off`.
+The leader's client also sends `mb tracks ...` by itself: the **Update Instruments** button of the ensemble panel sends the tracks, instruments and transpose of each performer, and every client enables its tracks and equips its instrument. Editing the panel sends nothing until the button is clicked.
 
 # Track Name References For Auto-Switch Instruments
 

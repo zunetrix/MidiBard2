@@ -14,5 +14,9 @@ internal sealed partial class PartySyncSelector : IPartySync
 
     public void SendTracks() => Current.SendTracks();
 
+    public void OnTracksEdited() => Current.OnTracksEdited();
+
+    public bool HasUnsentTracks => Current.HasUnsentTracks;
+
     public void Unequip() => Current.Unequip();
 }

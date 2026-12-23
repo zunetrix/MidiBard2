@@ -91,6 +91,8 @@ internal static class MidiBardServiceCollectionExtensions
             IsEnabled = () => sp.GetRequiredService<Configuration>().SyncClients,
         });
         services.AddSingleton<PartyChatSender>();
+        services.AddSingleton<LoadedSongNumber>();
+        services.AddSingleton<TrackSetupReceiver>();
         services.AddSingleton<IpcPartySync>();
         services.AddSingleton<ChatPartySync>();
         services.AddSingleton<IPartySync, PartySyncSelector>();

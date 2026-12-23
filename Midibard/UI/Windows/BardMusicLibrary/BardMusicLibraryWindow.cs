@@ -15,6 +15,7 @@ using Dalamud.Utility;
 
 using MidiBard.Ipc;
 using MidiBard.OnlineLibrary;
+using MidiBard.PartySync;
 using MidiBard.Resources;
 
 namespace MidiBard;
@@ -49,7 +50,7 @@ internal class BardMusicLibraryWindow : ThemedWindow, IDisposable
     private Configuration Config { get; }
     private IpcProvider IpcProvider { get; }
     private FileDialogService FileDialogService { get; }
-    private ChatWatcher ChatWatcher { get; }
+    private PartyChatSender PartyChat { get; }
     private OnlineLibraryService OnlineLibrary { get; }
 
     // Created on the first search, so the HTTP client is not created until the user searches.
@@ -98,13 +99,13 @@ internal class BardMusicLibraryWindow : ThemedWindow, IDisposable
         EnsembleSizes.Labels.Select((label, size) => (label, size)).ToArray();
 
 
-    public BardMusicLibraryWindow(Configuration config, IpcProvider ipcProvider, FileDialogService fileDialogService, ChatWatcher chatWatcher, OnlineLibraryService onlineLibrary)
+    public BardMusicLibraryWindow(Configuration config, IpcProvider ipcProvider, FileDialogService fileDialogService, PartyChatSender partyChat, OnlineLibraryService onlineLibrary)
         : base($"{Plugin.Name} {Language.window_online_midi_browser}###BardMusicLibraryWindow")
     {
         Config = config;
         IpcProvider = ipcProvider;
         FileDialogService = fileDialogService;
-        ChatWatcher = chatWatcher;
+        PartyChat = partyChat;
         OnlineLibrary = onlineLibrary;
         Size = ImGuiHelpers.ScaledVector2(640, 420);
         SizeCondition = ImGuiCond.FirstUseEver;
@@ -649,7 +650,7 @@ internal class BardMusicLibraryWindow : ThemedWindow, IDisposable
             return;
         }
 
-        ChatWatcher.SendDownloadSong(entry.Url);
+        PartyChat.SendDownloadSong(entry.Url);
         OnlineLibrary.DownloadToPlayback(url);
     }
 }

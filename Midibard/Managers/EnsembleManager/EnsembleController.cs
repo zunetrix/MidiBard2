@@ -1,8 +1,6 @@
 using System.Threading.Tasks;
 
-using MidiBard.Control.CharacterControl;
-using MidiBard.Control.MidiControl;
-using MidiBard.Ipc;
+using MidiBard.PartySync;
 using MidiBard.Structs;
 
 namespace MidiBard.Managers;
@@ -19,11 +17,8 @@ namespace MidiBard.Managers;
 [AutoConstruct]
 internal sealed partial class EnsembleController
 {
-    private readonly IPartyService _party;
     private readonly Configuration _config;
-    private readonly PlaybackSession _session;
-    private readonly IpcProvider _ipc;
-    private readonly InstrumentSwitcher _instrumentSwitcher;
+    private readonly IPartySync _partySync;
 
     /// <summary>Begins the ready check, after <paramref name="delayMs"/> when it is positive.</summary>
     public void BeginReadyCheck(int delayMs = 0)
@@ -70,31 +65,8 @@ internal sealed partial class EnsembleController
     }
 
     /// <summary>Sends the loaded song's track setup and tells every client to equip its instrument.</summary>
-    public void BroadcastEquipInstruments()
-    {
-        if (_session.Current?.MidiFileConfig is { } config)
-            _ipc.UpdateMidiFileConfig(config);
-
-        if (!_config.playOnMultipleDevices)
-            _ipc.UpdateInstrument(true);
-        else
-            ChatWatcher.SendUpdateInstrument();
-    }
+    public void BroadcastEquipInstruments() => _partySync.SendTracks();
 
     /// <summary>Tells every client to unequip, and unequips this one.</summary>
-    public void BroadcastUnequipInstruments()
-    {
-        if (_config.playOnMultipleDevices)
-        {
-            // only the leader closes the party (the chat echo closes this client too), like the IPC broadcast
-            if (_party.Current.IsPartyLeader && ChatWatcher.SendClose(_config))
-                return;
-
-            _instrumentSwitcher.SwitchToContinue(0);
-            return;
-        }
-
-        _ipc.UpdateInstrument(false); // broadcast to other clients
-        _instrumentSwitcher.SwitchToContinue(0); // always self-unequip directly
-    }
+    public void BroadcastUnequipInstruments() => _partySync.Unequip();
 }

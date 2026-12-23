@@ -72,12 +72,6 @@ internal interface ISongFlowHost
     /// <summary>The previous index in play-mode order before <paramref name="songIndex"/> (shuffle included).</summary>
     int PreviousIndex(int songIndex);
 
-    /// <summary>Playlist selection goes through party chat (play on multiple devices, in a party).</summary>
-    bool UsesChatPlaylistSync { get; }
-
-    /// <summary>Asks the party to switch to <paramref name="songIndex"/> and waits until this client has loaded it.</summary>
-    Task<bool> LoadSongThroughPartyChatAsync(int songIndex);
-
     /// <summary>Loads the song at <paramref name="songIndex"/> on every synced client, without playing it.</summary>
     Task<bool> LoadSongAsync(int songIndex);
 

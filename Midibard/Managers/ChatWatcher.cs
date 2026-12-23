@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 
 using Dalamud.Game.Text;
@@ -6,15 +7,15 @@ using Dalamud.Game.Text;
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
 using MidiBard.Control.SongFlow;
-using MidiBard.Ipc;
 using MidiBard.Managers;
 using MidiBard.OnlineLibrary;
+using MidiBard.PartySync;
 
 namespace MidiBard;
 
 /// <summary>
-/// Party chat sync for play on multiple devices: sends the "/p &lt;command&gt;" messages and applies the ones
-/// received (each client in the party, the sender included, applies them).
+/// Runs the party chat commands of play on multiple devices ("mb &lt;command&gt;", see <see cref="PartyChatProtocol"/>).
+/// They come from the party leader, except the few open to every member. <see cref="PartyChatSender"/> sends them.
 /// </summary>
 [AutoConstruct]
 internal sealed partial class ChatWatcher : IDisposable
@@ -30,10 +31,12 @@ internal sealed partial class ChatWatcher : IDisposable
     private readonly InstrumentSwitcher _instrumentSwitcher;
     private readonly MidiFileConfigManager _midiFileConfigManager;
     private readonly OnlineLibraryService _onlineLibrary;
-    private readonly IpcProvider _ipc;
+    private readonly PartyChatSender _sender;
     private readonly IUiNavigator _ui;
 
-    // party chat only; commands are "<command> <args...>", split on whitespace
+    private readonly Dictionary<string, (Action<string[]> Run, bool NeedsOption)> _commands = new(StringComparer.OrdinalIgnoreCase);
+
+    // party chat only; tokens are split on whitespace
     private readonly ChatCommandRouter _router = new(DalamudApi.ChatGui, DalamudApi.PluginLog)
     {
         ChannelFilter = type => type == XivChatType.Party,
@@ -43,51 +46,64 @@ internal sealed partial class ChatWatcher : IDisposable
     [AutoPostConstruct]
     private void RegisterCommands()
     {
-        Register("pmd", HandlePlayOnMultipleDevices);
-        Register("switchto", HandleSwitchTo);
-        Register("startensemble", HandleStartEnsemble);
-        Register("stopensemble", HandleStopEnsemble);
-        Register("reloadplaylist", HandleReloadPlaylist);
-        Register("updatedefaultperformer", HandleUpdateDefaultPerformer);
-        Register("updateinstrument", HandleUpdateInstrument);
-        Register("close", HandleClose);
-        Register("speed", HandleChangeSpeed);
-        Register("transpose", HandleSetGlobalTranspose);
-        Register("downloadsong", HandleDownloadSong);
-        Register("play", HandlePlay);
-        Register("stop", HandleStop);
-        Register("armsync", HandleArmSync);
+        // turns the option on, so it runs while the option is off
+        Register(PartyChatProtocol.PlayOnMultipleDevices, HandlePlayOnMultipleDevices, needsOption: false);
+        // has its own setting
+        Register(PartyChatProtocol.ArmSync, HandleArmSync, needsOption: false);
+
+        Register(PartyChatProtocol.Load, HandleLoad);
+        Register(PartyChatProtocol.UpdateInstrument, HandleUpdateInstrument);
+        Register(PartyChatProtocol.Play, _ => _songFlow.PlayPause());
+        // every client applies the stop it received: re-broadcasting would make each one send a close
+        Register(PartyChatProtocol.Stop, _ => _songFlow.Stop(unequipInstrument: true, broadcast: false));
+        Register(PartyChatProtocol.Close, _ => _songFlow.Close());
+        Register(PartyChatProtocol.Ensemble, HandleEnsemble);
+        Register(PartyChatProtocol.Speed, HandleSpeed);
+        Register(PartyChatProtocol.Transpose, HandleTranspose);
+        Register(PartyChatProtocol.Playlist, HandlePlaylist);
+        Register(PartyChatProtocol.UpdateDefaultPerformer, _ => _midiFileConfigManager.LoadDefaultPerformer());
+        Register(PartyChatProtocol.DownloadSong, HandleDownloadSong);
+
+        _router.Register(PartyChatProtocol.Prefix, HandleMessage);
     }
 
-    private void Register(string command, Action<string[]> handler) =>
-        _router.Register(command, ctx => handler(ctx.Args));
+    private void Register(string command, Action<string[]> run, bool needsOption = true) =>
+        _commands[command] = (run, needsOption);
 
     public void Dispose()
     {
         _router.Dispose();
     }
 
-    /// <summary>
-    /// Sends "/p &lt;command&gt;" to party chat as typed: every party member with play on multiple devices
-    /// on (this client included) runs it. Used by the party command panel in the settings.
-    /// </summary>
-    internal static void SendPartyCommand(string command)
+    private void HandleMessage(ChatCommandContext context)
     {
-        if (string.IsNullOrWhiteSpace(command) || !Plugin.Party.Current.IsInParty)
-            return;
-
-        Chat.SendMessage($"/p {command.Trim()}");
-    }
-
-    internal void SendPlayOnMultipleDevices(bool isOn)
-    {
-        if (!_party.Current.IsInParty)
+        if (context.Args.Length == 0 || context.Message is not { } message ||
+            !_commands.TryGetValue(context.Args[0], out var command))
         {
             return;
         }
 
-        var str = isOn ? "on" : "off";
-        Chat.SendMessage($"/p pmd {str}");
+        if (command.NeedsOption && !_config.playOnMultipleDevices)
+            return;
+
+        var party = _party.Current;
+        var sender = PartyChatProtocol.ResolveSender(
+            ChatSender.GetPlayerLinkName(message.Sender),
+            ChatSender.FromText(message.Sender.TextValue),
+            party);
+
+        var args = context.Args[1..];
+        if (sender is not { } member ||
+            (!member.IsLeader && !PartyChatProtocol.IsOpenToMembers(context.Args[0], args)))
+        {
+            DalamudApi.PluginLog.Debug($"[ChatWatcher] Ignored '{context.Args[0]}': not from the party leader");
+            return;
+        }
+
+        if (member.ContentId == party.LocalContentId && _sender.TryTakeEcho(message.Message.ToString()))
+            return;
+
+        command.Run(args);
     }
 
     private void HandlePlayOnMultipleDevices(string[] args)
@@ -95,231 +111,64 @@ internal sealed partial class ChatWatcher : IDisposable
         if (args.Length < 1)
             return;
 
-        var value = args[0].ToLower();
-        if (value == "on")
+        if (args[0].Equals("on", StringComparison.OrdinalIgnoreCase))
             _config.playOnMultipleDevices = true;
-        else if (value == "off")
+        else if (args[0].Equals("off", StringComparison.OrdinalIgnoreCase))
             _config.playOnMultipleDevices = false;
     }
 
-    // -------------------------
-
-    internal void SendSwitchTo(int songIndex)
+    private void HandleLoad(string[] args)
     {
-        if (!_config.playOnMultipleDevices || !_party.Current.IsInParty)
-        {
-            return;
-        }
-
-        Chat.SendMessage($"/p switchto {songIndex + 1}");
-    }
-
-    private void HandleSwitchTo(string[] args)
-    {
-        if (!_config.playOnMultipleDevices || !_party.Current.IsInParty || args.Length < 1)
+        if (args.Length < 1 || !int.TryParse(args[0], out var songNumber))
             return;
 
-        if (int.TryParse(args[0], out int songIndex))
-        {
-            _songPlayer.StopLrc();
-            _playlistManager.LoadPlayback(songIndex - 1);
-            _ui.OpenMainWindow(focus: false);
-        }
-    }
-
-    // -------------------------
-
-    internal void SendStartEnsemble()
-    {
-        if (!_config.playOnMultipleDevices)
-        {
-            return;
-        }
-
-        Chat.SendMessage($"/p startensemble");
-    }
-
-    private void HandleStartEnsemble(string[] args)
-    {
-        if (!_config.playOnMultipleDevices || !_party.Current.IsPartyLeader)
-            return;
-
-        _ensemble.BeginReadyCheck();
-    }
-
-    // -------------------------
-
-    internal void SendStopEnsemble()
-    {
-        if (!_config.playOnMultipleDevices)
-        {
-            return;
-        }
-
-        Chat.SendMessage($"/p stopensemble");
-    }
-
-    // Every client closes on its own (unequipping ends the ensemble), so no "/p close" follows.
-    private void HandleStopEnsemble(string[] args)
-    {
-        if (!_config.playOnMultipleDevices)
-            return;
-
-        _songFlow.Close();
-    }
-
-    // -------------------------
-
-    internal void SendPlay()
-    {
-        if (!_config.playOnMultipleDevices)
-        {
-            return;
-        }
-
-        Chat.SendMessage($"/p play");
-    }
-
-    private void HandlePlay(string[] args)
-    {
-        if (!_config.playOnMultipleDevices)
-            return;
-
-        _songFlow.PlayPause();
-    }
-
-    // -------------------------
-
-    internal void SendStop()
-    {
-        if (!_config.playOnMultipleDevices)
-        {
-            return;
-        }
-
-        Chat.SendMessage($"/p stop");
-    }
-
-    private void HandleStop(string[] args)
-    {
-        if (!_config.playOnMultipleDevices)
-            return;
-
-        // every client applies the stop it received: re-broadcasting would make each one send "/p close"
-        _songFlow.Stop(unequipInstrument: true, broadcast: false);
-    }
-
-    // -------------------------
-
-    private void HandleChangeSpeed(string[] args)
-    {
-        if (!_config.playOnMultipleDevices || !_party.Current.IsInParty || args.Length < 1)
-            return;
-
-        if (float.TryParse(args[0].Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out float speed))
-        {
-            _config.PlaySpeed = Math.Max(0.1f, speed);
-        }
-    }
-
-    // -------------------------
-
-    private void HandleSetGlobalTranspose(string[] args)
-    {
-        if (!_config.playOnMultipleDevices || !_party.Current.IsInParty || args.Length < 1)
-            return;
-
-        if (int.TryParse(args[0], out int transpose))
-        {
-            _session.SetTransposeGlobal(transpose);
-        }
-    }
-
-    // -------------------------
-
-    /// <summary>Sends "/p close" to the party; returns false when nothing was sent (PMD off or no party).</summary>
-    internal static bool SendClose(Configuration config)
-    {
-        if (!config.playOnMultipleDevices || !Plugin.Party.Current.IsInParty)
-        {
-            return false;
-        }
-
-        Chat.SendMessage("/p close");
-        return true;
-    }
-
-    private void HandleClose(string[] args)
-    {
-        _songFlow.Close();
-    }
-
-    // -------------------------
-
-    internal void SendReloadPlaylist()
-    {
-        if (!_party.Current.IsInParty)
-        {
-            return;
-        }
-
-        Chat.SendMessage($"/p reloadplaylist");
-    }
-
-    private void HandleReloadPlaylist(string[] args)
-    {
-        _playlistManager.LoadLastPlaylist();
-    }
-
-    // -------------------------
-
-    internal void SendUpdateDefaultPerformer()
-    {
-        if (!_party.Current.IsInParty)
-        {
-            return;
-        }
-
-        Chat.SendMessage($"/p updatedefaultperformer");
-    }
-
-    private void HandleUpdateDefaultPerformer(string[] args)
-    {
-        _midiFileConfigManager.LoadDefaultPerformer();
-    }
-
-    // -------------------------
-
-    internal static void SendUpdateInstrument()
-    {
-        if (!Plugin.Party.Current.IsInParty)
-        {
-            return;
-        }
-
-        Chat.SendMessage($"/p updateinstrument");
+        _songPlayer.StopLrc();
+        // the song came from the party: do not send it again
+        _ = _playlistManager.LoadPlayback(songNumber - 1, sync: false);
+        _ui.OpenMainWindow(focus: false);
     }
 
     private void HandleUpdateInstrument(string[] args)
     {
         if (!_session.IsLoaded)
-        {
             return;
-        }
 
         _session.Current.SyncTrackStatusWithMidiFileConfig();
-        uint instrumentId = _session.Current.GetInstrumentId();
-
-        _instrumentSwitcher.SwitchToContinue(instrumentId);
+        _instrumentSwitcher.SwitchToContinue(_session.Current.GetInstrumentId());
     }
 
-    // -------------------------
-
-    internal void SendDownloadSong(string url)
+    private void HandleEnsemble(string[] args)
     {
-        if (!_party.Current.IsPartyLeader || !_config.playOnMultipleDevices || !_party.Current.IsInParty)
+        if (args.Length < 1)
             return;
-        Chat.SendMessage($"/p downloadsong {url}");
+
+        // only the leader can begin the ready check
+        if (args[0].Equals("start", StringComparison.OrdinalIgnoreCase) && _party.Current.IsPartyLeader)
+            _ensemble.BeginReadyCheck();
+        // every client closes on its own (unequipping ends the ensemble), so no close follows
+        else if (args[0].Equals("stop", StringComparison.OrdinalIgnoreCase))
+            _songFlow.Close();
+    }
+
+    private void HandleSpeed(string[] args)
+    {
+        if (args.Length >= 1 &&
+            float.TryParse(args[0].Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var speed))
+        {
+            _config.PlaySpeed = Math.Max(0.1f, speed);
+        }
+    }
+
+    private void HandleTranspose(string[] args)
+    {
+        if (args.Length >= 1 && int.TryParse(args[0], out var transpose))
+            _session.SetTransposeGlobal(transpose);
+    }
+
+    private void HandlePlaylist(string[] args)
+    {
+        if (args.Length >= 1 && args[0].Equals("reload", StringComparison.OrdinalIgnoreCase))
+            _playlistManager.LoadLastPlaylist();
     }
 
     private void HandleDownloadSong(string[] args)
@@ -337,36 +186,13 @@ internal sealed partial class ChatWatcher : IDisposable
         _onlineLibrary.DownloadToPlayback(url);
     }
 
-    // -------------------------
-
-    // Sends /p armsync Name@World so cross-machine party members can arm their heartbeat sync.
-    // Uses character name instead of EntityId to avoid exposing internal IDs in party chat.
-    internal void SendArmSync()
-    {
-        if (!_config.UseHeartbeatSync || !_party.Current.IsInParty)
-            return;
-
-        var localPlayer = DalamudApi.ObjectTable.LocalPlayer;
-        if (localPlayer == null) return;
-
-        var nameWorld = localPlayer.GetPlayerNameWorld() ?? localPlayer.Name.TextValue;
-
-        Chat.SendMessage($"/p armsync \"{nameWorld}\"");
-    }
-
     private void HandleArmSync(string[] args)
     {
         if (!_config.UseHeartbeatSync) return;
 
         // Resolve the Name@World string to a local EntityId.
         // 0 = accept any performer (fallback when name not found or not provided).
-        uint targetEntityId = 0;
-        if (args.Length >= 1)
-        {
-            var nameWorld = args[0];
-            targetEntityId = FindEntityIdByNameWorld(nameWorld);
-        }
-
+        uint targetEntityId = args.Length >= 1 ? FindEntityIdByNameWorld(args[0]) : 0;
         _ensembleManager.ArmHeartbeatSync(targetEntityId);
     }
 

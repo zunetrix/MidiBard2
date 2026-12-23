@@ -14,7 +14,7 @@ internal partial class IpcProvider
     /// </summary>
     public void LoadPlayback(int index, Playlist.Playlist? playlist)
     {
-        if (!Plugin.Party.Current.IsPartyLeader || _config.playOnMultipleDevices) return;
+        if (!Plugin.Party.Current.IsPartyLeader) return;
 
         var message = playlist is { IsTemp: true }
             ? new IpcMessage(

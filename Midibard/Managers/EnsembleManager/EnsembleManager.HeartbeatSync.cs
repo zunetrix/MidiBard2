@@ -124,6 +124,6 @@ internal partial class EnsembleManager
         // Arms all same-machine clients (includeSelf: true in IpcProvider).
         _ipc.ArmHeartbeatSync(targetEntityId);
         // Arms in-party cross-machine clients via /p chat command.
-        _chatWatcher.Value.SendArmSync();
+        _partyChat.SendArmSync();
     }
 }

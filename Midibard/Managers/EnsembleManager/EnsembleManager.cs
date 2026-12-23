@@ -7,6 +7,7 @@ using Dalamud.Plugin.Services;
 using MidiBard.Control.MidiControl;
 using MidiBard.Ipc;
 using MidiBard.LiveInput;
+using MidiBard.PartySync;
 using MidiBard.Structs;
 
 namespace MidiBard.Managers;
@@ -16,8 +17,7 @@ internal partial class EnsembleManager : IDisposable, IFrameworkTickable
     private readonly Configuration _config;
     private readonly IpcProvider _ipc;
     private readonly SongPlayer _songPlayer;
-    // Lazy: ChatWatcher depends on this class
-    private readonly Lazy<ChatWatcher> _chatWatcher;
+    private readonly PartyChatSender _partyChat;
     /// <summary>Raised on the framework thread once this client's playback has started for the ensemble.</summary>
     public event Action EnsembleStarted;
     public event Action EnsemblePrepare;
@@ -67,10 +67,10 @@ internal partial class EnsembleManager : IDisposable, IFrameworkTickable
         EnsembleTiming timing,
         EnsembleController controller,
         LiveSessionState live,
-        Lazy<ChatWatcher> chatWatcher)
+        PartyChatSender partyChat)
     {
         _live = live;
-        _chatWatcher = chatWatcher;
+        _partyChat = partyChat;
         _config = config;
         _ipc = ipc;
         _songPlayer = songPlayer;

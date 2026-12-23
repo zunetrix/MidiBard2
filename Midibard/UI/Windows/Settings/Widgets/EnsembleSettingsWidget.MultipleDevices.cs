@@ -6,6 +6,7 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
+using MidiBard.PartySync;
 using MidiBard.Resources;
 
 namespace MidiBard;
@@ -24,12 +25,8 @@ internal sealed partial class EnsembleSettingsWidget
         var cfg = Config;
         using (ImUi.Card($"{Language.ensemble_settings_card_pmd}###EnsemblePmdCard", FontAwesomeIcon.NetworkWired))
         {
-            bool pmdWasOn = cfg.playOnMultipleDevices;
             if (ImGui.Checkbox($"{Language.setting_ensemble_play_on_multiple_devices}##playOnMultipleDevices", ref cfg.playOnMultipleDevices))
-            {
-                if (pmdWasOn || cfg.playOnMultipleDevices)
-                    ChatWatcher.SendPlayOnMultipleDevices(cfg.playOnMultipleDevices);
-            }
+                PartyChat.SendPlayOnMultipleDevices(cfg.playOnMultipleDevices);
             ImUi.HelpMarker(Language.setting_ensemble_play_on_multiple_devices_help);
 
             if (!cfg.playOnMultipleDevices)
@@ -57,16 +54,17 @@ internal sealed partial class EnsembleSettingsWidget
         CommandButton(FontAwesomeIcon.Stop, "stop", Language.pmd_cmd_stop);
         CommandButton(FontAwesomeIcon.PowerOff, "close", Language.pmd_cmd_close);
         GroupGap();
-        CommandButton(FontAwesomeIcon.UserCheck, "startensemble", Language.pmd_cmd_startensemble);
-        CommandButton(FontAwesomeIcon.StopCircle, "stopensemble", Language.pmd_cmd_stopensemble);
+        CommandButton(FontAwesomeIcon.UserCheck, "ensemble start", Language.pmd_cmd_startensemble);
+        CommandButton(FontAwesomeIcon.StopCircle, "ensemble stop", Language.pmd_cmd_stopensemble);
         GroupGap();
         CommandButton(FontAwesomeIcon.Guitar, "updateinstrument", Language.pmd_cmd_updateinstrument);
         CommandButton(FontAwesomeIcon.UserCog, "updatedefaultperformer", Language.pmd_cmd_updatedefaultperformer);
-        CommandButton(FontAwesomeIcon.Sync, "reloadplaylist", Language.pmd_cmd_reloadplaylist, last: true);
+        CommandButton(FontAwesomeIcon.Sync, "playlist reload", Language.pmd_cmd_reloadplaylist, last: true);
 
         ImGuiHelpers.ScaledDummy(0, 4);
 
         var inputWidth = 90f * ImGuiHelpers.GlobalScale;
+        using var leaderOnly = ImRaii.Disabled(!Plugin.Party.Current.IsPartyLeader);
         using var table = ImRaii.Table("##PmdArgCommands", 3, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.NoSavedSettings);
         if (!table) return;
 
@@ -74,11 +72,11 @@ internal sealed partial class EnsembleSettingsWidget
         ImGui.TableSetupColumn("##args", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("##send", ImGuiTableColumnFlags.WidthFixed);
 
-        CommandRow("switchto", Language.pmd_cmd_switchto);
+        CommandRow("load", Language.pmd_cmd_switchto);
         ImGui.SetNextItemWidth(inputWidth);
         ImGui.InputInt("##PmdSwitchTo", ref _pmdSwitchTo);
         _pmdSwitchTo = Math.Max(1, _pmdSwitchTo);
-        SendCell("switchto", $"switchto {_pmdSwitchTo}", Language.pmd_cmd_switchto);
+        SendCell("load", $"load {_pmdSwitchTo}", Language.pmd_cmd_switchto);
 
         CommandRow("speed", Language.pmd_cmd_speed);
         ImGui.SetNextItemWidth(inputWidth);
@@ -99,10 +97,15 @@ internal sealed partial class EnsembleSettingsWidget
     }
 
     /// <summary>An icon button that sends a command without arguments; the tooltip names the command.</summary>
-    private static void CommandButton(FontAwesomeIcon icon, string command, string description, bool last = false)
+    private void CommandButton(FontAwesomeIcon icon, string command, string description, bool last = false)
     {
-        if (ImUi.IconButton(icon, $"##PmdCmd_{command}", $"/p {command}\n{description}"))
-            ChatWatcher.SendPartyCommand(command);
+        var openToMembers = PartyChatProtocol.IsOpenToMembers(command.Split(' ')[0], command.Split(' ')[1..]);
+        using (ImRaii.Disabled(!openToMembers && !Plugin.Party.Current.IsPartyLeader))
+        {
+            if (ImUi.IconButton(icon, $"##PmdCmd_{command}", $"/p {PartyChatProtocol.Prefix} {command}\n{description}"))
+                PartyChat.SendCommand(command);
+        }
+
         if (!last)
             ImGui.SameLine();
     }
@@ -120,10 +123,10 @@ internal sealed partial class EnsembleSettingsWidget
         ImGui.TableNextColumn();
     }
 
-    private static void SendCell(string id, string commandLine, string description)
+    private void SendCell(string id, string commandLine, string description)
     {
         ImGui.TableNextColumn();
-        if (ImUi.IconButton(FontAwesomeIcon.PaperPlane, $"##PmdSend_{id}", $"/p {commandLine}\n{description}"))
-            ChatWatcher.SendPartyCommand(commandLine);
+        if (ImUi.IconButton(FontAwesomeIcon.PaperPlane, $"##PmdSend_{id}", $"/p {PartyChatProtocol.Prefix} {commandLine}\n{description}"))
+            PartyChat.SendCommand(commandLine);
     }
 }

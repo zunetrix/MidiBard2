@@ -13,6 +13,7 @@ using Dalamud.Interface.Utility.Raii;
 
 using MidiBard.Ipc;
 using MidiBard.Managers;
+using MidiBard.PartySync;
 using MidiBard.Resources;
 using MidiBard.Util;
 
@@ -41,9 +42,9 @@ internal sealed partial class EnsembleSettingsWidget : Widget
     private FileDialogService FileDialogService { get; }
     private MidiFileConfigManager MidiFileConfigManager { get; }
     private EnsembleManager EnsembleManager { get; }
-    private ChatWatcher ChatWatcher { get; }
+    private PartyChatSender PartyChat { get; }
 
-    public EnsembleSettingsWidget(Configuration config, IpcProvider ipcProvider, WindowManager windows, FileDialogService fileDialogService, MidiFileConfigManager midiFileConfigManager, EnsembleManager ensembleManager, ChatWatcher chatWatcher)
+    public EnsembleSettingsWidget(Configuration config, IpcProvider ipcProvider, WindowManager windows, FileDialogService fileDialogService, MidiFileConfigManager midiFileConfigManager, EnsembleManager ensembleManager, PartyChatSender partyChat)
     {
         Config = config;
         IpcProvider = ipcProvider;
@@ -51,7 +52,7 @@ internal sealed partial class EnsembleSettingsWidget : Widget
         FileDialogService = fileDialogService;
         MidiFileConfigManager = midiFileConfigManager;
         EnsembleManager = ensembleManager;
-        ChatWatcher = chatWatcher;
+        PartyChat = partyChat;
     }
 
     public override void Draw()

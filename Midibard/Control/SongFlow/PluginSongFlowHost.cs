@@ -17,9 +17,6 @@ namespace MidiBard.Control.SongFlow;
 /// </summary>
 internal sealed class PluginSongFlowHost : ISongFlowHost
 {
-    private const int ChatLoadTimeoutMs = 10000;
-    private const int ChatLoadPollMs = 50;
-
     private readonly Configuration _config;
     private readonly PlaybackSession _session;
     private readonly EnsembleTiming _timing;
@@ -29,9 +26,8 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
     private readonly PlaylistManager _playlistManager;
     private readonly SongPlayer _songPlayer;
     private readonly InstrumentSwitcher _instrumentSwitcher;
-    // Lazy: both depend on SongFlowCoordinator, which depends on this host
+    // Lazy: it depends on SongFlowCoordinator, which depends on this host
     private readonly Lazy<SongRequestService> _songRequests;
-    private readonly Lazy<ChatWatcher> _chatWatcher;
     private readonly IPartyService _party;
 
     public PluginSongFlowHost(
@@ -45,7 +41,6 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
         SongPlayer songPlayer,
         InstrumentSwitcher instrumentSwitcher,
         Lazy<SongRequestService> songRequests,
-        Lazy<ChatWatcher> chatWatcher,
         IPartyService party)
     {
         _party = party;
@@ -54,7 +49,6 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
         _songPlayer = songPlayer;
         _instrumentSwitcher = instrumentSwitcher;
         _songRequests = songRequests;
-        _chatWatcher = chatWatcher;
         _session = session;
         _timing = timing;
         _ensemble = ensemble;
@@ -121,40 +115,6 @@ internal sealed class PluginSongFlowHost : ISongFlowHost
     public int NextIndex(int songIndex) => _navigator.StepIndex(songIndex, (PlayMode)_config.PlayMode, true);
 
     public int PreviousIndex(int songIndex) => _navigator.StepIndex(songIndex, (PlayMode)_config.PlayMode, false);
-
-    public bool UsesChatPlaylistSync => UseChatPlaylistSync(_config.playOnMultipleDevices, _party.Current.Count);
-
-    internal static bool UseChatPlaylistSync(bool playOnMultipleDevices, int partyMemberCount)
-        => playOnMultipleDevices && partyMemberCount > 1;
-
-    public async Task<bool> LoadSongThroughPartyChatAsync(int songIndex)
-    {
-        var song = _navigator.CurrentPlaylist?.Songs[songIndex].Song;
-        var expectedFileName = song == null ? null : Path.GetFileName(song.FilePath);
-
-        _chatWatcher.Value.SendSwitchTo(songIndex);
-
-        if (expectedFileName == null)
-            return false;
-
-        var deadline = DateTime.UtcNow.AddMilliseconds(ChatLoadTimeoutMs);
-        while (DateTime.UtcNow < deadline)
-        {
-            if (_navigator.CurrentSongIndex == songIndex &&
-                _session.IsLoaded &&
-                string.Equals(
-                    Path.GetFileName(_session.Current.FilePath),
-                    expectedFileName,
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            await Task.Delay(ChatLoadPollMs);
-        }
-
-        return false;
-    }
 
     public Task<bool> LoadSongAsync(int songIndex)
     {

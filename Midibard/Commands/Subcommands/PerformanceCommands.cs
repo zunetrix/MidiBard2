@@ -23,7 +23,7 @@ internal sealed partial class PerformanceCommands : ISubcommandGroup
         r.Add("perform", ctx => Perform(ctx)).Requires(1).WithUsage($"{Root} perform <instrument name|id|cancel>")
             .Describe("Equip an instrument");
         r.Add("startensemble", _ => _ensemble.BeginReadyCheck()).Describe("Start the ensemble ready check");
-        r.Add("stopensemble", _ => _ipc.UpdateInstrument(false)).Describe("Stop the ensemble on every client");
+        r.Add("stopensemble", _ => _ensemble.BroadcastUnequipInstruments()).Describe("Stop the ensemble on every client");
         r.Add("updateinstrument", ctx =>
         {
             if (_session.Current?.MidiFileConfig is { } midiFileConfig)

@@ -11,6 +11,7 @@ using MidiBard.Control.MidiControl;
 using MidiBard.Control.SongFlow;
 using MidiBard.Extensions.DryWetMidi;
 using MidiBard.Ipc;
+using MidiBard.PartySync;
 using MidiBard.Playlist;
 using MidiBard.Playlist.Helpers;
 using MidiBard.RemoteControl;
@@ -33,6 +34,7 @@ internal class PlaylistManager
 {
     private readonly Configuration _config;
     private readonly IpcProvider _ipc;
+    private readonly IPartySync _partySync;
     private readonly PlaylistNavigator _navigator;
     private readonly CurrentSongController _currentSongController;
     private readonly PlaylistCrudHelper _crudHelper;
@@ -61,6 +63,7 @@ internal class PlaylistManager
     public PlaylistManager(
         Configuration config,
         IpcProvider ipc,
+        IPartySync partySync,
         DatabaseAccessor database,
         PlaybackSession session,
         PlaylistNavigator navigator,
@@ -74,6 +77,7 @@ internal class PlaylistManager
         _config = config;
         _songRequests = songRequests;
         _ipc = ipc;
+        _partySync = partySync;
         _database = database;
         _session = session;
         _navigator = navigator;
@@ -1043,7 +1047,7 @@ internal class PlaylistManager
         if (sync && playbackIndex >= 0)
         {
             // Use pre-calculated index instead of calling GetCurrentSongIndex() (O(n) lookup)
-            _ipc.LoadPlayback(playbackIndex.Value, CurrentPlaylist);
+            _partySync.LoadSong(playbackIndex.Value, CurrentPlaylist);
         }
 
         if (await LoadPlaybackPrivate())

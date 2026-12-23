@@ -544,20 +544,14 @@ public class SongFlowCoordinatorTests
         (await _flow.LoadPlaylistSong(1)).ShouldBeFalse();
 
         _host.Loads.ShouldBeEmpty();
-        _host.ChatLoads.ShouldBeEmpty();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task LoadPlaylistSong_GoesThroughPartyChatWhenPlayingOnMultipleDevices(bool chat)
+    [Fact]
+    public async Task LoadPlaylistSong_LoadsTheSong()
     {
-        _host.UsesChatPlaylistSync = chat;
-
         (await _flow.LoadPlaylistSong(1)).ShouldBeTrue();
 
-        (chat ? _host.ChatLoads : _host.Loads).ShouldBe([1]);
-        (chat ? _host.Loads : _host.ChatLoads).ShouldBeEmpty();
+        _host.Loads.ShouldBe([1]);
     }
 
     [Theory]
@@ -637,11 +631,9 @@ public class SongFlowCoordinatorTests
         public int UnequipBroadcasts;
         public int EquipBroadcasts;
         public bool IsPlaybackRunning { get; set; }
-        public bool UsesChatPlaylistSync { get; set; }
         public (bool CanStartEnsemble, bool CanPlay) StartAvailability { get; set; }
         public List<(int Index, bool StartPlaying)> SongChanges { get; } = [];
         public List<int> Loads { get; } = [];
-        public List<int> ChatLoads { get; } = [];
         public List<int> ReadyCheckDelays { get; } = [];
         public int EnsemblesStopped;
         public int EnsembleStoppedNotifications;
@@ -678,12 +670,6 @@ public class SongFlowCoordinatorTests
 
         public int NextIndex(int songIndex) => songIndex + 1;
         public int PreviousIndex(int songIndex) => songIndex - 1;
-
-        public Task<bool> LoadSongThroughPartyChatAsync(int songIndex)
-        {
-            ChatLoads.Add(songIndex);
-            return Task.FromResult(true);
-        }
 
         public Task<bool> LoadSongAsync(int songIndex)
         {

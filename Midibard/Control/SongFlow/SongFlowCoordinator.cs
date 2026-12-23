@@ -186,17 +186,15 @@ internal sealed class SongFlowCoordinator
     }
 
     /// <summary>
-    /// Loads the playlist song at <paramref name="songIndex"/> without playing it, on every synced client
-    /// (through party chat when playing on multiple devices). Refused while an ensemble runs.
+    /// Loads the playlist song at <paramref name="songIndex"/> without playing it, on every synced client.
+    /// Refused while an ensemble runs.
     /// </summary>
     public Task<bool> LoadPlaylistSong(int songIndex)
     {
         if (_host.IsEnsembleRunning || !_navigator.IsValidSongIndex(songIndex))
             return Task.FromResult(false);
 
-        return _host.UsesChatPlaylistSync
-            ? _host.LoadSongThroughPartyChatAsync(songIndex)
-            : _host.LoadSongAsync(songIndex);
+        return _host.LoadSongAsync(songIndex);
     }
 
     /// <summary>

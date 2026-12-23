@@ -12,6 +12,7 @@ using MidiBard.Ipc;
 using MidiBard.LiveInput;
 using MidiBard.Managers;
 using MidiBard.OnlineLibrary;
+using MidiBard.PartySync;
 using MidiBard.RemoteControl;
 using MidiBard.Util.Lyrics;
 
@@ -89,6 +90,10 @@ internal static class MidiBardServiceCollectionExtensions
             Channel = "MidiBard.Peers",
             IsEnabled = () => sp.GetRequiredService<Configuration>().SyncClients,
         });
+        services.AddSingleton<PartyChatSender>();
+        services.AddSingleton<IpcPartySync>();
+        services.AddSingleton<ChatPartySync>();
+        services.AddSingleton<IPartySync, PartySyncSelector>();
         services.AddSingleton<ChatWatcher>();
         services.AddSingleton<InputDeviceManager>();
         services.AddSingleton<PerformanceEvents>();

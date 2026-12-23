@@ -52,12 +52,9 @@ public sealed class GeneratePitchBendNotesCommand
                 .OrderBy(note => note.Time)
                 .ThenBy(note => (byte)note.NoteNumber)
                 .ToArray();
-            var pitchBends = sourceChunk.GetTimedEvents()
-                .Where(timedEvent => timedEvent.Event is PitchBendEvent)
-                .OrderBy(timedEvent => timedEvent.Time)
-                .ToArray();
+            var pitchBends = MidiForgePitchBendPrimitives.GetPitchBendSteps(sourceChunk);
 
-            if (notes.Length == 0 || pitchBends.Length == 0)
+            if (notes.Length == 0 || pitchBends.Count == 0)
             {
                 skippedTracks++;
                 continue;
@@ -65,7 +62,9 @@ public sealed class GeneratePitchBendNotesCommand
 
             var generatedTrackNotes = new List<MidiNote>();
             foreach (var note in notes)
-                generatedTrackNotes.AddRange(GeneratePitchBendNotesForNote(note, pitchBends));
+                generatedTrackNotes.AddRange(GeneratePitchBendNotesForNote(
+                    note,
+                    pitchBends.GetValueOrDefault((byte)note.Channel, [])));
 
             if (generatedTrackNotes.Count == 0)
             {
@@ -118,89 +117,46 @@ public sealed class GeneratePitchBendNotesCommand
                 RebuildPreview: true));
     }
 
-    private static IEnumerable<MidiNote> GeneratePitchBendNotesForNote(
+    private static List<MidiNote> GeneratePitchBendNotesForNote(
         MidiNote note,
-        IReadOnlyList<TimedEvent> pitchBends)
+        IReadOnlyList<PitchBendStep> steps)
     {
-        var noteStartTick = note.Time;
-        var noteEndTick = note.EndTime;
-        var notePitchBends = pitchBends
-            .Where(timedEvent => timedEvent.Event is PitchBendEvent bend && bend.Channel == note.Channel)
-            .OrderBy(timedEvent => timedEvent.Time)
-            .ToArray();
-
-        if (notePitchBends.Length == 0)
-            return [MidiForgeNotePrimitives.CloneNoteWithLength(note, note.Length)];
-
-        var firstNotePitchBendEvent = notePitchBends.LastOrDefault(timedEvent => timedEvent.Time <= noteStartTick);
-        var pitchBendsDuringNote = notePitchBends
-            .Where(timedEvent =>
-                (timedEvent.Time > noteStartTick && timedEvent.Time <= noteEndTick) ||
-                ReferenceEquals(timedEvent, firstNotePitchBendEvent))
-            .OrderBy(timedEvent => timedEvent.Time)
-            .ToArray();
-
-        var uniquePitchBends = new List<TimedEvent>();
-        foreach (var pitchBend in pitchBendsDuringNote)
-        {
-            if (uniquePitchBends.Count == 0 ||
-                GetPitchBendSemitones((PitchBendEvent)pitchBend.Event) !=
-                GetPitchBendSemitones((PitchBendEvent)uniquePitchBends[^1].Event))
-            {
-                uniquePitchBends.Add(pitchBend);
-            }
-        }
-
-        if (uniquePitchBends.Count == 0)
-            return [MidiForgeNotePrimitives.CloneNoteWithLength(note, note.Length)];
-
         var generatedNotes = new List<MidiNote>();
-        for (int i = 0; i < uniquePitchBends.Count; i++)
+        var segmentStartTick = note.Time;
+        // the bend already active when the note starts
+        var semitones = steps.LastOrDefault(step => step.Time <= note.Time).Semitones;
+
+        foreach (var step in steps.Where(step => step.Time > note.Time && step.Time < note.EndTime))
         {
-            var pitchBend = uniquePitchBends[i];
-            if (i == 0 && pitchBend.Time > noteStartTick)
-                AddPitchBendGeneratedNote(generatedNotes, note, (byte)note.NoteNumber, noteStartTick, pitchBend.Time);
+            if (step.Semitones == semitones)
+                continue;
 
-            var semitones = GetPitchBendSemitones((PitchBendEvent)pitchBend.Event);
-            var noteNumber = Math.Clamp((byte)note.NoteNumber + semitones, 0, 127);
-            var segmentStartTick = i == 0 && pitchBend.Time <= noteStartTick
-                ? noteStartTick
-                : pitchBend.Time;
-            var segmentEndTick = i == uniquePitchBends.Count - 1
-                ? noteEndTick
-                : uniquePitchBends[i + 1].Time;
-
-            AddPitchBendGeneratedNote(generatedNotes, note, noteNumber, segmentStartTick, segmentEndTick);
+            AddPitchBendGeneratedNote(generatedNotes, note, semitones, segmentStartTick, step.Time);
+            segmentStartTick = step.Time;
+            semitones = step.Semitones;
         }
 
+        AddPitchBendGeneratedNote(generatedNotes, note, semitones, segmentStartTick, note.EndTime);
         return generatedNotes;
     }
 
     private static void AddPitchBendGeneratedNote(
         ICollection<MidiNote> notes,
         MidiNote sourceNote,
-        int noteNumber,
+        int semitones,
         long startTick,
         long endTick)
     {
         var length = endTick - startTick;
         if (length <= 0) return;
 
-        var note = MidiForgeNotePrimitives.CloneNoteWithNumber(sourceNote, noteNumber);
+        var note = MidiForgeNotePrimitives.CloneNoteWithNumber(
+            sourceNote,
+            Math.Clamp((byte)sourceNote.NoteNumber + semitones, 0, 127));
         note.Time = Math.Max(0, startTick);
         note.Length = length;
         notes.Add(note);
     }
-
-    private static int GetPitchBendSemitones(PitchBendEvent pitchBend)
-        => pitchBend.PitchValue switch
-        {
-            < 4096 => -2,
-            < 8192 => -1,
-            < 12288 => 0,
-            < 16383 => 1,
-            _ => 2,
-        };
 }
 
 public sealed record GeneratePitchBendNotesCommandOptions(

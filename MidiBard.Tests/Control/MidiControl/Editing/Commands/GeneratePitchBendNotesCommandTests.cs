@@ -151,6 +151,76 @@ public class GeneratePitchBendNotesCommandTests
             });
     }
 
+    [Theory]
+    [InlineData(0, 58)]
+    [InlineData(4096, 59)]
+    [InlineData(8100, 60)]
+    [InlineData(8192, 60)]
+    [InlineData(8300, 60)]
+    [InlineData(12288, 61)]
+    [InlineData(16300, 62)]
+    [InlineData(16383, 62)]
+    public void Execute_PicksTheClosestSemitone(int pitchValue, int expectedNote)
+        => GenerateNotes(
+                Timed(new PitchBendEvent((ushort)pitchValue), 0),
+                Note(60, 0, 480))
+            .ShouldBe(new[] { (expectedNote, 0L, 480L) });
+
+    [Fact]
+    public void Execute_ResetControllersEndsTheBend()
+        => GenerateNotes(
+                Timed(new PitchBendEvent(16383), 0),
+                Control(121, 0, 720),
+                Note(60, 0, 480),
+                Note(60, 480, 480),
+                Note(60, 960, 480))
+            .ShouldBe(new[]
+            {
+                (62, 0L, 480L),
+                (62, 480L, 240L),
+                (60, 720L, 240L),
+                (60, 960L, 480L),
+            });
+
+    [Fact]
+    public void Execute_UsesTheBendRangeOfTheFileFromTheMomentItIsSet()
+        => GenerateNotes(
+                Timed(new PitchBendEvent(16383), 0),
+                Control(101, 0, 480), Control(100, 0, 480), Control(6, 12, 480),
+                Control(101, 127, 480), Control(100, 127, 480),
+                Timed(new PitchBendEvent(8192 - 4779), 960),
+                // no parameter is selected any more: this is not a range
+                Control(6, 24, 1200),
+                Timed(new PitchBendEvent(8192), 1440),
+                Note(60, 0, 480),
+                Note(60, 480, 480),
+                Note(60, 960, 480),
+                Note(60, 1440, 480))
+            .ShouldBe(new[]
+            {
+                (62, 0L, 480L),
+                (72, 480L, 480L),
+                (53, 960L, 480L),
+                (60, 1440L, 480L),
+            });
+
+    [Fact]
+    public void Execute_ReadsTheBendRangeWrittenBeforeItsParameterAtTheSameTime()
+        => GenerateNotes(
+                Control(6, 7, 0), Control(100, 0, 0), Control(101, 0, 0),
+                Timed(new PitchBendEvent(16383), 0),
+                Note(60, 0, 480))
+            .ShouldBe(new[] { (67, 0L, 480L) });
+
+    [Fact]
+    public void Execute_IgnoresOtherParametersForTheBendRange()
+        => GenerateNotes(
+                Control(101, 0, 0), Control(100, 1, 0), Control(6, 64, 0),
+                Control(99, 1, 0), Control(98, 8, 0), Control(6, 40, 0),
+                Timed(new PitchBendEvent(16383), 0),
+                Note(60, 0, 480))
+            .ShouldBe(new[] { (62, 0L, 480L) });
+
     [Fact]
     public void Execute_SkipsConductorAndTracksWithoutPitchBendsOrNotesWithoutDirtyingFile()
     {
@@ -215,6 +285,25 @@ public class GeneratePitchBendNotesCommandTests
         file.Tracks[1].Chunk.GetNotes().Single().NoteNumber.ShouldBe((SevenBitNumber)62);
         file.Tracks[3].Chunk.GetNotes().Single().NoteNumber.ShouldBe((SevenBitNumber)70);
     }
+
+    private static (int, long, long)[] GenerateNotes(params object[] objects)
+    {
+        var file = CreateEditableFile(CreateTrack("Lead", objects));
+        var result = new EditorCommandExecutor().Execute(
+            new GeneratePitchBendNotesCommand(),
+            EditorCommandContext.Create(new MidiEditorSessionState { File = file }),
+            new GeneratePitchBendNotesCommandOptions(
+                new[] { 0 },
+                new MidiForgeGeneratePitchBendNotesOptions()));
+
+        result.Succeeded.ShouldBeTrue();
+        return file.Tracks[1].Chunk.GetNotes()
+            .Select(note => ((int)(byte)note.NoteNumber, note.Time, note.Length))
+            .ToArray();
+    }
+
+    private static TimedEvent Control(int number, int value, long time)
+        => Timed(new ControlChangeEvent((SevenBitNumber)(byte)number, (SevenBitNumber)(byte)value), time);
 
     private static EditableMidiFile CreateEditableFile(params TrackChunk[] chunks)
         => new(new MidiFile(chunks)

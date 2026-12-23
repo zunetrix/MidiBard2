@@ -153,7 +153,7 @@ internal static partial class MidiEditorOperationHelp
         "How many consecutive notes go to the same generated track before moving to the next track.";
 
     public const string GeneratePitchBendNotes =
-        "Convert pitch-bend movement into note segments using BardForge's -2 to +2 semitone mapping. Generated tracks do not keep Pitch Bend events.";
+        "Convert pitch-bend movement into note segments, each at the closest semitone. Uses the bend range set by the file (2 semitones when it sets none), and Reset Controllers ends a bend. Generated tracks do not keep Pitch Bend events.";
 
     public const string GeneratePitchBendDeleteOriginal =
         "When enabled, replaces the source tracks. When disabled, generated note-segment tracks are inserted after the source tracks.";

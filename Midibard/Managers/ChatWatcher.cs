@@ -4,12 +4,14 @@ using System.Globalization;
 using System.Threading.Tasks;
 
 using Dalamud.Game.Text;
+using Dalamud.Interface.ImGuiNotification;
 
 using MidiBard.Control.MidiControl;
 using MidiBard.Control.SongFlow;
 using MidiBard.Managers;
 using MidiBard.OnlineLibrary;
 using MidiBard.PartySync;
+using MidiBard.Resources;
 using MidiBard.Structs;
 
 namespace MidiBard;
@@ -30,6 +32,7 @@ internal sealed partial class ChatWatcher : IDisposable
     private readonly EnsembleManager _ensembleManager;
     private readonly PlaylistManager _playlistManager;
     private readonly TrackSetupReceiver _trackSetup;
+    private readonly PlaylistSongLocator _songs;
     private readonly MidiFileConfigManager _midiFileConfigManager;
     private readonly OnlineLibraryService _onlineLibrary;
     private readonly PartyChatSender _sender;
@@ -133,9 +136,17 @@ internal sealed partial class ChatWatcher : IDisposable
         if (args.Length < 1 || !int.TryParse(args[0], out var songNumber))
             return;
 
+        var songIndex = _songs.Find(songNumber, args.Length > 1 ? args[1].ToLowerInvariant() : null);
+        if (songIndex < 0)
+        {
+            DalamudApi.PluginLog.Warning($"[ChatWatcher] Song not in this playlist: {string.Join(' ', args)}");
+            DalamudApi.ShowNotification(string.Format(Language.pmd_song_not_found, songNumber), NotificationType.Warning, 8000);
+            return;
+        }
+
         _songPlayer.StopLrc();
         // the song came from the party: do not send it again
-        _songLoad = _playlistManager.LoadPlayback(songNumber - 1, sync: false);
+        _songLoad = _playlistManager.LoadPlayback(songIndex, sync: false);
         _ui.OpenMainWindow(focus: false);
     }
 

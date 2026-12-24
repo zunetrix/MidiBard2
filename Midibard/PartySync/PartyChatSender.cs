@@ -43,18 +43,19 @@ internal sealed partial class PartyChatSender
             SendCommand($"{PartyChatProtocol.PlayOnMultipleDevices} {(isOn ? "on" : "off")}");
     }
 
-    /// <summary>Tells the other devices to load the song at <paramref name="songIndex"/>; this client loads it on its own.</summary>
-    public void SendLoad(int songIndex)
+    /// <summary>Tells the other devices to load a song; this client loads it on its own.</summary>
+    /// <param name="song">The song as <see cref="PlaylistSongLocator.Reference"/> gives it.</param>
+    public void SendLoad(string song)
     {
         if (CanCommandParty)
-            SendApplied($"{PartyChatProtocol.Load} {songIndex + 1}");
+            SendApplied($"{PartyChatProtocol.Load} {song}");
     }
 
     /// <summary>The same for a member who does not lead the party; the leader sends <see cref="SendLoad"/>.</summary>
-    public void SendMemberLoad(int songIndex)
+    public void SendMemberLoad(string song)
     {
         if (_config.playOnMultipleDevices && _party.Current is { IsInParty: true, IsPartyLeader: false })
-            SendApplied($"{PartyChatProtocol.Load} {songIndex + 1}");
+            SendApplied($"{PartyChatProtocol.Load} {song}");
     }
 
     /// <summary>Every client, this one included, stops and unequips; false when nothing was sent.</summary>

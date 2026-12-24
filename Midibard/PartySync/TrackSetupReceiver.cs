@@ -24,7 +24,7 @@ internal sealed partial class TrackSetupReceiver
 
     private readonly IPartyService _party;
     private readonly PlaybackSession _session;
-    private readonly LoadedSongNumber _loadedSong;
+    private readonly PlaylistSongLocator _songs;
     private readonly MidiFileConfigManager _midiFileConfigs;
     private readonly InstrumentSwitcher _instrumentSwitcher;
 
@@ -50,7 +50,7 @@ internal sealed partial class TrackSetupReceiver
         {
             var deadline = DateTime.UtcNow + LoadTimeout;
             await Task.WhenAny(songLoad, Task.Delay(LoadTimeout));
-            while (!IsLoaded(setup.SongNumber) && DateTime.UtcNow < deadline)
+            while (!_songs.IsLoaded(setup.SongNumber, setup.SongHash) && DateTime.UtcNow < deadline)
                 await Task.Delay(PollMs);
 
             await DalamudApi.Framework.RunOnFrameworkThread(() =>
@@ -66,14 +66,11 @@ internal sealed partial class TrackSetupReceiver
         }
     }
 
-    private bool IsLoaded(int songNumber) =>
-        _session.IsLoaded && (songNumber == 0 || _loadedSong.Get() == songNumber);
-
     private void Apply(TrackSetupMessage setup)
     {
         var party = _party.Current;
         var playback = _session.Current;
-        if (!IsLoaded(setup.SongNumber) || playback == null)
+        if (!_songs.IsLoaded(setup.SongNumber, setup.SongHash) || playback == null)
         {
             NotifyIgnored(setup);
             return;

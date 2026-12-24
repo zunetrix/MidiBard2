@@ -81,7 +81,7 @@ internal sealed partial class EnsembleSettingsWidget
         ImGui.SetNextItemWidth(inputWidth);
         ImGui.InputInt("##PmdSwitchTo", ref _pmdSwitchTo);
         _pmdSwitchTo = Math.Max(1, _pmdSwitchTo);
-        SendCell("load", $"load {_pmdSwitchTo}", Language.pmd_cmd_switchto);
+        SendCell("load", $"load {PlaylistSongs.Reference(_pmdSwitchTo - 1)}", Language.pmd_cmd_switchto);
 
         CommandRow("speed", Language.pmd_cmd_speed);
         ImGui.SetNextItemWidth(inputWidth);

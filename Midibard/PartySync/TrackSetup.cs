@@ -22,14 +22,15 @@ namespace MidiBard.PartySync;
 internal readonly record struct TrackPart(string Performer, int Track, uint Instrument, int? Transpose, uint? Guitar = null);
 
 /// <summary>One "tracks" message; a setup too long for one chat line comes in <paramref name="PageCount"/> of them.</summary>
-/// <param name="SongNumber">1-based number of the song in the playlist, 0 when the song is not from the playlist.</param>
-internal sealed record TrackSetupMessage(int SongNumber, int Page, int PageCount, IReadOnlyList<TrackPart> Parts);
+/// <param name="SongNumber">1-based number of the song in the leader's playlist, 0 when the song is not from the playlist.</param>
+/// <param name="SongHash">Hash of its file name (<see cref="PlaylistSongLocator"/>), null when not sent.</param>
+internal sealed record TrackSetupMessage(int SongNumber, string? SongHash, int Page, int PageCount, IReadOnlyList<TrackPart> Parts);
 
 /// <summary>
-/// The track setup of a song as party chat text: "tracks 12 k2f0:i5:1,2t+12 x9a1:i11:3" is song 12, instrument 5
+/// The track setup of a song as party chat text: "tracks 12 7f3a2 k2f0:i5:1,2t+12 x9a1:i11:3" is song 12 (file name hash 7f3a2), instrument 5
 /// with tracks 1 and 2 (transposed +12) for performer k2f0, and instrument 11 with track 3 for x9a1. Tracks left out
 /// are disabled; a transpose left out is the one of the track name.
-/// "k2f0:i26:1,2i25" gives track 2 another guitar tone than its name does. A long setup is split in pages: "tracks 12 p1/2 ...".
+/// "k2f0:i26:1,2i25" gives track 2 another guitar tone than its name does. A long setup is split in pages: "tracks 12 7f3a2 p1/2 ...".
 /// </summary>
 internal static partial class TrackSetup
 {
@@ -47,27 +48,14 @@ internal static partial class TrackSetup
     [GeneratedRegex(@"^p(\d{1,2})/(\d{1,2})$", RegexOptions.CultureInvariant)]
     private static partial Regex PageRegex();
 
+    [GeneratedRegex(@"^[0-9a-z]{5}$", RegexOptions.CultureInvariant)]
+    private static partial Regex SongHashRegex();
+
     /// <summary>
     /// A short code for a character, the same on every client: party members are listed in a different order on each
     /// one, and content ids stay out of chat.
     /// </summary>
-    public static string PerformerCode(string name, uint homeWorldId)
-    {
-        // FNV-1a: string.GetHashCode changes with every process
-        var hash = 2166136261u;
-        foreach (var b in Encoding.UTF8.GetBytes($"{name}@{homeWorldId}"))
-            hash = unchecked((hash ^ b) * 16777619u);
-
-        const string digits = "0123456789abcdefghijklmnopqrstuvwxyz";
-        Span<char> code = stackalloc char[4];
-        for (var i = 0; i < code.Length; i++)
-        {
-            code[i] = digits[(int)(hash % 36)];
-            hash /= 36;
-        }
-
-        return new string(code);
-    }
+    public static string PerformerCode(string name, uint homeWorldId) => ShortCode.Of($"{name}@{homeWorldId}", 4);
 
     public static string PerformerCode(PartyMember member) => PerformerCode(member.Name, member.HomeWorldId);
 
@@ -136,10 +124,11 @@ internal static partial class TrackSetup
     }
 
     /// <summary>The chat commands (without the "mb" prefix) that send the setup.</summary>
-    public static List<string> Format(int songNumber, IEnumerable<TrackPart> parts, int maxLength = MaxCommandLength)
+    /// <param name="song">The song as <see cref="PlaylistSongLocator.Reference"/> gives it: "12 7f3a2".</param>
+    public static List<string> Format(string song, IEnumerable<TrackPart> parts, int maxLength = MaxCommandLength)
     {
         // room for the page token of a split setup
-        var headLength = $"{Command} {songNumber} p99/99".Length;
+        var headLength = $"{Command} {song} p99/99".Length;
         var pages = new List<StringBuilder> { new() };
         foreach (var performer in parts.GroupBy(p => p.Performer))
         {
@@ -167,8 +156,8 @@ internal static partial class TrackSetup
 
         return pages
             .Select((page, i) => pages.Count == 1
-                ? $"{Command} {songNumber}{page}"
-                : $"{Command} {songNumber} p{i + 1}/{pages.Count}{page}")
+                ? $"{Command} {song}{page}"
+                : $"{Command} {song} p{i + 1}/{pages.Count}{page}")
             .ToList();
     }
 
@@ -179,13 +168,17 @@ internal static partial class TrackSetup
             return null;
 
         int page = 1, pageCount = 1, next = 1;
-        if (args.Count > 1 && PageRegex().Match(args[1]) is { Success: true } pageMatch)
+        string? songHash = null;
+        if (args.Count > next && SongHashRegex().IsMatch(args[next]))
+            songHash = args[next++];
+
+        if (args.Count > next && PageRegex().Match(args[next]) is { Success: true } pageMatch)
         {
             page = int.Parse(pageMatch.Groups[1].Value, CultureInfo.InvariantCulture);
             pageCount = int.Parse(pageMatch.Groups[2].Value, CultureInfo.InvariantCulture);
             if (page < 1 || page > pageCount)
                 return null;
-            next = 2;
+            next++;
         }
 
         var parts = new List<TrackPart>();
@@ -219,7 +212,7 @@ internal static partial class TrackSetup
             }
         }
 
-        return new TrackSetupMessage(songNumber, page, pageCount, parts);
+        return new TrackSetupMessage(songNumber, songHash, page, pageCount, parts);
     }
 }
 
@@ -236,7 +229,7 @@ internal sealed class TrackSetupAssembler
 
         // chat keeps the order: anything else is the rest of a setup whose start was missed
         if (message.Page != _pages.Count + 1 ||
-            (_pages.Count > 0 && (_pages[0].SongNumber != message.SongNumber || _pages[0].PageCount != message.PageCount)))
+            (_pages.Count > 0 && (_pages[0].SongNumber != message.SongNumber || _pages[0].SongHash != message.SongHash || _pages[0].PageCount != message.PageCount)))
         {
             _pages.Clear();
             return null;
@@ -246,7 +239,7 @@ internal sealed class TrackSetupAssembler
         if (_pages.Count < message.PageCount)
             return null;
 
-        var whole = new TrackSetupMessage(message.SongNumber, 1, 1, _pages.SelectMany(p => p.Parts).ToList());
+        var whole = new TrackSetupMessage(message.SongNumber, message.SongHash, 1, 1, _pages.SelectMany(p => p.Parts).ToList());
         _pages.Clear();
         return whole;
     }

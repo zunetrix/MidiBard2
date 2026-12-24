@@ -21,9 +21,9 @@ public class TrackSetupTests
 
     [Fact]
     public void Format_IsTheDocumentedText() =>
-        TrackSetup.Format(12,
+        TrackSetup.Format("12 7f3a2",
             [new("k2f0", 0, 5, null), new("x9a1", 2, 11, -12), new("k2f0", 1, 5, 12)])
-            .ShouldBe(["tracks 12 k2f0:i5:1,2t+12 x9a1:i11:3t-12"]);
+            .ShouldBe(["tracks 12 7f3a2 k2f0:i5:1,2t+12 x9a1:i11:3t-12"]);
 
     [Fact]
     public void LeaderSetup_ReachesTheRemoteThroughChatText()
@@ -42,7 +42,7 @@ public class TrackSetupTests
         remote.Tracks[2].AssignedCids = [2];
         var remoteParty = new PartySnapshot(Party.Members.Reverse().ToArray(), 2, 1, 1, false);
 
-        var text = TrackSetup.Format(1, TrackSetup.GetParts(leader, Config(3), Party, t => t.AssignedCids.FirstOrDefault())).ShouldHaveSingleItem();
+        var text = TrackSetup.Format("1", TrackSetup.GetParts(leader, Config(3), Party, t => t.AssignedCids.FirstOrDefault())).ShouldHaveSingleItem();
         var received = TrackSetup.Parse(text.Split(' ')[1..])!;
         TrackSetup.TryApply(remote, Config(3), received.Parts, remoteParty).ShouldBeTrue();
 
@@ -66,7 +66,7 @@ public class TrackSetupTests
         byTrackName.Tracks[2].Instrument = 25;
 
         var parts = TrackSetup.GetParts(leader, byTrackName, Party, t => t.AssignedCids.FirstOrDefault());
-        var text = TrackSetup.Format(1, parts).ShouldHaveSingleItem();
+        var text = TrackSetup.Format("1", parts).ShouldHaveSingleItem();
         text.ShouldEndWith(":i24:2,3");
 
         // the further track keeps the instrument of its name, which is its guitar tone
@@ -88,7 +88,7 @@ public class TrackSetupTests
         leader.Tracks[0].Transpose = 12;
         leader.Tracks[2].Transpose = -12;
 
-        var text = TrackSetup.Format(1, TrackSetup.GetParts(leader, byTrackName, Party, _ => 2)).ShouldHaveSingleItem();
+        var text = TrackSetup.Format("1", TrackSetup.GetParts(leader, byTrackName, Party, _ => 2)).ShouldHaveSingleItem();
         text.ShouldEndWith(":i0:1,2t+0,3t-12");
 
         // whatever the remote had saved is replaced
@@ -113,7 +113,7 @@ public class TrackSetupTests
 
         leader.Tracks[2].Transpose = 12;
 
-        var text = TrackSetup.Format(1, TrackSetup.GetParts(leader, byTrackName, Party, _ => 2)).ShouldHaveSingleItem();
+        var text = TrackSetup.Format("1", TrackSetup.GetParts(leader, byTrackName, Party, _ => 2)).ShouldHaveSingleItem();
         text.ShouldEndWith(":i26:1,2i25,3i24t+12,4");
 
         var remote = Config(4);
@@ -129,7 +129,7 @@ public class TrackSetupTests
         leader.Tracks[0].Instrument = 6;
         leader.Tracks[1].Instrument = 25;
 
-        TrackSetup.Format(1, TrackSetup.GetParts(leader, Config(2), Party, _ => 2)).ShouldHaveSingleItem()
+        TrackSetup.Format("1", TrackSetup.GetParts(leader, Config(2), Party, _ => 2)).ShouldHaveSingleItem()
             .ShouldEndWith(":i6:1,2");
     }
 
@@ -146,7 +146,7 @@ public class TrackSetupTests
     {
         var parts = Enumerable.Range(0, 99).Select(i => new TrackPart($"cod{i % 8}", i, 24, -12)).ToList();
 
-        var commands = TrackSetup.Format(150, parts);
+        var commands = TrackSetup.Format("150 7f3a2", parts);
         commands.Count.ShouldBeGreaterThan(1);
         commands.ShouldAllBe(c => $"/p mb {c}".Length <= 500);
 
@@ -154,6 +154,7 @@ public class TrackSetupTests
         var results = commands.Select(c => assembler.Add(TrackSetup.Parse(c.Split(' ')[1..])!)).ToList();
         results.SkipLast(1).ShouldAllBe(r => r == null);
         results[^1]!.SongNumber.ShouldBe(150);
+        results[^1]!.SongHash.ShouldBe("7f3a2");
         results[^1]!.Parts.OrderBy(p => p.Track).ShouldBe(parts);
     }
 
@@ -161,8 +162,8 @@ public class TrackSetupTests
     public void Assembler_IgnoresASetupWhoseStartWasMissed()
     {
         var assembler = new TrackSetupAssembler();
-        assembler.Add(new TrackSetupMessage(1, 2, 2, [])).ShouldBeNull();
-        assembler.Add(new TrackSetupMessage(1, 1, 1, [])).ShouldNotBeNull();
+        assembler.Add(new TrackSetupMessage(1, null, 2, 2, [])).ShouldBeNull();
+        assembler.Add(new TrackSetupMessage(1, null, 1, 1, [])).ShouldNotBeNull();
     }
 
     [Theory]

@@ -5,14 +5,14 @@ using MidiBard.Resources;
 
 namespace MidiBard.PartySync;
 
-/// <summary>Party sync through party chat, for clients on different computers. They all have the same playlist.</summary>
+/// <summary>Party sync through party chat, for clients on different computers. They all have the same songs in the playlist.</summary>
 [AutoConstruct]
 internal sealed partial class ChatPartySync : IPartySync
 {
     private readonly Configuration _config;
     private readonly IPartyService _party;
     private readonly PlaybackSession _session;
-    private readonly LoadedSongNumber _loadedSong;
+    private readonly PlaylistSongLocator _songs;
     private readonly PartyChatSender _sender;
     private readonly InstrumentSwitcher _instrumentSwitcher;
     private readonly MidiFileConfigManager _midiFileConfigs;
@@ -24,9 +24,9 @@ internal sealed partial class ChatPartySync : IPartySync
     public string? PendingUpdate =>
         _edits.Any && _sender.CanCommandParty ? Language.pmd_tracks_unsent : null;
 
-    public void LoadSong(int songIndex, Playlist.Playlist? playlist) => _sender.SendLoad(songIndex);
+    public void LoadSong(int songIndex, Playlist.Playlist? playlist) => _sender.SendLoad(_songs.Reference(songIndex));
 
-    public void ShareMemberChoice(int songIndex) => _sender.SendMemberLoad(songIndex);
+    public void ShareMemberChoice(int songIndex) => _sender.SendMemberLoad(_songs.Reference(songIndex));
 
     public void SendTracks()
     {
@@ -40,7 +40,7 @@ internal sealed partial class ChatPartySync : IPartySync
                 _midiFileConfigs.GetMidiConfigFromTrack(playback.TrackInfos),
                 _party.Current,
                 track => MidiFileConfig.GetFirstCidInParty(track, _config.EnsembleMemberConfigs));
-            foreach (var command in TrackSetup.Format(_loadedSong.Get(), parts))
+            foreach (var command in TrackSetup.Format(_songs.LoadedReference(), parts))
                 _sender.SendApplied(command);
 
             _edits.Clear();

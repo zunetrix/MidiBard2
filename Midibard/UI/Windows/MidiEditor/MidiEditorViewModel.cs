@@ -13,7 +13,10 @@ internal static class MidiEditorTrackNaming
     public static int GetOctave(string? trackName)
         => TrackNameParser.GetTranspose(trackName ?? string.Empty) / 12;
 
-    /// <summary>The name without its octave suffix, then a space and the new suffix ("Violin +1"), none for 0.</summary>
+    /// <summary>
+    /// The name with its octave suffix replaced, none for 0. The suffix goes after the instrument name, before any
+    /// other text ("Saxophone +1 a"), or at the end when the name has no instrument.
+    /// </summary>
     public static string WithOctave(string? trackName, int octaves)
     {
         var baseName = TrackNameParser.RemoveTranspose(trackName ?? string.Empty).Trim();
@@ -21,7 +24,16 @@ internal static class MidiEditorTrackNaming
         if (octaves == 0)
             return baseName;
         var suffix = octaves.ToString("+0;-0");
-        return baseName.Length == 0 ? suffix : $"{baseName} {suffix}";
+        if (baseName.Length == 0)
+            return suffix;
+        if (!TrackNameParser.TryFindInstrumentName(baseName, out _, out var index, out var length))
+            return $"{baseName} {suffix}";
+
+        // keep what is written together with the instrument ("Violin2 b" = "Violin2 +1 b")
+        var end = index + length;
+        while (end < baseName.Length && !char.IsWhiteSpace(baseName[end]))
+            end++;
+        return $"{baseName[..end]} {suffix}{baseName[end..]}";
     }
 
     /// <summary>

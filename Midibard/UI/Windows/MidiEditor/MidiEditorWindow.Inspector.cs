@@ -19,6 +19,8 @@ internal partial class MidiEditorWindow
 {
     private static readonly string[] PitchClassNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
+    private static readonly int[] InspectorTransposeSteps = [-12, -1, 1, 12];
+
     private bool _showInspector = true;
     private EditableTrack? _inspectorNameTrack;
     private string _inspectorName = string.Empty;
@@ -92,6 +94,17 @@ internal partial class MidiEditorWindow
         {
             if (ImUi.IconButton(FontAwesomeIcon.Plus, "##octaveUp"))
                 RenameTrack(index, MidiEditorTrackNaming.WithOctave(track.Name, octave + 1));
+        }
+
+        // Transpose (moves the notes)
+        InspectorLabel("Transpose", MidiEditorOperationHelp.InspectorTranspose);
+        foreach (var semitones in InspectorTransposeSteps)
+        {
+            if (semitones != InspectorTransposeSteps[0])
+                ImGui.SameLine();
+            if (ImGui.Button($"{semitones:+0;-0}##inspectorTranspose{semitones}"))
+                TransposeTrack(index, semitones);
+            ImUi.ToolTip(MidiEditorOperationHelp.InspectorTranspose);
         }
 
         // Name (plain text)

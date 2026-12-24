@@ -819,10 +819,10 @@ internal partial class MidiEditorWindow
         }
 
         if (ImGui.MenuItem("Transpose Up 1 Octave", default, false, !track.IsConductorTrack))
-            TransposeTrackFromContextMenu(index, 12);
+            TransposeTrack(index, 12);
 
         if (ImGui.MenuItem("Transpose Down 1 Octave", default, false, !track.IsConductorTrack))
-            TransposeTrackFromContextMenu(index, -12);
+            TransposeTrack(index, -12);
     }
 
     private void DrawDeleteTrackMenuItem(int index, EditableTrack track)
@@ -845,7 +845,7 @@ internal partial class MidiEditorWindow
         }
     }
 
-    private void TransposeTrackFromContextMenu(int trackIndex, int semitones)
+    private void TransposeTrack(int trackIndex, int semitones)
     {
         var result = _editorCommandExecutor.Execute(
             new TransposeTracksCommand(),

@@ -9,6 +9,14 @@ public class MidiEditorTrackNamingTests
     [InlineData("Lute (+1)", 2, "Lute +2")]
     [InlineData("Piano", 9, "Piano +4")]
     [InlineData("Violin +1", 2, "Violin +2")]
+    [InlineData("Saxophone a", 1, "Saxophone +1 a")]
+    [InlineData("Tuba +2 e", 3, "Tuba +3 e")]
+    [InlineData("Tuba e +2", 1, "Tuba +1 e")]
+    [InlineData("Tuba +1 e", 0, "Tuba e")]
+    [InlineData("Bass Drum left", -1, "Bass Drum -1 left")]
+    [InlineData("Violin2 b", 1, "Violin2 +1 b")]
+    [InlineData("Solo Sax a", 1, "Solo Sax +1 a")]
+    [InlineData("Melody a", 1, "Melody a +1")]
     public void WithOctave_ReplacesTheSuffix(string name, int octaves, string expected)
         => MidiEditorTrackNaming.WithOctave(name, octaves).ShouldBe(expected);
 

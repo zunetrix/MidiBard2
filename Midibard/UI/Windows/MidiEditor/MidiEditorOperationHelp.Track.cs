@@ -84,6 +84,9 @@ internal static partial class MidiEditorOperationHelp
     public const string InspectorOctave =
         "Octave suffix of the name (+1, -1...). MidiBard plays the track that many octaves up or down. It does not move the notes.";
 
+    public const string InspectorTranspose =
+        "Moves all the notes of the track by semitones (12 = one octave). The track name does not change.";
+
     public const string InspectorInstrument =
         "Pick an instrument: the track is renamed to it, keeping the octave suffix.";
 

@@ -4282,6 +4282,13 @@ internal class Language
             return ResourceManager.GetString("pmd_cmd_tracks", resourceCulture);
         }
     }
+    internal static string ensemble_instruments_pending
+    {
+        get
+        {
+            return ResourceManager.GetString("ensemble_instruments_pending", resourceCulture);
+        }
+    }
     internal static string pmd_cmd_updatedefaultperformer
     {
         get

@@ -92,6 +92,7 @@ internal static class MidiBardServiceCollectionExtensions
         });
         services.AddSingleton<PartyChatSender>();
         services.AddSingleton<LoadedSongNumber>();
+        services.AddSingleton<PendingTrackEdits>();
         services.AddSingleton<TrackSetupReceiver>();
         services.AddSingleton<IpcPartySync>();
         services.AddSingleton<ChatPartySync>();

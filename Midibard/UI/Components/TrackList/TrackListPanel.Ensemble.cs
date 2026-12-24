@@ -108,14 +108,14 @@ internal sealed partial class TrackListPanel
         ImGui.SameLine();
         using (ImRaii.Disabled(isEnsembleButtonsDisabled))
         {
-            // play on multiple devices: edits are sent by this button only
-            var unsent = _partySync.HasUnsentTracks;
-            var label = unsent
-                ? $"{Language.pmd_tracks_unsent}\n{Language.ensemble_action_update_instruments}"
+            // lit while edits wait for this button
+            var pending = _partySync.PendingUpdate;
+            var label = pending != null
+                ? $"{pending}\n{Language.ensemble_action_update_instruments}"
                 : Language.ensemble_action_update_instruments;
-            using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonSuccessNormal, unsent)
-                .Push(ImGuiCol.ButtonHovered, Style.Components.ButtonSuccessHovered, unsent)
-                .Push(ImGuiCol.ButtonActive, Style.Components.ButtonSuccessActive, unsent))
+            using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonSuccessNormal, pending != null)
+                .Push(ImGuiCol.ButtonHovered, Style.Components.ButtonSuccessHovered, pending != null)
+                .Push(ImGuiCol.ButtonActive, Style.Components.ButtonSuccessActive, pending != null))
             {
                 if (ImUi.IconButton(FontAwesomeIcon.Guitar, "##btnUpdateInstrument", label, size: Style.Dimensions.ButtonLarge))
                 {
@@ -201,7 +201,7 @@ internal sealed partial class TrackListPanel
                     _session.Current.MidiFileConfig = _midiFileConfigManager.GetMidiConfigFromTrack(_session.Current.TrackInfos);
                     _session.Current.MidiFileConfig = _session.Current.ReloadMidiFileConfig(_session.Current.MidiFileConfig);
                     _ipcProvider.UpdateInstrument(false);
-                    _partySync.OnTracksEdited();
+                    _partySync.OnTracksEdited(mayChangeInstruments: true);
                 }
 
                 ImGui.EndPopup();
@@ -275,6 +275,8 @@ internal sealed partial class TrackListPanel
             try
             {
                 var changed = false;
+                // applied at once, unlike the changes that may need another instrument
+                var transposeChanged = false;
                 var fileConfig = _session.Current.MidiFileConfig;
 
                 EnsurePartyCacheValid();
@@ -311,7 +313,7 @@ internal sealed partial class TrackListPanel
 
                             ImGui.TableNextColumn();
                             ImGui.SetNextItemWidth(ImGui.GetFrameHeight() * 3.4f);
-                            changed |= ImUi.InputIntWithReset($"##ensembleTransposeTrack", ref dbTrack.Transpose, 12, () => 0);
+                            transposeChanged |= ImUi.InputIntWithReset($"##ensembleTransposeTrack", ref dbTrack.Transpose, 12, () => 0);
 
                             ImGui.TableNextColumn();
                             ImGui.SetNextItemWidth(-1);
@@ -396,11 +398,11 @@ internal sealed partial class TrackListPanel
                     }
                 }
 
-                if (changed)
+                if (changed || transposeChanged)
                 {
                     _midiFileConfigManager.Save(fileConfig, _session.Current.FilePath);
                     _ipcProvider.UpdateMidiFileConfig(fileConfig);
-                    _partySync.OnTracksEdited();
+                    _partySync.OnTracksEdited(mayChangeInstruments: changed);
                 }
             }
             catch (Exception e)

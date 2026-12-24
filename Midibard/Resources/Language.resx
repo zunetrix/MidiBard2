@@ -2348,6 +2348,9 @@ Only the party leader is obeyed; any member can also change the song (load) and 
     <data name="pmd_cmd_tracks" xml:space="preserve">
         <value>Send the track setup of the loaded song: every client enables its tracks and equips its instrument.</value>
     </data>
+    <data name="ensemble_instruments_pending" xml:space="preserve">
+        <value>The track setup changed: click to update the instruments.</value>
+    </data>
     <data name="pmd_tracks_unsent" xml:space="preserve">
         <value>Track changes not sent to the other devices yet: click to send them.</value>
     </data>

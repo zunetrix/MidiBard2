@@ -1,7 +1,7 @@
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
-using MidiBard.Control.MidiControl.PlaybackInstance;
 using MidiBard.Managers;
+using MidiBard.Resources;
 
 namespace MidiBard.PartySync;
 
@@ -16,14 +16,13 @@ internal sealed partial class ChatPartySync : IPartySync
     private readonly PartyChatSender _sender;
     private readonly InstrumentSwitcher _instrumentSwitcher;
     private readonly MidiFileConfigManager _midiFileConfigs;
+    private readonly PendingTrackEdits _edits;
 
-    // the loaded song whose tracks were edited since they were last sent; another song starts clean
-    private BardPlayback? _editedPlayback;
+    // nothing is sent while editing, so every edit waits
+    public void OnTracksEdited(bool mayChangeInstruments) => _edits.Mark();
 
-    public bool HasUnsentTracks =>
-        _editedPlayback != null && _sender.CanCommandParty && ReferenceEquals(_editedPlayback, _session.Current);
-
-    public void OnTracksEdited() => _editedPlayback = _session.Current;
+    public string? PendingUpdate =>
+        _edits.Any && _sender.CanCommandParty ? Language.pmd_tracks_unsent : null;
 
     public void LoadSong(int songIndex, Playlist.Playlist? playlist) => _sender.SendLoad(songIndex);
 
@@ -44,7 +43,7 @@ internal sealed partial class ChatPartySync : IPartySync
             foreach (var command in TrackSetup.Format(_loadedSong.Get(), parts))
                 _sender.SendApplied(command);
 
-            _editedPlayback = null;
+            _edits.Clear();
         }
 
         // this client has the setup already

@@ -1,6 +1,7 @@
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
 using MidiBard.Ipc;
+using MidiBard.Resources;
 
 namespace MidiBard.PartySync;
 
@@ -11,6 +12,8 @@ internal sealed partial class IpcPartySync : IPartySync
     private readonly IpcProvider _ipc;
     private readonly PlaybackSession _session;
     private readonly InstrumentSwitcher _instrumentSwitcher;
+    private readonly IPartyService _party;
+    private readonly PendingTrackEdits _edits;
 
     public void LoadSong(int songIndex, Playlist.Playlist? playlist) => _ipc.LoadPlayback(songIndex, playlist);
 
@@ -23,12 +26,18 @@ internal sealed partial class IpcPartySync : IPartySync
             _ipc.UpdateMidiFileConfig(config);
 
         _ipc.UpdateInstrument(true);
+        _edits.Clear();
     }
 
-    // the track list sends each edit to the clients of this computer as it is made
-    public void OnTracksEdited() { }
+    // the track list sends each edit to the clients of this computer as it is made: only equipping waits
+    public void OnTracksEdited(bool mayChangeInstruments)
+    {
+        if (mayChangeInstruments)
+            _edits.Mark();
+    }
 
-    public bool HasUnsentTracks => false;
+    public string? PendingUpdate =>
+        _edits.Any && _party.Current.IsPartyLeader ? Language.ensemble_instruments_pending : null;
 
     public void Unequip()
     {

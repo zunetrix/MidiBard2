@@ -69,7 +69,7 @@ internal partial class MainWindow : ThemedWindow
         _session = session;
         _timing = timing;
         _importHelper = importHelper;
-        Size = ImGuiHelpers.ScaledVector2(350, 630);
+        Size = ImGuiHelpers.ScaledVector2(400, 630);
         SizeCondition = ImGuiCond.FirstUseEver;
         UpdateWindowConfig();
     }

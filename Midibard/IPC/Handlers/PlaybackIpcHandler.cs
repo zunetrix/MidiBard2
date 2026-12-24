@@ -110,7 +110,7 @@ internal sealed partial class PlaybackIpcHandler : IIpcHandler
     [IpcHandle(IpcMessageType.SendDownloadedSong)]
     private void HandleSendDownloadedSong(IpcMessage message)
     {
-        _ = _songLoader.LoadAsync("NONE", new MemoryStream(message.Data));
+        _ = _songLoader.LoadAsync(message.StringData[0], new MemoryStream(message.Data));
     }
 
     [IpcHandle(IpcMessageType.ErrPlaybackNull)]

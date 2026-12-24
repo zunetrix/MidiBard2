@@ -45,17 +45,20 @@ internal sealed partial class OnlineLibraryService : IDisposable
     }
 
     /// <summary>Downloads a file and loads it into the playback. The party leader also sends it to the local clients over IPC.</summary>
-    public void DownloadToPlayback(Uri url) => Run("Download", async ct =>
+    /// <returns>Ends once the song is loaded, or failed to (the user is told).</returns>
+    public Task DownloadToPlayback(Uri url) => Run("Download", async ct =>
     {
         var midi = await Client.DownloadAsync(url, ct).ConfigureAwait(false);
 
+        Task load = Task.CompletedTask;
         await DalamudApi.Framework.RunOnFrameworkThread(() =>
         {
             if (ct.IsCancellationRequested) return;
             if (_party.Current.IsPartyLeader)
                 _ipcProvider.SendDownloadedSong(midi.FileName, midi.Data);
-            _ = _songLoader.LoadAsync(midi.FileName, new MemoryStream(midi.Data));
+            load = _songLoader.LoadAsync(midi.FileName, new MemoryStream(midi.Data));
         }).ConfigureAwait(false);
+        await load.ConfigureAwait(false);
     });
 
     /// <summary>Downloads a file into the download folder and adds it to the current playlist.</summary>
@@ -110,12 +113,12 @@ internal sealed partial class OnlineLibraryService : IDisposable
         }
     }
 
-    private void Run(string operation, Func<CancellationToken, Task> work)
+    private Task Run(string operation, Func<CancellationToken, Task> work)
     {
-        if (_disposed) return;
+        if (_disposed) return Task.CompletedTask;
         var ct = _lifetime.Token;
 
-        _ = Task.Run(async () =>
+        return Task.Run(async () =>
         {
             try
             {

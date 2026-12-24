@@ -60,24 +60,29 @@ internal sealed partial class PlaylistSongLocator
     }
 
     /// <summary>
-    /// <see cref="Reference"/> of the loaded song, or "0" when it is not the playlist's current one: the current one
-    /// still loading, or a song from elsewhere (e.g. played from the online library).
+    /// <see cref="Reference"/> of the loaded song; number 0 ("0 7f3a2") when it is not the playlist's current one: the
+    /// current one still loading, or a song from elsewhere (e.g. played from the online library).
     /// </summary>
-    public string LoadedReference() => LoadedNumber() is > 0 and var number ? Reference(number - 1) : "0";
-
-    /// <summary>Whether the song a command names is the one loaded here. Number 0 is whatever is loaded.</summary>
-    public bool IsLoaded(int songNumber, string? hash)
+    public string LoadedReference()
     {
-        if (!_session.IsLoaded || _session.Current is not { } playback)
-            return false;
+        if (LoadedNumber() is > 0 and var number)
+            return Reference(number - 1);
 
-        if (songNumber == 0)
-            return true;
-
-        return hash != null
-            ? !string.IsNullOrEmpty(playback.FilePath) && HashOf(playback.FilePath) == hash
-            : LoadedNumber() == songNumber;
+        return _session.Current?.FileName is { Length: > 0 } fileName ? $"0 {HashOf(fileName)}" : "0";
     }
+
+    /// <summary>Whether the song a command names is the one loaded here.</summary>
+    public bool IsLoaded(int songNumber, string? hash) =>
+        _session.IsLoaded && Matches(LoadedNumber(), _session.Current?.FileName, songNumber, hash);
+
+    /// <summary>
+    /// Whether a command names the loaded song: by the hash of its file name, or by its number when there is no hash.
+    /// Number 0 without a hash is whatever is loaded.
+    /// </summary>
+    public static bool Matches(int loadedNumber, string? loadedFileName, int songNumber, string? hash) =>
+        hash != null
+            ? !string.IsNullOrEmpty(loadedFileName) && HashOf(loadedFileName) == hash
+            : songNumber == 0 || loadedNumber == songNumber;
 
     private int LoadedNumber()
     {

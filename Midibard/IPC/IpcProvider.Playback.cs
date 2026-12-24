@@ -63,7 +63,7 @@ internal partial class IpcProvider
     {
         if (!Plugin.Party.Current.IsPartyLeader || _config.playOnMultipleDevices) return;
 
-        var message = IpcMessage.Create(IpcMessageType.SendDownloadedSong, mididata).Serialize();
+        var message = new IpcMessage(IpcMessageType.SendDownloadedSong, mididata, filename).Serialize();
         BroadCast(message);
     }
 

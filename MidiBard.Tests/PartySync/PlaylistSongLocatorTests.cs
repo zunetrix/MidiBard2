@@ -30,6 +30,20 @@ public class PlaylistSongLocatorTests
     public void Find_WithoutAHash_UsesTheNumber(int number, int expected) =>
         PlaylistSongLocator.Find(Playlist, number, null).ShouldBe(expected);
 
+    [Theory]
+    // from the online library: no number, the file name decides
+    [InlineData(0, "Zelda.mid", 0, "Zelda.mid", true)]
+    [InlineData(0, "Africa.mid", 0, "Zelda.mid", false)]
+    // downloaded here, in the sender's playlist
+    [InlineData(0, "Zelda.mid", 7, "Zelda.mid", true)]
+    [InlineData(0, null, 0, "Zelda.mid", false)]
+    // no hash
+    [InlineData(3, "Zelda.mid", 3, null, true)]
+    [InlineData(3, "Zelda.mid", 4, null, false)]
+    [InlineData(3, "Zelda.mid", 0, null, true)]
+    public void Matches_TheLoadedSong(int loadedNumber, string? loadedFile, int number, string? fileName, bool expected) =>
+        PlaylistSongLocator.Matches(loadedNumber, loadedFile, number, fileName == null ? null : Hash(fileName)).ShouldBe(expected);
+
     [Fact]
     public void Hash_IsStable()
     {

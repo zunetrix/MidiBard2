@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -55,12 +56,15 @@ internal sealed partial class PlaybackSession
     /// Prepares <paramref name="midiFile"/> off the calling thread, then replaces the loaded playback with it
     /// (the old one is disposed). Returns the new playback.
     /// </summary>
-    public async Task<BardPlayback> LoadAsync(MidiFile midiFile, string? filePath)
+    /// <param name="filePath">The file on disk, or null for a song that has none (online library).</param>
+    /// <param name="fileName">Name of the file when it is not on disk.</param>
+    public async Task<BardPlayback> LoadAsync(MidiFile midiFile, string? filePath, string? fileName = null)
     {
         var playback = await Task.Run(() =>
         {
             var created = _factory.Create(midiFile, filePath);
             created.Speed = _config.PlaySpeed;
+            created.FileName = Path.GetFileName(filePath) ?? fileName;
             return created;
         });
 

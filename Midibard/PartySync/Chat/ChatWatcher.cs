@@ -195,7 +195,8 @@ internal sealed partial class ChatWatcher : IDisposable
             return;
         }
 
-        _onlineLibrary.DownloadToPlayback(url);
+        // the leader's track setup may arrive before the download ends: it waits for this
+        _songLoad = _onlineLibrary.DownloadToPlayback(url);
     }
 
     private void HandleArmSync(string[] args)

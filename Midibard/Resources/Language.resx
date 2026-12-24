@@ -2358,7 +2358,7 @@ Only the party leader is obeyed; any member can also change the song (load) and 
         <value>The party loaded song {0}, which is not in the playlist here. Every device needs the same songs, with the same file names.</value>
     </data>
     <data name="pmd_tracks_other_song" xml:space="preserve">
-        <value>The party leader's track setup for song {0} was ignored: it is not the song loaded here.</value>
+        <value>The party leader's track setup was ignored: another song is loaded here.</value>
     </data>
     <data name="pmd_cmd_updatedefaultperformer" xml:space="preserve">
         <value>Reload the default performer from disk.</value>

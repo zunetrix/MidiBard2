@@ -119,7 +119,7 @@ internal sealed class SongLoader
 
         DalamudApi.PluginLog.Debug($"[SongLoader] -> {filePath} START");
         var stopwatch = Stopwatch.StartNew();
-        var playback = await _session.LoadAsync(midiFile, filePath);
+        var playback = await _session.LoadAsync(midiFile, filePath, songName);
         DalamudApi.PluginLog.Debug($"[SongLoader] -> {filePath} OK! in {stopwatch.Elapsed.TotalMilliseconds} ms");
         OnPlaybackCreated(playback);
 

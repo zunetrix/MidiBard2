@@ -28,6 +28,9 @@ internal sealed class BardPlayback : IDisposable
     internal MidiFileConfig MidiFileConfig { get; set; }
     internal MidiFile MidiFile { get; init; }
     internal string FilePath { get; init; }
+
+    /// <summary>Name of the midi file, also for a song with no file on this computer (<see cref="FilePath"/> is null: online library).</summary>
+    internal string? FileName { get; set; }
     internal TrackChunk[] TrackChunks { get; init; }
     internal TrackInfo[] TrackInfos { get; init; }
     internal string DisplayName { get; init; }

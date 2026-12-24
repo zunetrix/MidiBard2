@@ -20,6 +20,8 @@ namespace MidiBard.PartySync;
 internal sealed partial class TrackSetupReceiver
 {
     private static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(10);
+    // the song may be downloading
+    private static readonly TimeSpan DownloadTimeout = TimeSpan.FromSeconds(90);
     private const int PollMs = 100;
 
     private readonly IPartyService _party;
@@ -49,7 +51,7 @@ internal sealed partial class TrackSetupReceiver
         try
         {
             var deadline = DateTime.UtcNow + LoadTimeout;
-            await Task.WhenAny(songLoad, Task.Delay(LoadTimeout));
+            await Task.WhenAny(songLoad, Task.Delay(DownloadTimeout));
             while (!_songs.IsLoaded(setup.SongNumber, setup.SongHash) && DateTime.UtcNow < deadline)
                 await Task.Delay(PollMs);
 
@@ -101,7 +103,6 @@ internal sealed partial class TrackSetupReceiver
     private static void NotifyIgnored(TrackSetupMessage setup)
     {
         DalamudApi.PluginLog.Warning($"[PartySync] Track setup for song {setup.SongNumber} ignored: another song is loaded");
-        DalamudApi.ShowNotification(
-            string.Format(Language.pmd_tracks_other_song, setup.SongNumber), NotificationType.Warning, 8000);
+        DalamudApi.ShowNotification(Language.pmd_tracks_other_song, NotificationType.Warning, 8000);
     }
 }

@@ -36,18 +36,20 @@ internal partial class MidiFileConfigManager
         LoadDefaultPerformer();
     }
 
-    public void Save(MidiFileConfig config, string path)
+    /// <summary>Saves the config next to the midi file. A song with no file (online library) keeps it in memory only.</summary>
+    public void Save(MidiFileConfig config, string? path)
     {
-        TrackAssignSource = TrackAssignSource.JsonFile;
-        var fullName = GetMidiConfigFileInfo(path).FullName;
-
         // remove 0 elements in AssignedCids added by GetFirstCidInParty before save to file
         foreach (var track in config.Tracks)
         {
             track.AssignedCids = track.AssignedCids.Where(cid => cid > 0).ToList();
         }
 
-        JsonFile.Save(fullName, config, JsonSerializerSettings);
+        if (string.IsNullOrEmpty(path))
+            return;
+
+        TrackAssignSource = TrackAssignSource.JsonFile;
+        JsonFile.Save(GetMidiConfigFileInfo(path).FullName, config, JsonSerializerSettings);
     }
 
     public FileInfo GetMidiConfigFileInfo(string songPath)
@@ -672,7 +674,9 @@ internal partial class MidiFileConfigManager
         {
             TrackAssignSource = TrackAssignSource.DefaultPerformer;
             DalamudApi.ShowNotification("Default Performer Exported.", NotificationType.Success, 5000);
-            GetMidiConfigFileInfo(_playbackSession.Current.FilePath).Delete();
+            // a song from the online library has no file, so no config next to it
+            if (_playbackSession.Current.FilePath is { Length: > 0 } songPath)
+                GetMidiConfigFileInfo(songPath).Delete();
             if (!_config.playOnMultipleDevices)
             {
                 _ipcProvider.UpdateDefaultPerformer(defaultPerformer);

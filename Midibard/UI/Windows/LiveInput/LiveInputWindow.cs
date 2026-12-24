@@ -142,7 +142,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         SaveLayout(ref _config.LiveSourceCardOpen, sourceOpen);
         ImGui.Spacing();
 
-        DrawOptionsAndDebug();
+        DrawOptionsAndDebug(preset);
 
         HandleLearn(preset);
         if (_computerKeyboard
@@ -255,7 +255,10 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
                 }
             }
         }
-        ImUi.HelpMarker("Debug source: the file's events go through the same path as the device's (channels and timing kept).");
+        ImUi.HelpMarker("""
+        Debug source: plays the file as if the device sent it.
+        Channels and timing are kept.
+        """);
 
         ImGui.TextUnformatted("Virtual keyboard channel:");
         ImGui.SameLine();
@@ -599,7 +602,13 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
             preset.DefaultMode = LiveMode.Ensemble;
             Save();
         }
-        ImUi.HelpMarker("Solo: each client plays at once, any notes and pauses.\nEnsemble: the party leader begins a ready check; the notes play from the ensemble start, with the instrument compensation. The game ends an ensemble after ~3 s of silence from every performer.");
+        ImUi.HelpMarker("""
+        Solo: each client plays at once, any notes and pauses.
+
+        Ensemble: the party leader begins a ready check.
+        The notes play from the ensemble start.
+        The game ends it after ~3 s of silence from everyone.
+        """);
     }
 
     private void FinishRename(LiveRoutingPreset preset)
@@ -628,7 +637,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
     private void DrawSlotsTable(LiveRoutingPreset preset)
     {
         const ImGuiTableFlags flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoSavedSettings | ImGuiTableFlags.SizingFixedFit;
-        if (!ImGui.BeginTable("##LiveSlots", 9, flags))
+        if (!ImGui.BeginTable("##LiveSlots", 10, flags))
             return;
 
         var scale = ImGuiHelpers.GlobalScale;
@@ -639,6 +648,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         ImGui.TableSetupColumn("Channels", ImGuiTableColumnFlags.WidthFixed, 80 * scale);
         ImGui.TableSetupColumn("Range", ImGuiTableColumnFlags.WidthFixed, 170 * scale);
         ImGui.TableSetupColumn("Transp.", ImGuiTableColumnFlags.WidthFixed, 90 * scale);
+        ImGui.TableSetupColumn("Chords", ImGuiTableColumnFlags.WidthFixed, 90 * scale);
         ImGui.TableSetupColumn("##light", ImGuiTableColumnFlags.WidthFixed, 16 * scale);
         ImGui.TableSetupColumn("##del", ImGuiTableColumnFlags.WidthFixed, 26 * scale);
         ImGui.TableHeadersRow();
@@ -681,6 +691,9 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
             ImGui.SetNextItemWidth(-1);
             changed |= ImGui.InputInt("##transpose", ref slot.Transpose, 1, 12);
             ImUi.ToolTip("Semitones (+/- buttons; Ctrl = octave)");
+
+            ImGui.TableNextColumn();
+            changed |= DrawChordMode(slot);
 
             ImGui.TableNextColumn();
             var color = SlotColors[i % SlotColors.Length];
@@ -729,6 +742,37 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
             if ((used & (1 << ch)) == 0)
                 return (ushort)(1 << ch);
         return LiveRouter.AllChannels;
+    }
+
+    private static readonly (LiveChordMode Mode, string Label, string Help)[] ChordModes =
+    [
+        (LiveChordMode.Off, "Off", "Every note is played as it arrives; each one cuts the one before."),
+        (LiveChordMode.Arpeggio, "Arpeggio", "Plays a chord once, low to high, and holds the highest note, like MIDI playback."),
+        (LiveChordMode.Split, "Split", "The parts on Split with the same channels and range share a chord, one note each:\nthe first part in the table gets the highest note. Notes past the number of parts are dropped."),
+    ];
+
+    private static bool DrawChordMode(LiveSlot slot)
+    {
+        var changed = false;
+        var current = ChordModes.FirstOrDefault(m => m.Mode == slot.Chords, ChordModes[0]);
+        ImGui.SetNextItemWidth(-1);
+        using var combo = ImRaii.Combo("##chords", current.Label);
+        if (!combo)
+        {
+            ImUi.ToolTip($"{current.Label}: {current.Help}");
+            return false;
+        }
+
+        foreach (var (mode, label, help) in ChordModes)
+        {
+            if (ImGui.Selectable(label, mode == slot.Chords))
+            {
+                slot.Chords = mode;
+                changed = true;
+            }
+            ImUi.ToolTip(help);
+        }
+        return changed;
     }
 
     private static void DrawLight(Vector4 color)
@@ -1093,7 +1137,11 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
                     {
                         if (ImUi.ButtonStyled("Start ensemble##LiveEnsembleStart", ImUiTone.Success))
                             _live.BeginEnsemble();
-                        ImUi.ToolTip("Every client equips its instrument, then the party leader begins the ready check; the notes play after the countdown");
+                        ImUi.ToolTip("""
+                        Every client equips its instrument, then the party
+                        leader begins the ready check.
+                        The notes play after the countdown.
+                        """);
                     }
                     else
                     {
@@ -1124,13 +1172,17 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         ImUi.ToolTip("Every client releases its key and puts its instrument away");
     }
 
-    private void DrawOptionsAndDebug()
+    private void DrawOptionsAndDebug(LiveRoutingPreset preset)
     {
         var optionsOpen = _config.LiveOptionsCardOpen;
         using (var card = ImUi.CollapsibleCard("Options###LiveOptionsCard", ref optionsOpen, FontAwesomeIcon.Cog))
         {
             if (card.Open)
+            {
                 DrawOptions();
+                ImGui.Spacing();
+                DrawChordOptions(preset);
+            }
         }
         SaveLayout(ref _config.LiveOptionsCardOpen, optionsOpen);
         ImGui.Spacing();
@@ -1148,21 +1200,107 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 160);
         if (ImGui.SliderInt("Sync buffer (ms)##LiveBuffer", ref _config.LiveBufferMs, 0, 200))
             Save();
-        ImUi.HelpMarker("Live ensemble: every client plays a note this long after the Host received it, so the delay of the messages between the clients does not desync them. Raise it when the debug section shows late events. Live solo plays the notes on arrival: each client sends them to the server on its own.");
+        ImUi.HelpMarker("""
+        Live ensemble: how long after the Host every client
+        plays a note. It hides the delay between the clients.
+        Raise it when the debug section shows late events.
+
+        Not used in solo: notes play on arrival.
+        """);
 
         if (ImGui.Checkbox("Restart the ensemble when it ends##LiveRestart", ref _config.LiveAutoRestart))
             Save();
-        ImUi.HelpMarker("Live ensemble: the game ends an ensemble after ~3 s of silence from every performer. The party leader then begins a new ready check: every client accepts it and starts again after the usual countdown, like a manual start. Notes played before zero are not sent to the game.");
+        ImUi.HelpMarker("""
+        The game ends an ensemble after ~3 s of silence.
+        The party leader then begins a new ready check and
+        every client starts again after the countdown.
+
+        Notes played before zero are not sent to the game.
+        """);
 
         var showPartBars = _config.LiveShowPartBars;
         if (ImGui.Checkbox("Show the part bars over the keyboard##LivePartBars", ref showPartBars))
             SaveLayout(ref _config.LiveShowPartBars, showPartBars);
-        ImUi.HelpMarker("One bar per enabled part, over the notes it plays. Hidden, the keyboard takes less room; the held keys keep the color of their part.");
+        ImUi.HelpMarker("""
+        One bar per enabled part, over the notes it plays.
+        When hidden, held keys keep the color of their part.
+        """);
 
         var showKeyLabels = _config.LiveShowComputerKeyLabels;
         if (ImGui.Checkbox("Show the computer keys on the piano##LiveComputerKeyLabels", ref showKeyLabels))
             SaveLayout(ref _config.LiveShowComputerKeyLabels, showKeyLabels);
-        ImUi.HelpMarker("With the computer keyboard on, each piano key shows the computer key that plays it at the current octave.");
+        ImUi.HelpMarker("""
+        With the computer keyboard on, each piano key shows
+        the computer key that plays it at the current octave.
+        """);
+    }
+
+    private static readonly LiveChordSettings DefaultChords = new();
+
+    // A slider with its help; right click, or the button shown when the value is not the default, resets it
+    private static bool ChordSlider(string label, ref int value, int defaultValue, int min, int max, string help)
+    {
+        ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 160);
+        var changed = ImGui.SliderInt(label, ref value, min, max, "%d", ImGuiSliderFlags.AlwaysClamp);
+        var reset = ImGui.IsItemClicked(ImGuiMouseButton.Right);
+        ImUi.ToolTip($"Right click: reset to {defaultValue}");
+        ImUi.HelpMarker(help);
+
+        if (value != defaultValue)
+        {
+            ImGui.SameLine();
+            reset |= ImUi.IconButton(FontAwesomeIcon.Undo, $"##Reset{label}", $"Reset to {defaultValue}");
+        }
+
+        if (!reset || value == defaultValue) return changed;
+        value = defaultValue;
+        return true;
+    }
+
+    // Kept in the preset; a running session on this client takes them at once
+    private void DrawChordOptions(LiveRoutingPreset preset)
+    {
+        var chords = preset.Chords;
+        var defaults = DefaultChords;
+        var changed = false;
+
+        ImGui.TextDisabled("Chords (parts on Arpeggio or Split, this preset)");
+
+        changed |= ChordSlider("Chord detection (ms)##LiveChordGap", ref chords.GapMs, defaults.GapMs, 5, 100, """
+            Keys pressed at most this far apart are one chord.
+            Every note waits this long, so more adds delay.
+
+            Raise it if chords are read as single notes.
+            Lower it if fast melodies are read as chords.
+            The debug section shows how the last keys were read.
+            """);
+
+        changed |= ChordSlider("Longest chord (ms)##LiveChordMax", ref chords.MaxMs, defaults.MaxMs, 5, 200, """
+            A chord takes no more keys this long after its first,
+            so a fast run does not become one long chord.
+
+            Never less than the chord detection time.
+            """);
+
+        changed |= ChordSlider("Arpeggio notes##LiveChordArpeggio", ref chords.ArpeggioMaxNotes, defaults.ArpeggioMaxNotes, 1, 8, """
+            The most notes played of one chord.
+            The highest and lowest are kept; the others are
+            dropped from the middle.
+
+            More notes take longer to reach the highest one.
+            """);
+
+        changed |= ChordSlider("Split legato (semitones)##LiveChordLegato", ref chords.LegatoSemitones, defaults.LegatoSemitones, 0, 24, """
+            A single note this close to a held one stays on the
+            same part, so a melody does not jump between parts.
+
+            A note farther away (melody over a held bass) goes
+            to a free part.
+            """);
+
+        if (!changed) return;
+        _live.UpdateChordSettings(chords);
+        Save();
     }
 
     private void DrawDebug()
@@ -1175,6 +1313,16 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
             ImGui.TextColored(Style.Colors.Gray, "Host → this client: no event from another client yet (open this window on a receiving client)");
         if (ImGui.Button("Reset##LiveStatsReset"))
             stats.Reset();
+
+        ImGui.Spacing();
+        ImGui.TextDisabled("Last keys (Host, parts on Arpeggio or Split)");
+        foreach (var decision in _live.ChordDecisions().Reverse())
+        {
+            var since = decision.SincePreviousMs is { } ms ? $"{ms:0} ms after the previous key" : "first key";
+            ImGui.TextUnformatted(decision.Pressed > 1
+                ? $"Chord: {decision.Pressed} keys in {decision.SpreadMs:0} ms, {decision.Played} played, {since}"
+                : $"Single note: {since}");
+        }
     }
 
     // Saves and sends the presets to the other clients, once the edits pause (a name typed key by key is one send).

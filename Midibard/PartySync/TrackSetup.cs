@@ -11,17 +11,21 @@ using ZuneCommon.Game;
 
 namespace MidiBard.PartySync;
 
-/// <summary>A track given to a performer. <paramref name="Track"/> is 0-based (1-based in the message).</summary>
-internal readonly record struct TrackPart(string Performer, int Track, uint Instrument, int Transpose);
+/// <summary>
+/// A track given to a performer. <paramref name="Track"/> is 0-based (1-based in the message).
+/// <paramref name="Instrument"/> is the performer's, the same in all their tracks: they equip the one of their first track.
+/// <paramref name="Transpose"/> is null when it is the one in the track name, which every client reads from the midi file.
+/// </summary>
+internal readonly record struct TrackPart(string Performer, int Track, uint Instrument, int? Transpose);
 
 /// <summary>One "tracks" message; a setup too long for one chat line comes in <paramref name="PageCount"/> of them.</summary>
 /// <param name="SongNumber">1-based number of the song in the playlist, 0 when the song is not from the playlist.</param>
 internal sealed record TrackSetupMessage(int SongNumber, int Page, int PageCount, IReadOnlyList<TrackPart> Parts);
 
 /// <summary>
-/// The track setup of a song as party chat text: "tracks 12 k2f0:1i5,2i5t+12 x9a1:3i11" is song 12, tracks 1 and 2
-/// (instrument 5, track 2 transposed +12) for performer k2f0, and track 3 (instrument 11) for x9a1. Tracks left out
-/// are disabled. A long setup is split in pages: "tracks 12 p1/2 ...".
+/// The track setup of a song as party chat text: "tracks 12 k2f0:i5:1,2t+12 x9a1:i11:3" is song 12, instrument 5
+/// with tracks 1 and 2 (transposed +12) for performer k2f0, and instrument 11 with track 3 for x9a1. Tracks left out
+/// are disabled; a transpose left out is the one of the track name. A long setup is split in pages: "tracks 12 p1/2 ...".
 /// </summary>
 internal static partial class TrackSetup
 {
@@ -30,7 +34,10 @@ internal static partial class TrackSetup
     // the chat box takes 500 bytes, "/p mb " included
     public const int MaxCommandLength = 480;
 
-    [GeneratedRegex(@"^(\d{1,3})i(\d{1,3})(?:t([+-]\d{1,3}))?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^([^:]+):i(\d{1,3}):(.+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex PerformerRegex();
+
+    [GeneratedRegex(@"^(\d{1,3})(?:t([+-]\d{1,3}))?$", RegexOptions.CultureInvariant)]
     private static partial Regex PartRegex();
 
     [GeneratedRegex(@"^p(\d{1,2})/(\d{1,2})$", RegexOptions.CultureInvariant)]
@@ -61,15 +68,22 @@ internal static partial class TrackSetup
     public static string PerformerCode(PartyMember member) => PerformerCode(member.Name, member.HomeWorldId);
 
     /// <summary>The enabled tracks of <paramref name="config"/> and who of <paramref name="party"/> plays each one.</summary>
+    /// <param name="byTrackName">The setup the track names give (<see cref="MidiFileConfigManager.GetMidiConfigFromTrack"/>).</param>
     /// <param name="performerOf">The content id of the party member who plays the track, 0 for nobody.</param>
-    public static List<TrackPart> GetParts(MidiFileConfig config, PartySnapshot party, Func<DbTrack, ulong> performerOf)
+    public static List<TrackPart> GetParts(MidiFileConfig config, MidiFileConfig byTrackName, PartySnapshot party, Func<DbTrack, ulong> performerOf)
     {
         var parts = new List<TrackPart>();
+        var instruments = new Dictionary<string, uint>();
         for (var i = 0; i < config.Tracks.Count; i++)
         {
             var track = config.Tracks[i];
-            if (track.Enabled && party.TryGet(performerOf(track), out var member))
-                parts.Add(new TrackPart(PerformerCode(member), i, track.Instrument, track.Transpose));
+            if (!track.Enabled || !party.TryGet(performerOf(track), out var member))
+                continue;
+
+            var code = PerformerCode(member);
+            instruments.TryAdd(code, track.Instrument);
+            var named = byTrackName.Tracks.ElementAtOrDefault(i)?.Transpose;
+            parts.Add(new TrackPart(code, i, instruments[code], track.Transpose == named ? null : track.Transpose));
         }
 
         return parts;
@@ -79,14 +93,19 @@ internal static partial class TrackSetup
     /// Changes <paramref name="config"/> to the received setup: only the tracks in <paramref name="parts"/> stay enabled.
     /// False, with nothing changed, when it names a track the song does not have (another midi file).
     /// </summary>
-    public static bool TryApply(MidiFileConfig config, IReadOnlyList<TrackPart> parts, PartySnapshot party)
+    /// <param name="byTrackName">
+    /// The setup the track names give: the transposes left out, and the instrument of a performer's further tracks
+    /// (with a guitar and the tone "override by track", it is the tone of the track).
+    /// </param>
+    public static bool TryApply(MidiFileConfig config, MidiFileConfig byTrackName, IReadOnlyList<TrackPart> parts, PartySnapshot party)
     {
-        if (parts.Any(p => p.Track >= config.Tracks.Count))
+        if (parts.Any(p => p.Track >= config.Tracks.Count || p.Track >= byTrackName.Tracks.Count))
             return false;
 
         foreach (var track in config.Tracks)
             track.Enabled = false;
 
+        var equipped = new HashSet<string>();
         foreach (var part in parts)
         {
             var performer = party.Members.FirstOrDefault(m => PerformerCode(m) == part.Performer);
@@ -95,8 +114,9 @@ internal static partial class TrackSetup
 
             var track = config.Tracks[part.Track];
             track.Enabled = true;
-            track.Instrument = part.Instrument;
-            track.Transpose = part.Transpose;
+            var named = byTrackName.Tracks[part.Track];
+            track.Instrument = equipped.Add(part.Performer) ? part.Instrument : named.Instrument;
+            track.Transpose = part.Transpose ?? named.Transpose;
             track.AssignedCids = [performer.ContentId];
         }
 
@@ -112,17 +132,18 @@ internal static partial class TrackSetup
         foreach (var performer in parts.GroupBy(p => p.Performer))
         {
             var open = false;
+            var head = string.Create(CultureInfo.InvariantCulture, $" {performer.Key}:i{performer.First().Instrument}:");
             foreach (var part in performer)
             {
-                var text = string.Create(CultureInfo.InvariantCulture, $"{part.Track + 1}i{part.Instrument}");
-                if (part.Transpose != 0)
-                    text += "t" + part.Transpose.ToString("+0;-0", CultureInfo.InvariantCulture);
+                var text = (part.Track + 1).ToString(CultureInfo.InvariantCulture);
+                if (part.Transpose is { } transpose)
+                    text += "t" + transpose.ToString("+0;-0", CultureInfo.InvariantCulture);
 
-                var next = open ? $",{text}" : $" {performer.Key}:{text}";
+                var next = open ? $",{text}" : head + text;
                 if (headLength + pages[^1].Length + next.Length > maxLength)
                 {
                     pages.Add(new StringBuilder());
-                    next = $" {performer.Key}:{text}";
+                    next = head + text;
                 }
 
                 pages[^1].Append(next);
@@ -156,11 +177,12 @@ internal static partial class TrackSetup
         var parts = new List<TrackPart>();
         foreach (var arg in args.Skip(next))
         {
-            var colon = arg.IndexOf(':');
-            if (colon <= 0)
+            var performer = PerformerRegex().Match(arg);
+            if (!performer.Success)
                 return null;
 
-            foreach (var text in arg[(colon + 1)..].Split(','))
+            var instrument = uint.Parse(performer.Groups[2].Value, CultureInfo.InvariantCulture);
+            foreach (var text in performer.Groups[3].Value.Split(','))
             {
                 var match = PartRegex().Match(text);
                 if (!match.Success)
@@ -171,12 +193,12 @@ internal static partial class TrackSetup
                     return null;
 
                 parts.Add(new TrackPart(
-                    arg[..colon],
+                    performer.Groups[1].Value,
                     track,
-                    uint.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture),
-                    match.Groups[3].Success
-                        ? int.Parse(match.Groups[3].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)
-                        : 0));
+                    instrument,
+                    match.Groups[2].Success
+                        ? int.Parse(match.Groups[2].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)
+                        : null));
             }
         }
 

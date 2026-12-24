@@ -198,7 +198,7 @@ Every command starts with `mb` (`/p mb load 2`), so normal conversation never ru
 | `mb downloadsong [url]` | Downloads a song from the online library and loads it |
 | `mb pmd on` / `mb pmd off` | Turns `Play on Multiple Devices` on or off on all clients |
 
-The leader's client also sends `mb tracks ...` by itself: the **Update Instruments** button of the ensemble panel sends the tracks, instruments and transpose of each performer, and every client enables its tracks and equips its instrument. Editing the panel sends nothing until the button is clicked.
+The leader's client also sends `mb tracks ...` by itself: the **Update Instruments** button of the ensemble panel sends the tracks (with their transpose, when it is not the one in the track name) and the instrument of each performer, which is the one of their first track, and every client enables its tracks and equips its instrument. Editing the panel sends nothing until the button is clicked.
 
 # Track Name References For Auto-Switch Instruments
 

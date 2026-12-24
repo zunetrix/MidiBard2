@@ -22,8 +22,8 @@ public class TrackSetupTests
     [Fact]
     public void Format_IsTheDocumentedText() =>
         TrackSetup.Format(12,
-            [new("k2f0", 0, 5, 0), new("x9a1", 2, 11, -12), new("k2f0", 1, 5, 12)])
-            .ShouldBe(["tracks 12 k2f0:1i5,2i5t+12 x9a1:3i11t-12"]);
+            [new("k2f0", 0, 5, null), new("x9a1", 2, 11, -12), new("k2f0", 1, 5, 12)])
+            .ShouldBe(["tracks 12 k2f0:i5:1,2t+12 x9a1:i11:3t-12"]);
 
     [Fact]
     public void LeaderSetup_ReachesTheRemoteThroughChatText()
@@ -42,9 +42,9 @@ public class TrackSetupTests
         remote.Tracks[2].AssignedCids = [2];
         var remoteParty = new PartySnapshot(Party.Members.Reverse().ToArray(), 2, 1, 1, false);
 
-        var text = TrackSetup.Format(1, TrackSetup.GetParts(leader, Party, t => t.AssignedCids.FirstOrDefault())).ShouldHaveSingleItem();
+        var text = TrackSetup.Format(1, TrackSetup.GetParts(leader, Config(3), Party, t => t.AssignedCids.FirstOrDefault())).ShouldHaveSingleItem();
         var received = TrackSetup.Parse(text.Split(' ')[1..])!;
-        TrackSetup.TryApply(remote, received.Parts, remoteParty).ShouldBeTrue();
+        TrackSetup.TryApply(remote, Config(3), received.Parts, remoteParty).ShouldBeTrue();
 
         remote.Tracks.Select(t => t.Enabled).ShouldBe([true, true, false]);
         remote.Tracks[1].AssignedCids.ShouldBe([2ul]);
@@ -53,10 +53,55 @@ public class TrackSetupTests
     }
 
     [Fact]
+    public void PerformerWithSeveralTracks_SendsOnlyTheFirstInstrument()
+    {
+        // tracks 2 and 3: overdriven and clean guitar
+        var leader = Config(3);
+        leader.Tracks[1].AssignedCids = [2];
+        leader.Tracks[1].Instrument = 24;
+        leader.Tracks[2].AssignedCids = [2];
+        leader.Tracks[2].Instrument = 25;
+
+        var parts = TrackSetup.GetParts(leader, Config(3), Party, t => t.AssignedCids.FirstOrDefault());
+        var text = TrackSetup.Format(1, parts).ShouldHaveSingleItem();
+        text.ShouldEndWith(":i24:2,3");
+
+        // the further track keeps the instrument of its name, which is its guitar tone
+        var remote = Config(3);
+        var byTrackName = Config(3);
+        byTrackName.Tracks[2].Instrument = 25;
+        TrackSetup.TryApply(remote, byTrackName, TrackSetup.Parse(text.Split(' ')[1..])!.Parts, Party).ShouldBeTrue();
+        remote.Tracks.Select(t => t.Enabled).ShouldBe([false, true, true]);
+        remote.Tracks[1].Instrument.ShouldBe(24u);
+        remote.Tracks[2].Instrument.ShouldBe(25u);
+    }
+
+    [Fact]
+    public void Transpose_IsSentOnlyWhenItDiffersFromTheTrackName()
+    {
+        // the names give +12, +12 and 0; the leader keeps the first, clears the second and sets the third
+        var byTrackName = Config(3);
+        byTrackName.Tracks[0].Transpose = 12;
+        byTrackName.Tracks[1].Transpose = 12;
+        var leader = Config(3);
+        leader.Tracks[0].Transpose = 12;
+        leader.Tracks[2].Transpose = -12;
+
+        var text = TrackSetup.Format(1, TrackSetup.GetParts(leader, byTrackName, Party, _ => 2)).ShouldHaveSingleItem();
+        text.ShouldEndWith(":i0:1,2t+0,3t-12");
+
+        // whatever the remote had saved is replaced
+        var remote = Config(3);
+        remote.Tracks[0].Transpose = -24;
+        TrackSetup.TryApply(remote, byTrackName, TrackSetup.Parse(text.Split(' ')[1..])!.Parts, Party).ShouldBeTrue();
+        remote.Tracks.Select(t => t.Transpose).ShouldBe([12, 0, -12]);
+    }
+
+    [Fact]
     public void TryApply_AnotherMidi_ChangesNothing()
     {
         var config = Config(1);
-        TrackSetup.TryApply(config, [new("k2f0", 5, 1, 0)], Party).ShouldBeFalse();
+        TrackSetup.TryApply(config, Config(1), [new("k2f0", 5, 1, null)], Party).ShouldBeFalse();
         config.Tracks[0].Enabled.ShouldBeTrue();
     }
 
@@ -89,9 +134,11 @@ public class TrackSetupTests
     [InlineData("x")]
     [InlineData("1 nocolon")]
     [InlineData("1 k2f0:")]
-    [InlineData("1 k2f0:0i5")]
-    [InlineData("1 k2f0:1i5t12")]
-    [InlineData("1 p3/2 k2f0:1i5")]
+    [InlineData("1 k2f0:1,2")]
+    [InlineData("1 k2f0:i5:")]
+    [InlineData("1 k2f0:i5:0")]
+    [InlineData("1 k2f0:i5:1t12")]
+    [InlineData("1 p3/2 k2f0:i5:1")]
     public void Parse_RejectsBadText(string text) =>
         TrackSetup.Parse(text.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ShouldBeNull();
 

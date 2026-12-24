@@ -80,8 +80,9 @@ internal sealed partial class TrackSetupReceiver
         }
 
         // null when the song was loaded before joining the party
+        var byTrackName = _midiFileConfigs.GetMidiConfigFromTrack(playback.TrackInfos);
         var config = playback.MidiFileConfig ?? _midiFileConfigs.GetMidiConfigFromTrack(playback.TrackInfos);
-        if (!TrackSetup.TryApply(config, setup.Parts, party))
+        if (!TrackSetup.TryApply(config, byTrackName, setup.Parts, party))
         {
             NotifyIgnored(setup);
             return;

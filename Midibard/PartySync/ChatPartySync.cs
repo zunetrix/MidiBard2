@@ -15,6 +15,7 @@ internal sealed partial class ChatPartySync : IPartySync
     private readonly LoadedSongNumber _loadedSong;
     private readonly PartyChatSender _sender;
     private readonly InstrumentSwitcher _instrumentSwitcher;
+    private readonly MidiFileConfigManager _midiFileConfigs;
 
     // the loaded song whose tracks were edited since they were last sent; another song starts clean
     private BardPlayback? _editedPlayback;
@@ -36,7 +37,10 @@ internal sealed partial class ChatPartySync : IPartySync
         if (_sender.CanCommandParty && playback.MidiFileConfig is { } config)
         {
             var parts = TrackSetup.GetParts(
-                config, _party.Current, track => MidiFileConfig.GetFirstCidInParty(track, _config.EnsembleMemberConfigs));
+                config,
+                _midiFileConfigs.GetMidiConfigFromTrack(playback.TrackInfos),
+                _party.Current,
+                track => MidiFileConfig.GetFirstCidInParty(track, _config.EnsembleMemberConfigs));
             foreach (var command in TrackSetup.Format(_loadedSong.Get(), parts))
                 _sender.SendApplied(command);
 

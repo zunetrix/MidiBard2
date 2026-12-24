@@ -5,7 +5,7 @@ architecture and command implementation instructions.
 
 ## Build And Test
 
-- Build: `dotnet build MidiBard2.sln --no-restore`
+- Build: `dotnet build MidiBard2.slnx --no-restore`
 - Test: `dotnet test MidiBard.Tests/MidiBard.Tests.csproj --no-restore`
 - The test project may emit the existing `System.Drawing.Common` version
   conflict warning.

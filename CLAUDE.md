@@ -12,7 +12,7 @@ MidiBard is a Dalamud plugin for Final Fantasy XIV that allows players to play m
 
 ### Building the Project
 ```bash
-dotnet build MidiBard2.sln
+dotnet build MidiBard2.slnx
 ```
 
 ### Running Tests
@@ -22,7 +22,7 @@ dotnet test MidiBard.Tests/MidiBard.Tests.csproj
 
 ### Debug Build
 ```bash
-dotnet build MidiBard2.sln -c Debug
+dotnet build MidiBard2.slnx -c Debug
 ```
 
 ### Release

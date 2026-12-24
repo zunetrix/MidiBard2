@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
+using MidiBard.Control;
 using MidiBard.Managers;
 
 using ZuneCommon.Game;
@@ -15,8 +16,10 @@ namespace MidiBard.PartySync;
 /// A track given to a performer. <paramref name="Track"/> is 0-based (1-based in the message).
 /// <paramref name="Instrument"/> is the performer's, the same in all their tracks: they equip the one of their first track.
 /// <paramref name="Transpose"/> is null when it is the one in the track name, which every client reads from the midi file.
+/// <paramref name="Guitar"/> is the guitar of this track when the performer has one equipped and it is neither theirs
+/// (first track) nor the one in the track name: the one instrument that changes (its tone) between tracks.
 /// </summary>
-internal readonly record struct TrackPart(string Performer, int Track, uint Instrument, int? Transpose);
+internal readonly record struct TrackPart(string Performer, int Track, uint Instrument, int? Transpose, uint? Guitar = null);
 
 /// <summary>One "tracks" message; a setup too long for one chat line comes in <paramref name="PageCount"/> of them.</summary>
 /// <param name="SongNumber">1-based number of the song in the playlist, 0 when the song is not from the playlist.</param>
@@ -25,7 +28,8 @@ internal sealed record TrackSetupMessage(int SongNumber, int Page, int PageCount
 /// <summary>
 /// The track setup of a song as party chat text: "tracks 12 k2f0:i5:1,2t+12 x9a1:i11:3" is song 12, instrument 5
 /// with tracks 1 and 2 (transposed +12) for performer k2f0, and instrument 11 with track 3 for x9a1. Tracks left out
-/// are disabled; a transpose left out is the one of the track name. A long setup is split in pages: "tracks 12 p1/2 ...".
+/// are disabled; a transpose left out is the one of the track name.
+/// "k2f0:i26:1,2i25" gives track 2 another guitar tone than its name does. A long setup is split in pages: "tracks 12 p1/2 ...".
 /// </summary>
 internal static partial class TrackSetup
 {
@@ -37,7 +41,7 @@ internal static partial class TrackSetup
     [GeneratedRegex(@"^([^:]+):i(\d{1,3}):(.+)$", RegexOptions.CultureInvariant)]
     private static partial Regex PerformerRegex();
 
-    [GeneratedRegex(@"^(\d{1,3})(?:t([+-]\d{1,3}))?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(\d{1,3})(?:i(\d{1,3}))?(?:t([+-]\d{1,3}))?$", RegexOptions.CultureInvariant)]
     private static partial Regex PartRegex();
 
     [GeneratedRegex(@"^p(\d{1,2})/(\d{1,2})$", RegexOptions.CultureInvariant)]
@@ -81,9 +85,17 @@ internal static partial class TrackSetup
                 continue;
 
             var code = PerformerCode(member);
-            instruments.TryAdd(code, track.Instrument);
-            var named = byTrackName.Tracks.ElementAtOrDefault(i)?.Transpose;
-            parts.Add(new TrackPart(code, i, instruments[code], track.Transpose == named ? null : track.Transpose));
+            var isFirst = instruments.TryAdd(code, track.Instrument);
+            var instrument = instruments[code];
+            var named = byTrackName.Tracks.ElementAtOrDefault(i);
+            var changesGuitar = !isFirst && track.Instrument != named?.Instrument &&
+                                GuitarInstruments.IsGuitar(instrument) && GuitarInstruments.IsGuitar(track.Instrument);
+            parts.Add(new TrackPart(
+                code,
+                i,
+                instrument,
+                track.Transpose == named?.Transpose ? null : track.Transpose,
+                changesGuitar ? track.Instrument : null));
         }
 
         return parts;
@@ -115,7 +127,7 @@ internal static partial class TrackSetup
             var track = config.Tracks[part.Track];
             track.Enabled = true;
             var named = byTrackName.Tracks[part.Track];
-            track.Instrument = equipped.Add(part.Performer) ? part.Instrument : named.Instrument;
+            track.Instrument = equipped.Add(part.Performer) ? part.Instrument : part.Guitar ?? named.Instrument;
             track.Transpose = part.Transpose ?? named.Transpose;
             track.AssignedCids = [performer.ContentId];
         }
@@ -136,6 +148,8 @@ internal static partial class TrackSetup
             foreach (var part in performer)
             {
                 var text = (part.Track + 1).ToString(CultureInfo.InvariantCulture);
+                if (part.Guitar is { } guitar)
+                    text += "i" + guitar.ToString(CultureInfo.InvariantCulture);
                 if (part.Transpose is { } transpose)
                     text += "t" + transpose.ToString("+0;-0", CultureInfo.InvariantCulture);
 
@@ -196,8 +210,11 @@ internal static partial class TrackSetup
                     performer.Groups[1].Value,
                     track,
                     instrument,
+                    match.Groups[3].Success
+                        ? int.Parse(match.Groups[3].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)
+                        : null,
                     match.Groups[2].Success
-                        ? int.Parse(match.Groups[2].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)
+                        ? uint.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture)
                         : null));
             }
         }

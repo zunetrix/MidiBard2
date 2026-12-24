@@ -61,15 +61,16 @@ public class TrackSetupTests
         leader.Tracks[1].Instrument = 24;
         leader.Tracks[2].AssignedCids = [2];
         leader.Tracks[2].Instrument = 25;
+        var byTrackName = Config(3);
+        byTrackName.Tracks[1].Instrument = 24;
+        byTrackName.Tracks[2].Instrument = 25;
 
-        var parts = TrackSetup.GetParts(leader, Config(3), Party, t => t.AssignedCids.FirstOrDefault());
+        var parts = TrackSetup.GetParts(leader, byTrackName, Party, t => t.AssignedCids.FirstOrDefault());
         var text = TrackSetup.Format(1, parts).ShouldHaveSingleItem();
         text.ShouldEndWith(":i24:2,3");
 
         // the further track keeps the instrument of its name, which is its guitar tone
         var remote = Config(3);
-        var byTrackName = Config(3);
-        byTrackName.Tracks[2].Instrument = 25;
         TrackSetup.TryApply(remote, byTrackName, TrackSetup.Parse(text.Split(' ')[1..])!.Parts, Party).ShouldBeTrue();
         remote.Tracks.Select(t => t.Enabled).ShouldBe([false, true, true]);
         remote.Tracks[1].Instrument.ShouldBe(24u);
@@ -95,6 +96,41 @@ public class TrackSetupTests
         remote.Tracks[0].Transpose = -24;
         TrackSetup.TryApply(remote, byTrackName, TrackSetup.Parse(text.Split(' ')[1..])!.Parts, Party).ShouldBeTrue();
         remote.Tracks.Select(t => t.Transpose).ShouldBe([12, 0, -12]);
+    }
+
+    [Fact]
+    public void GuitarTonesChangedByTheLeader_ReachTheRemote()
+    {
+        // names: clean, overdriven, muted, muted; the leader changes them to muted, clean, overdriven, muted
+        var byTrackName = Config(4);
+        var leader = Config(4);
+        uint[] names = [25, 24, 26, 26], picked = [26, 25, 24, 26];
+        for (var i = 0; i < 4; i++)
+        {
+            byTrackName.Tracks[i].Instrument = names[i];
+            leader.Tracks[i].Instrument = picked[i];
+        }
+
+        leader.Tracks[2].Transpose = 12;
+
+        var text = TrackSetup.Format(1, TrackSetup.GetParts(leader, byTrackName, Party, _ => 2)).ShouldHaveSingleItem();
+        text.ShouldEndWith(":i26:1,2i25,3i24t+12,4");
+
+        var remote = Config(4);
+        TrackSetup.TryApply(remote, byTrackName, TrackSetup.Parse(text.Split(' ')[1..])!.Parts, Party).ShouldBeTrue();
+        remote.Tracks.Select(t => t.Instrument).ShouldBe(picked);
+    }
+
+    [Fact]
+    public void FurtherTracks_WithoutAGuitarEquipped_SendNoInstrument()
+    {
+        // flute, then a clean guitar the performer cannot switch to
+        var leader = Config(2);
+        leader.Tracks[0].Instrument = 6;
+        leader.Tracks[1].Instrument = 25;
+
+        TrackSetup.Format(1, TrackSetup.GetParts(leader, Config(2), Party, _ => 2)).ShouldHaveSingleItem()
+            .ShouldEndWith(":i6:1,2");
     }
 
     [Fact]

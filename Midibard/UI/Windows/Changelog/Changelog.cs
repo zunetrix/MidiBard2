@@ -11,6 +11,23 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.204", "2026-12-23",
+            Added:
+            [
+                "Play on Multiple Devices: the party leader now controls the tracks of the other computers. Set up the ensemble panel and click Update Instruments: each bard gets its tracks, instrument, transpose and guitar tones through party chat.",
+                "Ensemble: the Update Instruments button turns green when a track change is waiting for it, on one computer or several.",
+                "Play on Multiple Devices: any party member can change the song for everyone, except while an ensemble runs. Next, Previous and the ensemble playlist now change it on the other computers too.",
+                "Play on Multiple Devices: the playlists no longer need the same order, only the same file names. A computer that does not have the song shows a notice.",
+            ],
+            Changed:
+            [
+                "Party chat commands now start with \"mb\" (/p mb load 2, /p mb close), so normal conversation never runs one. Except for changing the song and starting the ensemble, only the party leader is obeyed. Update every computer: older versions do not understand the new commands.",
+                "Some party commands have new names: switchto is now mb load, startensemble and stopensemble are mb ensemble start and mb ensemble stop, and reloadplaylist is mb playlist reload.",
+            ],
+            Removed:
+            [
+                "Play on Multiple Devices: \"Use party chat for playlist sync\" and its commands to move and remove songs. Each computer keeps its own playlist.",
+            ]),
         new("1.15.0.197", "2026-12-19",
             Added:
             [

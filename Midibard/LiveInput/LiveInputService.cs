@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Melanchall.DryWetMidi.Common;
 using Melanchall.DryWetMidi.Core;
 
 using MidiBard.Control;
@@ -11,6 +13,8 @@ using MidiBard.Ipc;
 using MidiBard.Managers;
 using MidiBard.Structs;
 using MidiBard.Util;
+
+using ZuneCommon.Peers;
 
 namespace MidiBard.LiveInput;
 
@@ -31,6 +35,14 @@ internal sealed class LiveInputService : IDisposable
     private readonly InstrumentSwitcher _instrumentSwitcher;
     private readonly LiveSessionState _state;
 
+    private readonly PeerNetwork _peers;
+
+    // Host: chords of the slots with a chord mode. The gate also keeps its notes in order between the source's thread
+    // and the ticker's.
+    private readonly object _chordGate = new();
+    private readonly List<LiveChordOutput> _chordOutput = new();
+    private volatile LiveChordEngine? _chords;
+
     private uint _sequence;
     private ulong _ownCid;
     private volatile bool _suppressRestart;
@@ -42,7 +54,8 @@ internal sealed class LiveInputService : IDisposable
         EnsembleTiming timing,
         EnsembleController ensemble,
         InstrumentSwitcher instrumentSwitcher,
-        LiveSessionState state)
+        LiveSessionState state,
+        PeerNetwork peers)
     {
         _config = config;
         _ipc = ipc;
@@ -51,6 +64,8 @@ internal sealed class LiveInputService : IDisposable
         _ensemble = ensemble;
         _instrumentSwitcher = instrumentSwitcher;
         _state = state;
+        _peers = peers;
+        _device.Ticked += AdvanceChords;
         FileSource = new MidiFileLiveSource(config, Submit);
     }
 
@@ -141,6 +156,14 @@ internal sealed class LiveInputService : IDisposable
     /// <summary>Sends the edited preset to the running session (instruments equipped again, no ready check).</summary>
     public void UpdatePreset(LiveRoutingPreset preset) => Resend(preset, s => s.Equip = true);
 
+    /// <summary>The chord times and limits, on the running session at once: only the Host reads them.</summary>
+    public void UpdateChordSettings(LiveChordSettings settings)
+    {
+        if (!_state.IsHost || _state.Session is not { } session) return;
+        lock (_chordGate)
+            session.Preset.Chords = settings.Clone();
+    }
+
     /// <summary>Ensemble: every client equips its instrument again, then the party leader's client begins the ready check.</summary>
     public void BeginEnsemble() => Resend(null, s =>
     {
@@ -155,6 +178,9 @@ internal sealed class LiveInputService : IDisposable
     private void Resend(LiveRoutingPreset? preset, Action<LiveSessionInfo> actions)
     {
         if (!_state.IsHost || _state.Session is not { } current) return;
+
+        // while the slots the notes were sent to are still the ones every client has
+        ReleaseChords();
 
         var session = new LiveSessionInfo
         {
@@ -245,6 +271,12 @@ internal sealed class LiveInputService : IDisposable
     {
         var previous = _state.Session;
         _state.Set(session.Active ? session : null, isHost && session.Active);
+        lock (_chordGate)
+        {
+            _chords = isHost && session.Active && session.Preset.Slots.Any(s => s.Chords != LiveChordMode.Off)
+                ? new LiveChordEngine(session.Preset, note => TrackInfo.TranslateNoteNumber(note, _config.TransposeGlobal, _config.AdaptNotesOOR), IsOnline)
+                : null;
+        }
 
         if (previous != null && (!session.Active || previous.Mode != session.Mode))
             PanicLocal();
@@ -345,6 +377,12 @@ internal sealed class LiveInputService : IDisposable
 
     public void PanicLocal()
     {
+        lock (_chordGate)
+        {
+            // every client releases its key by itself: nothing to send
+            _chords?.Reset(_chordOutput);
+            _chordOutput.Clear();
+        }
         _device.ClearLiveEvents();
         _device.ReleaseHeldKey();
     }
@@ -364,13 +402,89 @@ internal sealed class LiveInputService : IDisposable
         if (!_state.IsHost) return true;
         if (!LiveRouter.IsRoutable(midiEvent)) return true;
 
-        var sequence = Interlocked.Increment(ref _sequence);
-        if (!LiveRouter.TryEncode(midiEvent, LiveRouter.NowMs, sequence, out var packet)) return true;
+        if (midiEvent is NoteEvent note && SubmitToChords(note)) return true;
 
         Keyboard.MarkSlots(_state.Session?.Preset, midiEvent);
+        Send(midiEvent, LiveRouter.NowMs, LiveRouter.AnySlot);
+        return true;
+    }
+
+    // Host: to the other clients, and played here
+    private void Send(MidiEvent midiEvent, double timestampMs, byte slot)
+    {
+        var sequence = Interlocked.Increment(ref _sequence);
+        if (!LiveRouter.TryEncode(midiEvent, timestampMs, sequence, out var packet)) return;
+        packet.Slot = slot;
         _ipc.LiveMidiEvent(packet);
         Play(packet, midiEvent, isLocal: true);
-        return true;
+    }
+
+    // ==================== Chords (Host) ====================
+
+    // Gives the note to the slots with a chord mode; true when no other slot plays it.
+    private bool SubmitToChords(NoteEvent note)
+    {
+        if (_chords == null) return false;
+        lock (_chordGate)
+        {
+            if (_chords is not { } chords || !chords.Accepts(note.NoteNumber, note.Channel)) return false;
+
+            var now = LiveRouter.NowMs;
+            if (note is NoteOnEvent && note.Velocity > 0)
+                chords.Press(note.NoteNumber, note.Channel, note.Velocity, now, _chordOutput);
+            else
+                chords.Release(note.NoteNumber, note.Channel, now, _chordOutput);
+            SendChordOutput(now);
+        }
+
+        return _state.Session?.Preset.Slots.Any(s => LiveRouter.AcceptsDirect(s, note)) != true;
+    }
+
+    // Every millisecond, on the device's ticker thread
+    private void AdvanceChords()
+    {
+        if (_chords == null) return;
+        lock (_chordGate)
+        {
+            if (_chords is not { } chords) return;
+            var now = LiveRouter.NowMs;
+            chords.Advance(now, _chordOutput);
+            SendChordOutput(now);
+        }
+    }
+
+    private void ReleaseChords()
+    {
+        lock (_chordGate)
+        {
+            _chords?.Reset(_chordOutput);
+            SendChordOutput(LiveRouter.NowMs);
+        }
+    }
+
+    // The notes of one chord share the timestamp: BardPlayDevice keeps their order
+    private void SendChordOutput(double now)
+    {
+        if (_chordOutput.Count == 0) return;
+        foreach (var output in _chordOutput)
+        {
+            var note = (SevenBitNumber)(byte)output.Note;
+            var velocity = (SevenBitNumber)(byte)output.Velocity;
+            var channel = (FourBitNumber)(byte)output.Channel;
+            if (output.IsOn)
+                Keyboard.MarkSlot(output.Slot);
+            Send(output.IsOn ? new NoteOnEvent(note, velocity) { Channel = channel } : new NoteOffEvent(note, velocity) { Channel = channel }, now, (byte)output.Slot);
+        }
+        _chordOutput.Clear();
+    }
+
+    private bool IsOnline(ulong cid) => cid != 0 && (cid == _ownCid || _peers.Peers.Any(p => p.IsOnline && p.ContentId == cid));
+
+    /// <summary>How the last key presses were read (chord or single note), oldest first; empty without a chord mode or on another client.</summary>
+    public IReadOnlyList<LiveChordDecision> ChordDecisions()
+    {
+        lock (_chordGate)
+            return _chords?.Decisions ?? [];
     }
 
     /// <summary>A debug source's event: routed when a session runs, otherwise played here as a device event would be.</summary>
@@ -397,7 +511,7 @@ internal sealed class LiveInputService : IDisposable
             Stats.AddLatency(now - packet.TimestampMs);
         Stats.CountReceived();
 
-        var slots = LiveRouter.Route(session.Preset, OwnCid, midiEvent);
+        var slots = LiveRouter.RoutePacket(session.Preset, OwnCid, midiEvent, packet.Slot);
         if (slots.Count == 0)
         {
             Stats.CountFiltered();
@@ -422,13 +536,14 @@ internal sealed class LiveInputService : IDisposable
         }
 
         foreach (var slot in slots)
-            _device.QueueLiveEvent(midiEvent, slot.Transpose, delay, compensate: ensemble);
+            _device.QueueLiveEvent(midiEvent, slot.Transpose, delay, compensate: ensemble, packet.TimestampMs);
 
         Stats.CountPlayed();
     }
 
     public void Dispose()
     {
+        _device.Ticked -= AdvanceChords;
         FileSource.Dispose();
         if (_state.IsActive)
             PanicLocal();

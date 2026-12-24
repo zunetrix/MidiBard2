@@ -21,6 +21,8 @@ internal sealed class BardPlayDevice : IOutputDevice
     // reads/writes for reference-type fields, so no lock is needed here.
     private sealed record LastNoteOnState(MidiPlaybackMetaData Metadata, int DelayMs);
     private volatile LastNoteOnState _lastNoteOn;
+    private sealed record LastLiveNoteOn(double TimestampMs, double PlayAtMs);
+    private volatile LastLiveNoteOn? _lastLiveNoteOn;
     public abstract record MidiEventMetaData;
     public record MidiDeviceMetaData : MidiEventMetaData;
     // public record MidiPlaybackMetaData(int TrackIndex, long Time, int EventValue) : MidiEventMetaData
@@ -85,9 +87,21 @@ internal sealed class BardPlayDevice : IOutputDevice
     private long _currentBufferIndex;
     private long CurrentBufferIndex => Interlocked.Read(ref _currentBufferIndex);
 
+    /// <summary>Raised about every millisecond on the ticker thread, before the events due are played.</summary>
+    public event Action? Ticked;
+
     private void PlaybackTickerTicked(object sender, EventArgs e)
     {
         if (IsDisposed) return;
+        try
+        {
+            Ticked?.Invoke();
+        }
+        catch (Exception exception)
+        {
+            DalamudApi.PluginLog.Error(exception, "error in a tick handler");
+        }
+
         try
         {
             var idx = Interlocked.Read(ref _currentBufferIndex);
@@ -257,9 +271,10 @@ internal sealed class BardPlayDevice : IOutputDevice
     /// <summary>
     /// Plays a live input event <paramref name="delayMs"/> from now, through the same path as the device
     /// (slot transpose, then global transpose and range). In an ensemble the instrument compensation is added,
-    /// as for playback, so the instruments stay aligned.
+    /// as for playback, so the instruments stay aligned. The note-ons with the same <paramref name="timestampMs"/> are
+    /// a chord: they are never reordered, whatever the compensation of each note.
     /// </summary>
-    public bool QueueLiveEvent(MidiEvent midiEvent, int transpose, int delayMs, bool compensate)
+    public bool QueueLiveEvent(MidiEvent midiEvent, int transpose, int delayMs, bool compensate, double timestampMs)
     {
         if (IsDisposed) return false;
         if (!AgentPerformanceMode.IsInPerformanceMode) return false;
@@ -268,6 +283,15 @@ internal sealed class BardPlayDevice : IOutputDevice
         {
             var note = midiEvent is NoteEvent noteEvent ? GetNoteNumberTranslated(noteEvent.NoteNumber + transpose) : -1;
             delayMs += _timing.GetCompensation(PerformanceState.CurrentInstrumentWithTone, note);
+        }
+
+        if (compensate && midiEvent is NoteOnEvent)
+        {
+            var now = LiveInput.LiveRouter.NowMs;
+            var last = _lastLiveNoteOn;
+            if (last != null && last.TimestampMs == timestampMs)
+                delayMs = Math.Max(delayMs, (int)Math.Ceiling(last.PlayAtMs - now));
+            _lastLiveNoteOn = new LastLiveNoteOn(timestampMs, now + delayMs);
         }
 
         delayMs = Math.Clamp(delayMs, 0, MaxLiveDelayMs);

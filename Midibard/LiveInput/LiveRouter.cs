@@ -17,6 +17,9 @@ public struct LiveMidiPacket
     public byte Status;
     public byte Data1;
     public byte Data2;
+
+    /// <summary>The slot (index in the session's preset) that plays the event, or <see cref="LiveRouter.AnySlot"/> to route it by channel and range.</summary>
+    public byte Slot;
 }
 
 /// <summary>
@@ -28,6 +31,7 @@ public static class LiveRouter
     public const ushort AllChannels = 0xFFFF;
     public const int MinNote = 0;
     public const int MaxNote = 127;
+    public const byte AnySlot = 0xFF;
 
     private const byte NoteOffStatus = 0x80;
     private const byte NoteOnStatus = 0x90;
@@ -46,7 +50,8 @@ public static class LiveRouter
     /// <summary>
     /// The slots of <paramref name="preset"/> that <paramref name="cid"/> plays for <paramref name="midiEvent"/>:
     /// enabled, own character, channel accepted, and for a note the note in range. A program change goes to every own slot
-    /// that accepts its channel.
+    /// that accepts its channel. The notes of the slots with a <see cref="LiveChordMode"/> are left out: the Host's
+    /// <see cref="LiveChordEngine"/> sends them to their slot.
     /// </summary>
     public static List<LiveSlot> Route(LiveRoutingPreset preset, ulong cid, MidiEvent midiEvent)
     {
@@ -60,7 +65,7 @@ public static class LiveRouter
             switch (midiEvent)
             {
                 case NoteEvent note:
-                    if (AcceptsChannel(slot.ChannelMask, note.Channel) && AcceptsNote(slot, note.NoteNumber))
+                    if (AcceptsDirect(slot, note))
                         result.Add(slot);
                     break;
                 case ProgramChangeEvent programChange:
@@ -72,6 +77,17 @@ public static class LiveRouter
 
         return result;
     }
+
+    /// <summary><see cref="Route"/>, or for a packet sent to one slot, that slot when it is <paramref name="cid"/>'s.</summary>
+    public static List<LiveSlot> RoutePacket(LiveRoutingPreset preset, ulong cid, MidiEvent midiEvent, byte slot)
+    {
+        if (slot == AnySlot) return Route(preset, cid, midiEvent);
+        return cid != 0 && slot < preset.Slots.Count && preset.Slots[slot].Cid == cid ? [preset.Slots[slot]] : [];
+    }
+
+    /// <summary>The enabled slot plays this note as it arrives (channel and range accepted, no chord mode).</summary>
+    public static bool AcceptsDirect(LiveSlot slot, NoteEvent note) =>
+        slot.Enabled && slot.Chords == LiveChordMode.Off && AcceptsChannel(slot.ChannelMask, note.Channel) && AcceptsNote(slot, note.NoteNumber);
 
     /// <summary>The instrument <paramref name="cid"/> equips: its first enabled slot with an instrument, or null.</summary>
     public static uint? InstrumentFor(LiveRoutingPreset preset, ulong cid)
@@ -88,7 +104,7 @@ public static class LiveRouter
     /// <summary>Encodes a routable event; false for any other event.</summary>
     public static bool TryEncode(MidiEvent midiEvent, double timestampMs, uint sequence, out LiveMidiPacket packet)
     {
-        packet = new LiveMidiPacket { TimestampMs = timestampMs, Sequence = sequence };
+        packet = new LiveMidiPacket { TimestampMs = timestampMs, Sequence = sequence, Slot = AnySlot };
         switch (midiEvent)
         {
             case NoteOnEvent on:

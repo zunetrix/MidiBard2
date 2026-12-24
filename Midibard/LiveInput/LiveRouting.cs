@@ -9,6 +9,37 @@ public enum LiveMode
     Ensemble = 1,
 }
 
+/// <summary>What a slot does with notes pressed together: a bard plays one note at a time.</summary>
+public enum LiveChordMode
+{
+    /// <summary>Every note is played as it arrives; each one cuts the one before.</summary>
+    Off = 0,
+
+    /// <summary>The notes of a chord are played low to high and the highest stays held, as MIDI playback does.</summary>
+    Arpeggio = 1,
+
+    /// <summary>The slots with this mode that accept the same notes share the chord, one note each.</summary>
+    Split = 2,
+}
+
+/// <summary>How the Host tells chords from melody, and the limits of the chord modes (see <see cref="LiveChordEngine"/>).</summary>
+public class LiveChordSettings
+{
+    /// <summary>Keys pressed at most this many ms apart are one chord. Every note waits this long for the next one.</summary>
+    public int GapMs = 25;
+
+    /// <summary>A chord takes no more keys this many ms after its first one, so a fast run is not one long chord.</summary>
+    public int MaxMs = 60;
+
+    /// <summary>Arpeggio: the notes played of one chord; the others are dropped.</summary>
+    public int ArpeggioMaxNotes = 3;
+
+    /// <summary>Split: a single note this close to a sounding one stays on its part (legato) instead of taking another part.</summary>
+    public int LegatoSemitones = 7;
+
+    public LiveChordSettings Clone() => (LiveChordSettings)MemberwiseClone();
+}
+
 /// <summary>
 /// One part of a live routing: which character plays the notes that match the channels and the note range,
 /// with which transpose and instrument. A character may have several slots.
@@ -41,6 +72,9 @@ public class LiveSlot
     /// <summary>Game instrument (Perform row id, guitar tones included) equipped for this slot; 0 = keep the current one.</summary>
     public uint Instrument;
 
+    /// <summary>What this slot does with chords.</summary>
+    public LiveChordMode Chords = LiveChordMode.Off;
+
     public LiveSlot Clone() => (LiveSlot)MemberwiseClone();
 }
 
@@ -50,11 +84,13 @@ public class LiveRoutingPreset
     public string Name = "Default";
     public LiveMode DefaultMode = LiveMode.Solo;
     public List<LiveSlot> Slots = new();
+    public LiveChordSettings Chords = new();
 
     public LiveRoutingPreset Clone()
     {
         var clone = (LiveRoutingPreset)MemberwiseClone();
         clone.Slots = Slots.ConvertAll(s => s.Clone());
+        clone.Chords = Chords.Clone();
         return clone;
     }
 }

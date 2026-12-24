@@ -123,15 +123,21 @@ internal sealed class LiveKeyboardMonitor
         }
     }
 
-    /// <summary>Lights the slots (of every character) that accept <paramref name="midiEvent"/>.</summary>
+    /// <summary>Lights the slot that got a note of a chord.</summary>
+    public void MarkSlot(int index)
+    {
+        if (index >= 0 && index < _slotActivity.Length)
+            Volatile.Write(ref _slotActivity[index], LiveRouter.NowMs);
+    }
+
+    /// <summary>Lights the slots (of every character) that play <paramref name="midiEvent"/> as it arrives.</summary>
     public void MarkSlots(LiveRoutingPreset? preset, MidiEvent midiEvent)
     {
         if (preset == null || midiEvent is not NoteOnEvent note) return;
         var now = LiveRouter.NowMs;
         for (var i = 0; i < preset.Slots.Count && i < _slotActivity.Length; i++)
         {
-            var slot = preset.Slots[i];
-            if (slot.Enabled && LiveRouter.AcceptsChannel(slot.ChannelMask, note.Channel) && LiveRouter.AcceptsNote(slot, note.NoteNumber))
+            if (LiveRouter.AcceptsDirect(preset.Slots[i], note))
                 Volatile.Write(ref _slotActivity[i], now);
         }
     }

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 
 using Dalamud.Utility;
 
+using MidiBard.PartySync;
 using MidiBard.Structs;
 
 namespace MidiBard.Managers;

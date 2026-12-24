@@ -8,8 +8,6 @@ using System.Text.RegularExpressions;
 using MidiBard.Control;
 using MidiBard.Managers;
 
-using ZuneCommon.Game;
-
 namespace MidiBard.PartySync;
 
 /// <summary>

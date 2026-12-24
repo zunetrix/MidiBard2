@@ -18,6 +18,7 @@ using MidiBard.Hosting;
 using MidiBard.Ipc;
 using MidiBard.Managers;
 using MidiBard.OnlineLibrary;
+using MidiBard.PartySync;
 using MidiBard.RemoteControl;
 using MidiBard.Resources;
 using MidiBard.Util;

@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 
-using ZuneCommon.Game;
-
 namespace MidiBard.PartySync;
 
 /// <summary>

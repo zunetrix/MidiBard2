@@ -10,11 +10,10 @@ using MidiBard.Control.MidiControl;
 using MidiBard.Control.SongFlow;
 using MidiBard.Managers;
 using MidiBard.OnlineLibrary;
-using MidiBard.PartySync;
 using MidiBard.Resources;
 using MidiBard.Structs;
 
-namespace MidiBard;
+namespace MidiBard.PartySync;
 
 /// <summary>
 /// Runs the party chat commands of play on multiple devices ("mb &lt;command&gt;", see <see cref="PartyChatProtocol"/>).

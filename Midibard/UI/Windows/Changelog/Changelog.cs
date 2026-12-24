@@ -11,6 +11,16 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.206", "2026-12-24",
+            Added:
+            [
+                "Midi Editor: the inspector has Transpose buttons (-12, -1, +1, +12) that move all the notes of the track.",
+            ],
+            Changed:
+            [
+                "Midi Editor: the inspector's Octave buttons write the octave right after the instrument name (\"Saxophone +1 a\", not \"Saxophone a +1\").",
+            ],
+            Removed: []),
         new("1.15.0.204", "2026-12-23",
             Added:
             [

@@ -19,7 +19,7 @@ namespace MidiBard.SoloSync.Diagnostics;
 
 /// <summary>
 /// Observes each step of a solo note: key pressed, packet sent, packet received from others, sound started. It only
-/// reads. The hooks are created the first time they are needed and run only while observing or recording.
+/// reads. The hooks are created the first time they are needed and run only while observing, tracking or recording.
 /// </summary>
 internal sealed unsafe class SoloSyncMonitor : IFrameworkTickable, IDisposable
 {
@@ -55,6 +55,7 @@ internal sealed unsafe class SoloSyncMonitor : IFrameworkTickable, IDisposable
     private Hook<PlaySoundDelegate>? _soundHook;
 
     private bool _observing;
+    private bool _tracking;
     private volatile bool _active;
     private double _nextActorsMs;
     private uint _localEntityId;
@@ -69,7 +70,7 @@ internal sealed unsafe class SoloSyncMonitor : IFrameworkTickable, IDisposable
     /// <summary>Slot grid of this client's current send session.</summary>
     public SoloGridTracker Grid { get; } = new();
 
-    /// <summary>A solo packet arrived: performer and time. Raised on the game's thread, while observing or recording.</summary>
+    /// <summary>A solo packet arrived: performer and time. Raised on the game's thread, while observing, tracking or recording.</summary>
     public event Action<uint, double>? PacketReceived;
 
     /// <summary>This client's entity; 0 until the first tick of an observation.</summary>
@@ -85,6 +86,17 @@ internal sealed unsafe class SoloSyncMonitor : IFrameworkTickable, IDisposable
         set
         {
             _observing = value;
+            UpdateHooks();
+        }
+    }
+
+    /// <summary>Follows the packets for a Solo Sync session, without the sounds.</summary>
+    public bool Tracking
+    {
+        get => _tracking;
+        set
+        {
+            _tracking = value;
             UpdateHooks();
         }
     }
@@ -189,7 +201,7 @@ internal sealed unsafe class SoloSyncMonitor : IFrameworkTickable, IDisposable
 
     private void UpdateHooks()
     {
-        var active = _observing || IsRecording;
+        var active = _observing || _tracking || IsRecording;
         if (active && !_active)
         {
             _nextActorsMs = 0;
@@ -201,7 +213,7 @@ internal sealed unsafe class SoloSyncMonitor : IFrameworkTickable, IDisposable
         _active = active;
         Toggle(_sendHook, active);
         Toggle(_receiveHook, active);
-        Toggle(_soundHook, active);
+        Toggle(_soundHook, _observing || IsRecording);
     }
 
     private void CreateHooks()

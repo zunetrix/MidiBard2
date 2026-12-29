@@ -1,9 +1,17 @@
+using MidiBard.SoloSync;
 using MidiBard.SoloSync.Diagnostics;
 
 namespace MidiBard.Ipc;
 
 internal partial class IpcProvider
 {
+    /// <summary>A message of a Solo Sync session.</summary>
+    public void SoloSync(SoloMessage solo)
+    {
+        var message = IpcMessage.Create(IpcMessageType.SoloSyncMessage, solo.JsonSerialize()).Serialize();
+        BroadCast(message);
+    }
+
     /// <summary>Starts or cancels a solo sync test on the other local clients.</summary>
     public void SoloTest(SoloTestPlan plan)
     {

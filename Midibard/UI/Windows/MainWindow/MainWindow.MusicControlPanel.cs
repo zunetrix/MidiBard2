@@ -208,6 +208,10 @@ internal partial class MainWindow
         ImGui.SameLine();
         if (ImUi.IconButton(FontAwesomeIcon.Random, "##MusicLiveInput", "Live input: play the device on several clients"))
             Windows.Toggle<LiveInputWindow>();
+
+        ImGui.SameLine();
+        if (ImUi.IconButton(FontAwesomeIcon.Users, "##MusicSoloSync", "Solo Sync: many clients play one song solo, in sync"))
+            Windows.Toggle<SoloSyncWindow>();
     }
 
     // The undo button after a control, only while its value is not the default.

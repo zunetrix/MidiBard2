@@ -14,6 +14,7 @@ using MidiBard.Managers;
 using MidiBard.OnlineLibrary;
 using MidiBard.PartySync;
 using MidiBard.RemoteControl;
+using MidiBard.SoloSync;
 using MidiBard.SoloSync.Diagnostics;
 using MidiBard.Util.Lyrics;
 
@@ -73,6 +74,7 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSubcommandGroup<PlaybackCommands>();
         services.AddSubcommandGroup<RemoteControlCommands>();
         services.AddSubcommandGroup<LiveCommands>();
+        services.AddSubcommandGroup<SoloCommands>();
 
         // IPC and listeners
         services.AddSingleton(sp => new IpcProvider(
@@ -120,6 +122,8 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSingleton<LiveInputService>();
         services.AddSingleton<SoloSyncMonitor>();
         services.AddSingleton<SoloTestRunner>();
+        services.AddSingleton<SoloSyncState>();
+        services.AddSingleton<SoloSyncService>();
         services.AddSingleton<SongPlayer>();
         services.AddSingleton<ISongFlowHost, PluginSongFlowHost>();
         services.AddSingleton<SongFlowCoordinator>();
@@ -140,6 +144,7 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<DatabaseAccessor>());
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloSyncMonitor>());
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloTestRunner>());
+        services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloSyncService>());
 
         return services;
     }

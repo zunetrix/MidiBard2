@@ -315,6 +315,25 @@ internal sealed class BardPlayDevice : IOutputDevice
         KeyUp(agentPerformance->CurrentPressingNote - AgentPerformanceMode.KeyNoteBase);
     }
 
+    /// <summary>
+    /// Presses exactly this performance key (0-36): no transpose, range or tone setting applies.
+    /// <paramref name="guitarTone"/> is changed first when a guitar plays another one.
+    /// </summary>
+    public bool PressKey(int key, int guitarTone)
+    {
+        if (IsDisposed || !AgentPerformanceMode.IsInPerformanceMode) return false;
+        if (PerformanceState.PlayingGuitar && AgentPerformanceMode.CurrentGroupTone != guitarTone)
+            Playlib.GuitarSwitchTone(guitarTone);
+        return KeyDown(key);
+    }
+
+    /// <summary>Releases a key pressed with <see cref="PressKey"/>, unless another one took its place.</summary>
+    public void ReleaseKey(int key)
+    {
+        if (!IsDisposed && AgentPerformanceMode.IsInPerformanceMode)
+            KeyUp(key);
+    }
+
     /// <summary>Drops the live events still waiting in the buffer.</summary>
     public void ClearLiveEvents()
     {

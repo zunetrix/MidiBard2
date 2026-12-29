@@ -46,6 +46,7 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
     private readonly EnsembleTiming _timing;
     private readonly LiveSessionState _live;
     private readonly SoloSyncMonitor _monitor;
+    private readonly SoloSyncState _solo;
     private readonly IpcProvider _ipc;
 
     private readonly SoloAnchorTracker _anchors = new();
@@ -67,13 +68,14 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
         public int? OriginalTone { get; set; }
     }
 
-    public SoloTestRunner(BardPlayDevice device, PlaybackSession session, EnsembleTiming timing, LiveSessionState live, SoloSyncMonitor monitor, IpcProvider ipc)
+    public SoloTestRunner(BardPlayDevice device, PlaybackSession session, EnsembleTiming timing, LiveSessionState live, SoloSyncMonitor monitor, SoloSyncState solo, IpcProvider ipc)
     {
         _device = device;
         _session = session;
         _timing = timing;
         _live = live;
         _monitor = monitor;
+        _solo = solo;
         _ipc = ipc;
         _device.Ticked += OnDeviceTick;
         _monitor.PacketReceived += _anchors.Observe;
@@ -88,7 +90,7 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
 
     public string? ReportFolder { get; private set; }
 
-    private bool IsBusy => _timing.IsRunning || _live.IsActive || _session.Current?.IsRunning == true;
+    private bool IsBusy => _timing.IsRunning || _live.IsActive || _solo.IsActive || _session.Current?.IsRunning == true;
 
     /// <summary>Starts the test on every local client. Returns why it can't start, or null.</summary>
     public string? Start(SoloTestMode mode, int bursts)
@@ -96,7 +98,7 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
         if (_run != null || _monitor.IsRecording)
             return "A test or a recording is already running.";
         if (IsBusy)
-            return "Stop the song, the ensemble or the live input first.";
+            return "Stop the song, the ensemble, the live input or the solo sync session first.";
         if (mode == SoloTestMode.Anchor && AgentPerformanceMode.IsInPerformanceMode)
             return "Start this test on the client that only listens: it measures the others.";
 

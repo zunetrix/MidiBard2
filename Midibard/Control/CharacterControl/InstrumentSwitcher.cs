@@ -8,6 +8,7 @@ using Lumina.Excel.Sheets;
 
 using MidiBard.Control.MidiControl;
 using MidiBard.Extensions.Dalamud;
+using MidiBard.SoloSync;
 using MidiBard.Util;
 
 namespace MidiBard.Control.CharacterControl;
@@ -19,11 +20,13 @@ internal class InstrumentSwitcher
     private readonly Regex midiTrackRegex = new Regex(@"^#(?<ins>.*?)(?<trans>[-|+][0-9]+)?#(?<name>.*)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private readonly PlaybackSession _session;
+    private readonly SoloSyncState _soloSync;
 
-    public InstrumentSwitcher(Configuration config, PlaybackSession session)
+    public InstrumentSwitcher(Configuration config, PlaybackSession session, SoloSyncState soloSync)
     {
         _config = config;
         _session = session;
+        _soloSync = soloSync;
     }
 
     /// <summary>
@@ -185,7 +188,9 @@ internal class InstrumentSwitcher
             _session.Current.SyncTrackStatusWithMidiFileConfig();
 
             uint instrumentId = _session.Current.GetInstrumentId();
-            await SwitchToAsync(instrumentId);
+            // Solo Sync chose the instrument of this client
+            if (!_soloSync.IsActive)
+                await SwitchToAsync(instrumentId);
             return;
         }
 
@@ -196,7 +201,7 @@ internal class InstrumentSwitcher
             _config.TransposeGlobal = transposeGlobal != null ? (int)transposeGlobal : 0;
         }
 
-        if (_config.autoSwitchInstrumentBySongName && idFromSongName is uint songNameInstrumentId)
+        if (_config.autoSwitchInstrumentBySongName && !_soloSync.IsActive && idFromSongName is uint songNameInstrumentId)
         {
             await SwitchToAsync(songNameInstrumentId);
         }

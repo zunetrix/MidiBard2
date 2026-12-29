@@ -1,0 +1,591 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+
+using Dalamud.Plugin.Services;
+
+using MidiBard.Control;
+using MidiBard.Control.CharacterControl;
+using MidiBard.Control.MidiControl;
+using MidiBard.Ipc;
+using MidiBard.LiveInput;
+using MidiBard.Managers;
+using MidiBard.Playlist;
+using MidiBard.SoloSync.Diagnostics;
+using MidiBard.Structs;
+using MidiBard.Util;
+
+using ZuneCommon.Peers;
+
+namespace MidiBard.SoloSync;
+
+/// <summary>
+/// Many clients playing one song solo, in sync. The host publishes the session (song, who plays what, start instant);
+/// every client loads the song itself, equips and plays its own part. While it plays, the clients measure how late each
+/// performer's packets arrive and the host tells the performers where to place their notes (<see cref="SoloTiming"/>).
+/// Separate from the normal playback, the playlist and the ensemble. Everything here runs on the framework thread,
+/// except <see cref="Receive"/>, the packet observer and the notes themselves (<see cref="OnDeviceTick"/>).
+/// </summary>
+internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDisposable
+{
+    /// <summary>From the play button to the first note: the message arrives and every client gets ready.</summary>
+    private const double LeadMs = 1000;
+
+    /// <summary>The song stops this long after its last note, when the last packets were heard.</summary>
+    private const double TailMs = 2500;
+
+    private readonly Configuration _config;
+    private readonly BardPlayDevice _device;
+    private readonly PlaybackSession _playback;
+    private readonly EnsembleTiming _timing;
+    private readonly LiveSessionState _live;
+    private readonly InstrumentSwitcher _instruments;
+    private readonly DatabaseAccessor _database;
+    private readonly SoloSyncMonitor _monitor;
+    private readonly SoloTestRunner _tests;
+    private readonly SoloSyncState _state;
+    private readonly PeerNetwork _peers;
+    private readonly IpcProvider _ipc;
+
+    private readonly ConcurrentQueue<SoloMessage> _inbox = new();
+    private readonly SoloArrivalWatch _watch = new();
+    private readonly SoloAnchorBook _anchors = new();
+    private readonly SoloPartPlayer _player;
+
+    private readonly Dictionary<ulong, SoloBardStatus> _bards = [];
+    private SoloBardStatus? _sentStatus;
+    private volatile Preparation? _preparation;
+    private volatile SoloAnchor? _anchor;
+    private int _openedSession;
+    private bool _peersChanged;
+
+    // The session this client left by hand, until the host prepares it again
+    private (string Id, int LoadId) _left;
+
+    // Read by the ticker thread
+    private volatile SoloSession? _session;
+
+    /// <summary>The part of this client: loading, then ready or with a problem.</summary>
+    private sealed class Preparation(string key, uint instrument)
+    {
+        public string Key { get; } = key;
+
+        /// <summary>0: this client only listens.</summary>
+        public uint Instrument { get; } = instrument;
+        public volatile IReadOnlyList<SoloNote>? Notes;
+        public volatile string? Problem;
+        public bool Started { get; set; }
+    }
+
+    public SoloSyncService(
+        Configuration config, BardPlayDevice device, PlaybackSession playback, EnsembleTiming timing, LiveSessionState live,
+        InstrumentSwitcher instruments, DatabaseAccessor database, SoloSyncMonitor monitor, SoloTestRunner tests, SoloSyncState state,
+        PeerNetwork peers, IpcProvider ipc)
+    {
+        _config = config;
+        _device = device;
+        _playback = playback;
+        _timing = timing;
+        _live = live;
+        _instruments = instruments;
+        _database = database;
+        _monitor = monitor;
+        _tests = tests;
+        _state = state;
+        _peers = peers;
+        _ipc = ipc;
+        _player = new SoloPartPlayer(this);
+
+        _device.Ticked += OnDeviceTick;
+        _monitor.PacketReceived += _watch.Observe;
+        _peers.Changed += OnPeersChanged;
+    }
+
+    private static ulong OwnCid => DalamudApi.PlayerState.ContentId;
+
+    /// <summary>The session this client is in, or null.</summary>
+    public SoloSession? Session => _session;
+
+    public bool IsHost => _session is { } session && session.HostCid == OwnCid;
+
+    /// <summary>The song, on the host.</summary>
+    public SoloScore? Score { get; private set; }
+
+    /// <summary>What each client said last.</summary>
+    public IReadOnlyDictionary<ulong, SoloBardStatus> Bards => _bards;
+
+    /// <summary>Why the packets can't be measured on this game version, or null.</summary>
+    public string? MonitorProblem => _monitor.Problem;
+
+    /// <summary>Where the song is, in played time.</summary>
+    public double PositionMs => _session switch
+    {
+        null => 0,
+        { State: SoloPlayState.Playing } playing => Math.Max(playing.PositionMs, SyncClock.NowMs - playing.TimeZeroMs),
+        var stopped => stopped.PositionMs,
+    };
+
+    // ==================== Host ====================
+
+    /// <summary>Starts a session with a song, or changes the song of the one hosted here. Returns why it can't, or null.</summary>
+    public async Task<string?> HostAsync(string filePath)
+    {
+        if (_session != null && !IsHost)
+            return "Another client hosts a session: leave it first.";
+        if (OwnCid == 0)
+            return "Log in first.";
+        if (_tests.Current != null)
+            return "A solo sync test is running.";
+        if (GetBusyReason() is { } busy)
+            return $"Stop first: {busy}.";
+
+        var settings = _session?.Settings ?? new SoloSongSettings();
+        settings = settings with
+        {
+            AntiStack = _config.AntiStackType,
+            Align = _config.AlignMidi,
+            AlignOffset = _config.AlignMidiStartOffset,
+            // With instrument names in the tracks, the transpose comes from the names too
+            Transpose = _config.bmpTrackNames ? 0 : _config.TransposeGlobal,
+            AdaptOutOfRange = _config.AdaptNotesOOR,
+            Speed = _config.PlaySpeed,
+        };
+
+        // Back on the framework thread before any state changes
+        var score = await Task.Run(() => LoadScore(filePath, settings));
+        return await DalamudApi.Framework.RunOnFrameworkThread(() =>
+        {
+            if (score == null)
+                return "Could not read this file.";
+            if (_session != null && !IsHost)
+                return "Another client started a session.";
+
+            Score = score;
+            var bards = _peers.Peers
+                .Where(p => p.IsOnline && p.Presence.ClassJobId == PlaybackControlAvailability.BardClassJobId)
+                // The host comes last: with a client to spare, it is the one that listens
+                .OrderBy(p => p.IsLocal)
+                .Select(p => p.ContentId)
+                .ToList();
+            Publish((_session ?? new SoloSession { Id = Guid.NewGuid().ToString("N"), HostCid = OwnCid }) with
+            {
+                FilePath = filePath,
+                Settings = settings,
+                Tracks = CreateTracks(score, bards),
+                State = SoloPlayState.Stopped,
+                PositionMs = 0,
+            });
+            return null;
+        });
+    }
+
+    /// <summary>Changes who plays a track, or how. Not while playing.</summary>
+    public void SetTrack(SoloTrack track)
+    {
+        if (CanEdit)
+            Publish(_session! with { Tracks = _session.Tracks.Select(t => t.Index == track.Index ? track : t).ToList() });
+    }
+
+    /// <summary>Changes the options that need no new reading of the song by the host. Not while playing.</summary>
+    public void SetOptions(bool correct, bool compensate)
+    {
+        if (CanEdit)
+            Publish(_session! with { Settings = _session.Settings with { Correct = correct, Compensate = compensate } });
+    }
+
+    /// <summary>Every client loads and equips again (someone was not ready, or changed the instrument by hand).</summary>
+    public void PrepareAgain()
+    {
+        if (CanEdit)
+            Publish(_session! with { LoadId = _session.LoadId + 1 });
+    }
+
+    public bool CanEdit => IsHost && _session!.State != SoloPlayState.Playing;
+
+    /// <summary>Plays from the current position. Clients still loading join in when they are ready.</summary>
+    public void Play()
+    {
+        if (!CanEdit)
+            return;
+        var position = _session!.PositionMs < (Score?.DurationMs ?? 0) ? _session.PositionMs : 0;
+        PlayFrom(position);
+    }
+
+    public void Pause()
+    {
+        if (IsHost && _session!.State == SoloPlayState.Playing)
+            Publish(_session with { State = SoloPlayState.Paused, PositionMs = Math.Max(0, PositionMs) });
+    }
+
+    /// <summary>Stops and goes back to the start.</summary>
+    public void Stop()
+    {
+        if (IsHost)
+            Publish(_session! with { State = SoloPlayState.Stopped, PositionMs = 0 });
+    }
+
+    public void Seek(double positionMs)
+    {
+        if (!IsHost)
+            return;
+        positionMs = Math.Clamp(positionMs, 0, Score?.DurationMs ?? 0);
+        if (_session!.State == SoloPlayState.Playing)
+            PlayFrom(positionMs);
+        else
+            Publish(_session with { State = SoloPlayState.Paused, PositionMs = positionMs });
+    }
+
+    /// <summary>The host ends the session for everyone; another client only leaves it.</summary>
+    public void Leave()
+    {
+        if (_session is not { } session)
+            return;
+        if (IsHost)
+            Send(new SoloMessage { Session = session with { Epoch = session.Epoch + 1, State = SoloPlayState.Closed } });
+        else
+            _left = (session.Id, session.LoadId);
+        LeaveLocal();
+    }
+
+    private void PlayFrom(double positionMs)
+    {
+        var now = SyncClock.NowMs;
+        var timeZero = _anchors.Start(now + LeadMs - positionMs, entity => entity == _monitor.LocalEntityId
+            ? _monitor.Grid.GetSessionStartMs(now) != null
+            : _watch.IsOpen(entity, now));
+        Publish(_session! with { State = SoloPlayState.Playing, PositionMs = positionMs, TimeZeroMs = timeZero });
+    }
+
+    private void Publish(SoloSession session)
+    {
+        session = session with { Epoch = session.Epoch + 1 };
+        Send(new SoloMessage { Session = session });
+        Apply(session);
+    }
+
+    private IReadOnlyList<SoloTrack> CreateTracks(SoloScore score, List<ulong> bards)
+        => score.Tracks.Select((track, i) => new SoloTrack
+        {
+            Index = track.Index,
+            Cid = i < bards.Count ? bards[i] : 0,
+            Instrument = track.Info.InstrumentIdFromTrackName(_config.DefaultInstrumentId, _config.ForceDefaultInstrument) ?? 0,
+            Transpose = _config.bmpTrackNames ? track.Info.TransposeFromTrackName : 0,
+        }).ToList();
+
+    // ==================== Messages ====================
+
+    /// <summary>A message of another client. Any thread.</summary>
+    public void Receive(SoloMessage message) => _inbox.Enqueue(message);
+
+    private void Send(SoloMessage message) => _ipc.SoloSync(message with { SessionId = message.Session?.Id ?? _session?.Id ?? "" });
+
+    private void Handle(SoloMessage message, double now)
+    {
+        if (message.Session is { } session)
+        {
+            HandleSession(session);
+            return;
+        }
+
+        if (_session is not { } current || message.SessionId != current.Id)
+            return;
+
+        if (message.Status is { } status)
+            _bards[status.Cid] = status;
+        if (message.Opening is { } opening)
+            _watch.Expect(opening);
+        if (message.Arrival is { } arrival && IsHost)
+            _anchors.Observe(arrival, now);
+        if (message.Anchor is { } anchor)
+            ApplyAnchor(anchor);
+    }
+
+    private void HandleSession(SoloSession session)
+    {
+        if (_session is { } current && current.Id != session.Id)
+        {
+            if (session.State != SoloPlayState.Closed)
+                DalamudApi.PluginLog.Warning("[SoloSync] another session was ignored: this client is already in one");
+            return;
+        }
+
+        if (_session is { } same && session.Epoch <= same.Epoch)
+            return;
+        if (session.State == SoloPlayState.Closed)
+            LeaveLocal();
+        else if (_left != (session.Id, session.LoadId))
+            Apply(session);
+    }
+
+    // ==================== This client ====================
+
+    private void Apply(SoloSession session)
+    {
+        if (_session?.Id != session.Id)
+        {
+            _bards.Clear();
+            _sentStatus = null;
+            _watch.Reset();
+        }
+
+        // The device tick must not play the old notes with the new start
+        _player.Stop();
+        _session = session;
+        _state.IsActive = true;
+        if (!_monitor.Tracking)
+            _monitor.Tracking = true;
+
+        var part = session.GetPart(OwnCid);
+        var key = $"{session.Id}/{session.LoadId}/{session.FilePath}/{session.Settings}/{string.Join('/', part)}";
+        if (_preparation?.Key != key)
+        {
+            var preparation = new Preparation(key, part.Count > 0 ? part[0].Instrument : 0);
+            _preparation = preparation;
+            _ = PrepareAsync(preparation, session, part);
+        }
+
+        if (_preparation is { } ready)
+            ready.Started = false;
+    }
+
+    private async Task PrepareAsync(Preparation preparation, SoloSession session, IReadOnlyList<SoloTrack> part)
+    {
+        try
+        {
+            if (part.Count == 0)
+            {
+                preparation.Notes = [];
+                return;
+            }
+
+            if (GetBusyReason() is { } busy)
+                preparation.Problem = $"Busy: {busy}";
+            else if (!PlaybackControlAvailability.GetPlayerSnapshot().CanPerform)
+                preparation.Problem = "Not a bard";
+            else if (preparation.Instrument == 0)
+                preparation.Problem = "No instrument chosen";
+            if (preparation.Problem != null)
+                return;
+
+            var notes = await Task.Run(() => LoadScore(session.FilePath, session.Settings)
+                ?.Compile(part, (instrument, key) => _timing.GetCompensation((int)instrument, key)));
+            if (notes == null)
+            {
+                preparation.Problem = "Could not read the song file";
+                return;
+            }
+
+            // Replaced while loading: the new one equips
+            if (_preparation == preparation)
+                await _instruments.SwitchToAsync(preparation.Instrument);
+            preparation.Notes = notes;
+        }
+        catch (Exception e)
+        {
+            DalamudApi.PluginLog.Error(e, "[SoloSync] could not prepare the song");
+            preparation.Problem = e.Message;
+        }
+    }
+
+    private SoloScore? LoadScore(string filePath, SoloSongSettings settings)
+    {
+        try
+        {
+            return File.Exists(filePath) && _database.MidiFileService.LoadMidiFile(filePath) is { } file ? new SoloScore(file, settings) : null;
+        }
+        catch (Exception e)
+        {
+            DalamudApi.PluginLog.Error(e, "[SoloSync] could not read the song");
+            return null;
+        }
+    }
+
+    private string? GetBusyReason()
+        => _timing.IsRunning ? "an ensemble is running"
+            : _live.IsActive ? "the live input is on"
+            : _playback.IsRunning ? "a song is playing"
+            : null;
+
+    private void LeaveLocal()
+    {
+        _player.Stop();
+        _session = null;
+        _preparation = null;
+        _anchor = null;
+        _sentStatus = null;
+        Score = null;
+        _bards.Clear();
+        _state.IsActive = false;
+        _monitor.Tracking = false;
+        _watch.Reset();
+    }
+
+    public void Tick(IFramework framework)
+    {
+        var now = SyncClock.NowMs;
+        while (_inbox.TryDequeue(out var message))
+            Handle(message, now);
+
+        if (_session is not { } session)
+            return;
+
+        // A client that logged in or reloaded gets the session
+        if (_peersChanged)
+        {
+            _peersChanged = false;
+            _sentStatus = null;
+            if (IsHost)
+                Send(new SoloMessage { Session = session });
+        }
+
+        UpdatePlaying(session, now);
+        ReportOpening(session);
+        ReportArrivals(session, now);
+        if (IsHost)
+            SendAnchors(session, now);
+        SendStatus(session);
+
+        if (IsHost && session.State == SoloPlayState.Playing && PositionMs > (Score?.DurationMs ?? 0) + TailMs)
+            Stop();
+        else if (!IsHost && session.State != SoloPlayState.Playing && !_peers.Peers.Any(p => p.IsOnline && p.ContentId == session.HostCid))
+            LeaveLocal();
+    }
+
+    private void UpdatePlaying(SoloSession session, double now)
+    {
+        // An ensemble started (or the live input): it comes first
+        if (GetBusyReason() != null)
+        {
+            _player.Stop();
+            return;
+        }
+
+        if (session.State == SoloPlayState.Playing && _preparation is { Started: false, Problem: null, Notes: { } notes } preparation)
+        {
+            preparation.Started = true;
+            _player.Start(notes, session.TimeZeroMs, Math.Max(session.PositionMs, now - session.TimeZeroMs));
+        }
+    }
+
+    // This client's keys opened a send session: the others have to look for its first packet
+    private void ReportOpening(SoloSession session)
+    {
+        var id = _monitor.Grid.SessionId;
+        if (id == _openedSession || _monitor.LocalEntityId == 0 || _monitor.Grid.GetSessionStartMs(SyncClock.NowMs) is not { } start)
+            return;
+        _openedSession = id;
+        if (session.Settings.Correct)
+            Send(new SoloMessage { Opening = new SoloOpening { Entity = _monitor.LocalEntityId, StartMs = start } });
+    }
+
+    private void ReportArrivals(SoloSession session, double now)
+    {
+        foreach (var arrival in _watch.Collect(now, isListener: session.GetPart(OwnCid).Count == 0))
+        {
+            if (IsHost)
+                _anchors.Observe(arrival, now);
+            else
+                Send(new SoloMessage { Arrival = arrival });
+        }
+    }
+
+    private void SendAnchors(SoloSession session, double now)
+    {
+        if (session.State != SoloPlayState.Playing)
+            return;
+
+        var performers = session.Tracks.Where(t => t.Cid != 0).Select(t => t.Cid).ToHashSet();
+        var online = _peers.Peers.Where(p => p.IsOnline).Select(p => p.ContentId).ToHashSet();
+        var listeners = online.Except(performers).Count();
+        foreach (var anchor in _anchors.Decide(now, listeners, online.Intersect(performers).Count()))
+        {
+            Send(new SoloMessage { Anchor = anchor });
+            ApplyAnchor(anchor);
+        }
+    }
+
+    private void ApplyAnchor(SoloAnchor anchor)
+    {
+        if (anchor.Entity == _monitor.LocalEntityId)
+            _anchor = anchor;
+    }
+
+    private void SendStatus(SoloSession session)
+    {
+        var status = CreateStatus(session);
+        if (status == _sentStatus)
+            return;
+        _sentStatus = status;
+        _bards[status.Cid] = status;
+        Send(new SoloMessage { Status = status });
+    }
+
+    private SoloBardStatus CreateStatus(SoloSession session)
+    {
+        var status = new SoloBardStatus { Cid = OwnCid, Skipped = _player.Skipped };
+        if (_preparation is not { } preparation)
+            return status;
+        if (preparation.Problem is { } problem)
+            return status with { State = SoloBardState.Problem, Problem = problem };
+        if (preparation.Notes == null)
+            return status with { State = SoloBardState.Loading };
+        if (preparation.Instrument == 0)
+            return status with { State = SoloBardState.Ready };
+        if (GetBusyReason() is { } busy)
+            return status with { State = SoloBardState.Problem, Problem = $"Busy: {busy}" };
+        if (!IsEquipped(preparation.Instrument))
+            return status with { State = SoloBardState.Problem, Problem = $"{InstrumentHelper.GetTrackName(preparation.Instrument)} not equipped" };
+
+        var alignment = GetAlignment(session, SyncClock.NowMs);
+        return status with
+        {
+            State = _player.IsPlaying ? SoloBardState.Playing : SoloBardState.Ready,
+            CorrectionMs = alignment.SessionStartMs != null && _anchor is { } anchor
+                ? (int)Math.Round(anchor.ReferenceMs - (anchor.ArrivalMs - anchor.StartMs))
+                : null,
+        };
+    }
+
+    private static bool IsEquipped(uint instrument)
+        => AgentPerformanceMode.IsInPerformanceMode && SoloSession.CanShareInstrument(PerformanceState.CurrentInstrument, instrument);
+
+    // ==================== Notes (ticker thread) ====================
+
+    private void OnDeviceTick()
+    {
+        var now = SyncClock.NowMs;
+        _player.Tick(now, _session is { } session ? GetAlignment(session, now) : default);
+    }
+
+    private SoloAlignment GetAlignment(SoloSession session, double now)
+    {
+        if (!session.Settings.Correct)
+            return new SoloAlignment(false);
+
+        // The anchor is good only for the send session it was measured on
+        if (_anchor is not { } anchor || _monitor.Grid.GetSessionStartMs(now) is not { } start || Math.Abs(start - anchor.StartMs) > SoloGridTracker.PacketPeriodMs / 2.0)
+            return new SoloAlignment(true);
+
+        return new SoloAlignment(true, start, SoloTiming.GetSlotShift(session.TimeZeroMs, anchor.ReferenceMs, anchor.ArrivalMs));
+    }
+
+    bool ISoloOutput.Press(in SoloNote note)
+        => IsEquipped(note.Instrument) && _device.PressKey(note.Key, InstrumentHelper.GetGuitarTone(note.Instrument));
+
+    void ISoloOutput.Release(int key) => _device.ReleaseKey(key);
+
+    private void OnPeersChanged() => _peersChanged = true;
+
+    public void Dispose()
+    {
+        _device.Ticked -= OnDeviceTick;
+        _monitor.PacketReceived -= _watch.Observe;
+        _peers.Changed -= OnPeersChanged;
+        if (_session != null)
+            _device.ReleaseHeldKey();
+        _state.IsActive = false;
+    }
+}

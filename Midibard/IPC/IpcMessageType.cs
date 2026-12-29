@@ -46,4 +46,5 @@ public enum IpcMessageType
 
     SoloSyncTest,
     SoloSyncTestDelays,
+    SoloSyncMessage,
 }

@@ -3,10 +3,13 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Dalamud.Interface.ImGuiNotification;
+
 using Melanchall.DryWetMidi.Interaction;
 
 using MidiBard.Control.SongFlow;
 using MidiBard.RemoteControl;
+using MidiBard.SoloSync;
 using MidiBard.Util.Lyrics;
 
 namespace MidiBard.Control.MidiControl;
@@ -24,6 +27,7 @@ internal class SongPlayer
     private readonly PlaylistManager _playlistManager;
     private readonly LyricsPlayer _lyrics;
     private readonly RemotePlaybackLifecycle _lifecycle;
+    private readonly SoloSyncState _soloSync;
 
     public SongPlayer(
         Configuration config,
@@ -31,7 +35,8 @@ internal class SongPlayer
         PlaylistNavigator navigator,
         PlaylistManager playlistManager,
         LyricsPlayer lyrics,
-        RemotePlaybackLifecycle lifecycle)
+        RemotePlaybackLifecycle lifecycle,
+        SoloSyncState soloSync)
     {
         _config = config;
         _navigator = navigator;
@@ -39,6 +44,7 @@ internal class SongPlayer
         _playlistManager = playlistManager;
         _lyrics = lyrics;
         _lifecycle = lifecycle;
+        _soloSync = soloSync;
     }
 
     public void Play()
@@ -80,6 +86,13 @@ internal class SongPlayer
     public void DoPlay(bool isEnsemble = false)
     {
         if (!_session.IsLoaded) return;
+
+        // Two players must not press keys on the same client. An ensemble comes first: Solo Sync stops for it.
+        if (_soloSync.IsActive && !isEnsemble)
+        {
+            DalamudApi.ShowNotification("This client is in a Solo Sync session: leave it to play normally.", NotificationType.Warning, 5000);
+            return;
+        }
 
         _postSongCts?.Cancel();
         _postSongCts?.Dispose();

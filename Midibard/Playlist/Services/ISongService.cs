@@ -32,6 +32,12 @@ public interface ISongService
     Task<bool> AddTagAsync(int songId, string tagName);
 
     /// <summary>
+    /// Add tags to many songs in a single DB operation.
+    /// </summary>
+    /// <returns>True if the tags were saved, false otherwise.</returns>
+    Task<bool> BulkAddTagsAsync(IEnumerable<(int SongId, string TagName)> songTags);
+
+    /// <summary>
     /// Remove a tag from a song by name.
     /// </summary>
     /// <returns>True if remove was successful, false otherwise.</returns>

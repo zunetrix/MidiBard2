@@ -297,6 +297,23 @@ public class SongRepositoryTests : IDisposable
         loaded!.Tags.ShouldNotContain(t => t.Name == "Jazz");
     }
 
+    // BulkAddTagsAsync
+
+    [Fact]
+    public async Task BulkAddTagsAsync_KeepsExistingTags_AndSharesOneTagPerName()
+    {
+        var first = await CreateAsync(@"C:\songs\bulk_tag_1.mid");
+        var second = await CreateAsync(@"C:\songs\bulk_tag_2.mid");
+        await _repo.AddTagAsync(first.Id, "Jazz");
+
+        await _repo.BulkAddTagsAsync([(first.Id, "jazz"), (first.Id, "Rock"), (second.Id, "ROCK"), (second.Id, "rock"), (9999, "Lost")]);
+
+        var loadedFirst = await _repo.GetSongByIdAsync(first.Id);
+        var loadedSecond = await _repo.GetSongByIdAsync(second.Id);
+        loadedFirst!.Tags.Select(t => t.Name).ShouldBe(["Jazz", "Rock"]);
+        loadedSecond!.Tags.ShouldHaveSingleItem().Id.ShouldBe(loadedFirst.Tags[1].Id);
+    }
+
     // BulkInsertSongsAsync
 
     [Fact]

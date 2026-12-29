@@ -173,6 +173,22 @@ public class LiteDbRepositorySessionTests : IDisposable
     }
 
     [Fact]
+    public async Task BulkAddTags_RaisesWrittenOnce_AndNotWhenNothingChanged()
+    {
+        ISongRepository repository = _session;
+        var first = await repository.CreateOrGetSongAsync("first.mid", "First", "", 0, TimeSpan.Zero);
+        var second = await repository.CreateOrGetSongAsync("second.mid", "Second", "", 0, TimeSpan.Zero);
+        var changes = new List<LibraryChange>();
+        _session.Written += changes.Add;
+        (int, string)[] tags = [(first.Id, "rock"), (first.Id, "live"), (second.Id, "Rock")];
+
+        (await repository.BulkAddTagsAsync(tags)).ShouldBe(2);
+        (await repository.BulkAddTagsAsync(tags)).ShouldBe(0);
+
+        changes.ShouldBe([LibraryChange.Songs]);
+    }
+
+    [Fact]
     public async Task RepositoryWrite_Failing_DoesNotRaiseWritten()
     {
         var raised = false;

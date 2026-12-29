@@ -331,6 +331,16 @@ public sealed class LiteDbRepositorySession :
     Task ISongRepository.RemoveTagsAsync(int songId, IEnumerable<string> tagNames) =>
         WithSongRepository(DatabaseOperationMode.Write, repository => repository.RemoveTagsAsync(songId, tagNames));
 
+    // a sync that finds every tag already set changes nothing: no library change, so no view reloads
+    async Task<int> ISongRepository.BulkAddTagsAsync(IEnumerable<(int SongId, string TagName)> songTags)
+    {
+        var updated = await ExecuteAsync(DatabaseOperationMode.Write,
+            database => new LiteDbSongRepository(database).BulkAddTagsAsync(songTags)).ConfigureAwait(false);
+        if (updated > 0)
+            NotifyWritten(LibraryChange.Songs);
+        return updated;
+    }
+
     Task<List<Song>> ISongRepository.BulkReplaceFilePathPrefixAsync(string oldPrefix, string newPrefix) =>
         WithSongRepository(DatabaseOperationMode.Read, repository => repository.BulkReplaceFilePathPrefixAsync(oldPrefix, newPrefix));
 

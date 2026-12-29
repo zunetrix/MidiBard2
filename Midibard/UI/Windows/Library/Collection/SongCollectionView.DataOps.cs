@@ -121,8 +121,9 @@ internal partial class SongCollectionView
         // 2. NOW apply tags - after BulkUpdate can no longer clobber them.
         if (pendingTagOps != null && pendingTagOps.Count > 0)
         {
-            foreach (var (songId, tagName) in pendingTagOps)
-                await _database.SongService.AddTagAsync(songId, tagName);
+            // One write for all of them: a write per tag reloads the library and the current playlist
+            // (here and on the IPC clients) every second until the last tag is saved.
+            await _database.SongService.BulkAddTagsAsync(pendingTagOps);
         }
 
         _ = LoadSongsAsync();

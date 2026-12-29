@@ -419,6 +419,59 @@ public class LiteDbSongRepository : ISongRepository
         });
     }
 
+    public Task<int> BulkAddTagsAsync(IEnumerable<(int SongId, string TagName)> songTags)
+    {
+        ArgumentNullException.ThrowIfNull(songTags);
+        var tagNamesBySong = songTags
+            .Where(st => st.SongId > 0 && !string.IsNullOrWhiteSpace(st.TagName))
+            .ToLookup(st => st.SongId, st => st.TagName);
+        if (tagNamesBySong.Count == 0)
+            return Task.FromResult(0);
+
+        return Task.Run(() =>
+        {
+            try
+            {
+                var songCollection = _database.GetCollection<Song>("songs");
+                var tagCollection = _database.GetCollection<Tag>("tags");
+                var tagsByName = new Dictionary<string, Tag>(StringComparer.OrdinalIgnoreCase);
+                var ids = tagNamesBySong.Select(g => g.Key).ToList();
+                var modified = new List<Song>();
+
+                foreach (var song in songCollection.Include(x => x.Tags).Find(x => ids.Contains(x.Id)).ToList())
+                {
+                    var updated = false;
+                    foreach (var tagName in tagNamesBySong[song.Id])
+                    {
+                        if (!tagsByName.TryGetValue(tagName, out var tag))
+                            tagsByName[tagName] = tag = CreateOrGetTag(tagCollection, tagName);
+
+                        if (song.Tags.Any(t => t.Id == tag.Id))
+                            continue;
+
+                        song.Tags.Add(tag);
+                        updated = true;
+                    }
+
+                    if (!updated) continue;
+                    song.UpdatedAt = DateTime.UtcNow;
+                    modified.Add(song);
+                }
+
+                if (modified.Count > 0)
+                    songCollection.Update(modified);
+
+                DalamudApi.PluginLog.Debug($"[LiteDbSongRepository] Added tags to {modified.Count} of {ids.Count} songs");
+                return modified.Count;
+            }
+            catch (Exception ex)
+            {
+                DalamudApi.PluginLog.Error(ex, "[LiteDbSongRepository] Error adding tags in bulk");
+                throw;
+            }
+        });
+    }
+
     public Task RemoveTagsAsync(int songId, IEnumerable<string> tagNames)
     {
         ArgumentNullException.ThrowIfNull(tagNames);

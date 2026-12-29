@@ -121,6 +121,20 @@ public class SongService : ISongService
         }
     }
 
+    public async Task<bool> BulkAddTagsAsync(IEnumerable<(int SongId, string TagName)> songTags)
+    {
+        try
+        {
+            await _songRepository.BulkAddTagsAsync(songTags);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DalamudApi.PluginLog.Error(ex, "[SongService] Error adding tags in bulk");
+            return false;
+        }
+    }
+
     public async Task<bool> RemoveTagAsync(int songId, string tagName)
     {
         if (string.IsNullOrWhiteSpace(tagName))

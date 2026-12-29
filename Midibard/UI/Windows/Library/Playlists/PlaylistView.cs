@@ -85,15 +85,23 @@ internal partial class PlaylistView : ILibraryView, IDisposable
         _isWindowOpen = isWindowOpen;
     }
 
+    /// <summary>
+    /// The window opened: loads the playlists. When they were loaded before, they stay on screen and are
+    /// refreshed in the background (changes made while the window was closed).
+    /// </summary>
+    public void Activate()
+    {
+        if (_playlists.Count > 0)
+            _libraryReload.Request();
+        else
+            _ = LoadPlaylistsAsync();
+    }
+
+    /// <summary>The window closed. The playlists are kept, so it opens again without waiting for the database.</summary>
     public void ResetState()
     {
-        _playlists.Clear();
-        _selectedPlaylist = null;
         _selectedSong = null;
         _selectedSongIndex = -1;
-        _songSearchIndexes.Clear();
-        _playlistSearchIndexes.Clear();
-        _playlistTotalDuration = TimeSpan.Zero;
     }
 
     /// <param name="showLoading">

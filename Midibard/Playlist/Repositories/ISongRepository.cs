@@ -73,6 +73,12 @@ public interface ISongRepository
     Task RemoveTagsAsync(int songId, IEnumerable<string> tagNames);
 
     /// <summary>
+    /// Add tags to many songs in a single DB operation (one library change instead of one per tag).
+    /// Tags that do not exist yet are created. Returns the number of songs that got a new tag.
+    /// </summary>
+    Task<int> BulkAddTagsAsync(IEnumerable<(int SongId, string TagName)> songTags);
+
+    /// <summary>
     /// Replace a file path prefix on all matching songs.
     /// Returns the songs with updated paths (not yet persisted).
     /// </summary>

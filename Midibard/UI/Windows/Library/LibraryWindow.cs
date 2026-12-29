@@ -73,16 +73,16 @@ internal sealed class LibraryWindow : ThemedWindow, IDisposable
         _mode = mode;
         // a closed window activates the view in OnOpen
         if (IsOpen && mode == LibraryMode.Collection)
-            _ = _collection.LoadSongsAsync();
+            _collection.Activate();
     }
 
     public override void OnOpen()
     {
         base.OnOpen();
         // the left panel always lists the playlists
-        _ = _playlists.LoadPlaylistsAsync();
+        _playlists.Activate();
         if (_mode == LibraryMode.Collection)
-            _ = _collection.LoadSongsAsync();
+            _collection.Activate();
     }
 
     public override void OnClose()

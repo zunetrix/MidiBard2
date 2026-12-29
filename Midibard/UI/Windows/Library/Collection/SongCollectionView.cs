@@ -91,11 +91,23 @@ internal partial class SongCollectionView : ILibraryView, IDisposable
         _ = LoadSongsAsync();
     }
 
+    /// <summary>
+    /// The view is shown: loads the songs. When they were loaded before, that list stays on screen and is
+    /// refreshed in the background (changes made while the view was hidden).
+    /// </summary>
+    public void Activate()
+    {
+        if (_songs.Count > 0)
+            _libraryReload.Request();
+        else
+            _ = LoadSongsAsync();
+    }
+
+    /// <summary>The window closed. The songs are kept, so it opens again without waiting for the database.</summary>
     public void ResetState()
     {
-        _songs.Clear();
-        _searchIndexes.Clear();
         _filter.Search = string.Empty;
+        Search();
     }
 
     /// <param name="showLoading">False for background reloads (library changes): the table stays on screen until the new data is in.</param>

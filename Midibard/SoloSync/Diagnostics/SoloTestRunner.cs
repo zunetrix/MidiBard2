@@ -14,6 +14,7 @@ using MidiBard.Control.MidiControl;
 using MidiBard.Ipc;
 using MidiBard.LiveInput;
 using MidiBard.Managers;
+using MidiBard.Structs;
 
 namespace MidiBard.SoloSync.Diagnostics;
 
@@ -34,6 +35,12 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
     /// <summary>A hit this late (the game froze) is skipped, so it does not disturb the next ones.</summary>
     private const double MaxLateMs = 100;
 
+    /// <summary>Wait after the first arrival of a burst for the late ones (400 ms was seen), before sending the delays.</summary>
+    private const double AnchorWaitMs = 550;
+
+    private const int ProbeKey = 12;
+    private const int GuitarToneCount = 5;
+
     private readonly BardPlayDevice _device;
     private readonly PlaybackSession _session;
     private readonly EnsembleTiming _timing;
@@ -41,6 +48,7 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
     private readonly SoloSyncMonitor _monitor;
     private readonly IpcProvider _ipc;
 
+    private readonly SoloAnchorTracker _anchors = new();
     private volatile Run? _run;
     private (string Folder, double AtMs)? _pendingReport;
 
@@ -48,7 +56,15 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
     {
         public SoloTestPlan Plan { get; } = plan;
         public bool IsStarter { get; } = isStarter;
-        public Queue<(double TimeMs, bool Down)> Keys { get; } = plays ? new(plan.KeyEvents()) : new();
+        public Queue<SoloTestAction> Actions { get; } = plays ? new(plan.Actions()) : new();
+
+        /// <summary>Last burst whose delays the listener sent.</summary>
+        public int SentBurst { get; set; } = -1;
+
+        /// <summary>This performer's delay, and the burst it is for.</summary>
+        public (int Burst, int Ms) Delay { get; set; } = (-1, 0);
+
+        public int? OriginalTone { get; set; }
     }
 
     public SoloTestRunner(BardPlayDevice device, PlaybackSession session, EnsembleTiming timing, LiveSessionState live, SoloSyncMonitor monitor, IpcProvider ipc)
@@ -60,6 +76,7 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
         _monitor = monitor;
         _ipc = ipc;
         _device.Ticked += OnDeviceTick;
+        _monitor.PacketReceived += _anchors.Observe;
     }
 
     public static string RootFolder => Path.Combine(DalamudApi.PluginInterface.ConfigDirectory.FullName, "SoloSync");
@@ -74,14 +91,16 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
     private bool IsBusy => _timing.IsRunning || _live.IsActive || _session.Current?.IsRunning == true;
 
     /// <summary>Starts the test on every local client. Returns why it can't start, or null.</summary>
-    public string? Start(int bursts)
+    public string? Start(SoloTestMode mode, int bursts)
     {
         if (_run != null || _monitor.IsRecording)
             return "A test or a recording is already running.";
         if (IsBusy)
             return "Stop the song, the ensemble or the live input first.";
+        if (mode == SoloTestMode.Anchor && AgentPerformanceMode.IsInPerformanceMode)
+            return "Start this test on the client that only listens: it measures the others.";
 
-        var plan = new SoloTestPlan { Folder = NewFolder(), StartAtMs = SyncClock.NowMs + StartDelayMs, Bursts = bursts };
+        var plan = new SoloTestPlan { Mode = mode, Folder = NewFolder(), StartAtMs = SyncClock.NowMs + StartDelayMs, Bursts = bursts };
         Report = "";
         ReportFolder = null;
         _pendingReport = null;
@@ -117,6 +136,18 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
         Begin(plan, isStarter: false);
     }
 
+    /// <summary>The listener measured a burst: this client waits as long as it says.</summary>
+    public void ApplyRemoteDelays(SoloTestDelays delays)
+    {
+        if (_run is not { } run || run.Plan.Folder != delays.Folder || !delays.DelaysMs.TryGetValue(_monitor.LocalEntityId, out var ms))
+            return;
+
+        ms = Math.Clamp(ms, 0, SoloAnchorTracker.MaxDelayMs);
+        lock (run)
+            run.Delay = (delays.Burst, ms);
+        _monitor.Note(SoloEventKind.Delay, ms);
+    }
+
     /// <summary>Stops a recording made by hand and saves it.</summary>
     public void StopAndSave()
     {
@@ -143,10 +174,16 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
                     recordings.Add(SoloRecordingFile.Read(reader));
                 }
 
-                var report = recordings.Count == 0 ? "No recordings in this folder." : SoloRecordingAnalyzer.Analyze(recordings).ToString();
-                if (recordings.Count > 0)
-                    File.WriteAllText(Path.Combine(folder, "report.txt"), report);
-                Report = report;
+                if (recordings.Count == 0)
+                {
+                    Report = "No recordings in this folder.";
+                    return;
+                }
+
+                var report = SoloRecordingAnalyzer.Analyze(recordings);
+                File.WriteAllText(Path.Combine(folder, "report.txt"), report.ToString());
+                File.WriteAllText(Path.Combine(folder, "report-details.txt"), report.ToDetailedString());
+                Report = report.ToString();
             }
             catch (Exception e)
             {
@@ -159,9 +196,13 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
     public void Tick(IFramework framework)
     {
         var now = SyncClock.NowMs;
+        if (_run is { IsStarter: true, Plan.Mode: SoloTestMode.Anchor } anchored)
+            SendDelays(anchored, now);
+
         if (_run is { } run && now > run.Plan.EndAtMs + TailMs)
         {
             _run = null;
+            RestoreTone(run);
             if (_monitor.StopRecording() is { } recording)
                 Save(recording, run.Plan.Folder);
             if (run.IsStarter)
@@ -175,19 +216,34 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
         }
     }
 
+    // Once per burst, when the late performers had time to arrive
+    private void SendDelays(Run run, double now)
+    {
+        var (burst, startMs) = run.Plan.BurstAt(now);
+        if (burst < 0 || burst >= run.Plan.Bursts || burst == run.SentBurst)
+            return;
+        if (_anchors.FirstArrivalSince(startMs) is not { } first || now < first + AnchorWaitMs)
+            return;
+
+        run.SentBurst = burst;
+        _ipc.SoloTestDelays(new SoloTestDelays { Folder = run.Plan.Folder, Burst = burst, DelaysMs = _anchors.GetDelays(startMs) });
+    }
+
     private static string NewFolder() => Path.Combine(RootFolder, DateTime.Now.ToString("yyyyMMdd-HHmmss"));
 
     private void Begin(SoloTestPlan plan, bool isStarter)
     {
+        _anchors.Reset();
         _monitor.StartRecording();
         _run = new Run(plan, isStarter, plays: !IsBusy);
     }
 
     private void CancelLocal()
     {
-        if (_run == null)
+        if (_run is not { } run)
             return;
         _run = null;
+        RestoreTone(run);
         _monitor.StopRecording();
         _device.ReleaseHeldKey();
     }
@@ -204,28 +260,77 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
         }
     });
 
-    // About every millisecond, on the ticker thread: the only reader of the run's keys
+    // About every millisecond, on the ticker thread: the only reader of the run's actions
     private void OnDeviceTick()
     {
         if (_run is not { } run)
             return;
 
-        while (run.Keys.TryPeek(out var key) && SyncClock.NowMs is var now && now >= key.TimeMs)
+        while (run.Actions.TryPeek(out var action))
         {
-            run.Keys.Dequeue();
-            if (key.Down && now - key.TimeMs > MaxLateMs)
-                continue;
+            var late = SyncClock.NowMs - action.TimeMs - DelayOf(run, action);
+            if (late < 0)
+                return;
 
-            var note = (SevenBitNumber)run.Plan.MidiNote;
-            NoteEvent midiEvent = key.Down ? new NoteOnEvent(note, (SevenBitNumber)100) : new NoteOffEvent(note, (SevenBitNumber)0);
-            // Does nothing on a client without an instrument: that one only listens
-            _device.SendEventWithMetadata(midiEvent, new BardPlayDevice.LiveInputMetaData(0));
+            run.Actions.Dequeue();
+            if (late <= MaxLateMs || action.Kind == SoloTestActionKind.KeyUp)
+                Do(run, action);
         }
+    }
+
+    private static int DelayOf(Run run, SoloTestAction action)
+    {
+        if (run.Plan.Mode != SoloTestMode.Anchor || action.Hit < SoloTestPlan.FirstCorrectedHit)
+            return 0;
+        lock (run)
+            return run.Delay.Burst == action.Burst ? run.Delay.Ms : 0;
+    }
+
+    private void Do(Run run, SoloTestAction action)
+    {
+        if (action.Kind == SoloTestActionKind.Probe)
+        {
+            if (AgentPerformanceMode.IsInPerformanceMode && TryProbe(run, action.Probe))
+                _monitor.Note(SoloEventKind.Probe, (int)action.Goal, action.Probe.ToString());
+            return;
+        }
+
+        var note = (SevenBitNumber)run.Plan.MidiNote;
+        NoteEvent midiEvent = action.Kind == SoloTestActionKind.KeyDown
+            ? new NoteOnEvent(note, (SevenBitNumber)100)
+            : new NoteOffEvent(note, (SevenBitNumber)0);
+        // Does nothing on a client without an instrument: that one only listens
+        _device.SendEventWithMetadata(midiEvent, new BardPlayDevice.LiveInputMetaData(0));
+    }
+
+    /// <summary>False when this client can't try it.</summary>
+    private static bool TryProbe(Run run, SoloProbe probe)
+    {
+        switch (probe)
+        {
+            case SoloProbe.None:
+                return true;
+            case SoloProbe.Release:
+                return Playlib.ReleaseKey(ProbeKey);
+            case SoloProbe.GuitarTone when PerformanceState.PlayingGuitar:
+                var tone = AgentPerformanceMode.CurrentGroupTone;
+                run.OriginalTone ??= tone;
+                return Playlib.GuitarSwitchTone(tone == run.OriginalTone ? (tone + 1) % GuitarToneCount : run.OriginalTone.Value);
+            default:
+                return false;
+        }
+    }
+
+    private static void RestoreTone(Run run)
+    {
+        if (run.OriginalTone is { } tone && AgentPerformanceMode.IsInPerformanceMode && PerformanceState.PlayingGuitar)
+            Playlib.GuitarSwitchTone(tone);
     }
 
     public void Dispose()
     {
         _device.Ticked -= OnDeviceTick;
+        _monitor.PacketReceived -= _anchors.Observe;
         _run = null;
     }
 }

@@ -17,6 +17,10 @@ internal enum SoloEventKind
     Sound,
     /// <summary>Position of a performer, to tell whose sound was played.</summary>
     Actor,
+    /// <summary>A silent event was tried: <see cref="SoloEvent.Text"/> is the probe, <see cref="SoloEvent.Key"/> its goal.</summary>
+    Probe,
+    /// <summary>This client delays its notes by <see cref="SoloEvent.Key"/> ms for the rest of the burst.</summary>
+    Delay,
 }
 
 /// <summary>One observation, in <see cref="SyncClock"/> time of the client that made it.</summary>

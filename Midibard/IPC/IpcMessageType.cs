@@ -45,4 +45,5 @@ public enum IpcMessageType
     LoadTempPlayback,
 
     SoloSyncTest,
+    SoloSyncTestDelays,
 }

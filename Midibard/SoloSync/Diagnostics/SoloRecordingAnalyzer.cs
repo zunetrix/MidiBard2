@@ -54,7 +54,23 @@ internal sealed record SoloTransitResult(string Performer, string Observer, bool
 /// <see cref="BurstMedians"/> has one value per burst: a burst is one send session, with one slot grid.
 /// </summary>
 internal sealed record SoloPairResult(
-    string A, string B, SoloStage Stage, string Observer, SoloStats Difference, IReadOnlyList<double> BurstMedians);
+    string A, string B, SoloStage Stage, string Observer, SoloStats Difference, IReadOnlyList<double> BurstMedians)
+{
+    /// <summary>Each difference, with the place of its hit in the burst.</summary>
+    public IReadOnlyList<(int Hit, double Ms)> Hits { get; init; } = [];
+}
+
+/// <summary>What one listener heard: how far apart the performers were, two by two.</summary>
+internal sealed record SoloHeardResult(string Listener, string Hits, IReadOnlyList<double> Distances)
+{
+    public double Within(double ms) => Distances.Count == 0 ? 0 : 100.0 * Distances.Count(d => d <= ms) / Distances.Count;
+}
+
+/// <summary>A performer that sounded clearly after the first one in a burst.</summary>
+internal sealed record SoloLateResult(string Listener, int Burst, string Performer, double Ms);
+
+/// <summary>What a silent event did for one performer.</summary>
+internal sealed record SoloProbeResult(string Performer, string Probe, int Opened, int OpenTries, bool? KeptOpen, int Sounds);
 
 internal sealed record SoloReport(
     IReadOnlyList<SoloSendResult> Sends,
@@ -62,10 +78,54 @@ internal sealed record SoloReport(
     IReadOnlyList<SoloPairResult> Pairs,
     int UnattributedSounds)
 {
+    public IReadOnlyList<SoloHeardResult> Heard { get; init; } = [];
+    public IReadOnlyList<SoloLateResult> Late { get; init; } = [];
+    public IReadOnlyList<SoloProbeResult> Probes { get; init; } = [];
+
+    /// <summary>The short report.</summary>
     public override string ToString()
     {
         var text = new StringBuilder();
         text.AppendLine("Solo sync report (ms)");
+        if (Probes.Count > 0)
+        {
+            AppendProbes(text);
+            return text.ToString();
+        }
+
+        text.AppendLine().AppendLine("Distance between performers, two by two, as heard by");
+        foreach (var h in Heard)
+        {
+            var stats = SoloStats.From(h.Distances);
+            text.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"  {h.Listener,-20} {h.Hits,-22} within 25: {h.Within(25),3:0}%  within 50: {h.Within(50),3:0}%  p95 {stats.P95,4:0}  max {(h.Distances.Count == 0 ? 0 : h.Distances.Max()),4:0}"));
+        }
+
+        text.AppendLine().AppendLine("Late performers, per burst");
+        if (Late.Count == 0)
+            text.AppendLine("  none");
+        foreach (var burst in Late.GroupBy(l => (l.Listener, l.Burst)))
+            text.AppendLine($"  {burst.Key.Listener}, burst {burst.Key.Burst}: {string.Join(", ", burst.Select(l => string.Create(CultureInfo.InvariantCulture, $"{l.Performer} +{l.Ms:0}")))}");
+
+        text.AppendLine().AppendLine($"Keys not sent: {Sends.Sum(s => s.KeysNotSent)}   packets not matched: {Transits.Sum(t => t.Lost)}   sounds without a clear performer: {UnattributedSounds}");
+        return text.ToString();
+    }
+
+    private void AppendProbes(StringBuilder text)
+    {
+        text.AppendLine().AppendLine("Silent events (good: opens and keeps the session, with no sound)");
+        foreach (var p in Probes)
+        {
+            var opened = p.OpenTries == 0 ? "-" : $"{p.Opened} of {p.OpenTries}";
+            var kept = p.KeptOpen switch { true => "yes", false => "no", null => "-" };
+            text.AppendLine($"  {p.Performer,-20} {p.Probe,-11} opens: {opened,-7} keeps open: {kept,-4} extra sounds: {p.Sounds}");
+        }
+    }
+
+    /// <summary>Every stage of every pair.</summary>
+    public string ToDetailedString()
+    {
+        var text = new StringBuilder(ToString());
 
         text.AppendLine().AppendLine("Key press to its slot in the sent packet");
         foreach (var s in Sends)
@@ -87,7 +147,6 @@ internal sealed record SoloReport(
             }
         }
 
-        text.AppendLine().AppendLine($"Sounds without a clear performer: {UnattributedSounds}");
         return text.ToString();
     }
 }
@@ -150,6 +209,14 @@ internal static class SoloRecordingAnalyzer
             }
         }
 
+        // A performer plays its own notes at once and the others over a second later: only the others are compared
+        var corrected = recordings.Any(r => r.Events.Any(e => e.Kind == SoloEventKind.Delay));
+        var listeners = recordings.Where(r => !performers.Contains(r)).ToList();
+        if (listeners.Count == 0)
+            listeners = recordings.ToList();
+
+        var late = new List<SoloLateResult>();
+        var allSounds = new Dictionary<SoloRecording, Dictionary<uint, List<Onset>>>();
         var unattributed = 0;
         foreach (var observer in recordings)
         {
@@ -160,10 +227,83 @@ internal static class SoloRecordingAnalyzer
 
             var sounds = SoundOnsets(observer, out var unknown);
             unattributed += unknown;
+            allSounds[observer] = new(sounds);
+            sounds.Remove(observer.EntityId);
+            if (listeners.Contains(observer))
+                late.AddRange(FindLate(observer.Name, sounds, corrected, Name));
             AddPairs(pairs, sounds, SoloStage.Sound, observer.Name, Name);
         }
 
-        return new SoloReport(sends, transits, pairs, unattributed);
+        return new SoloReport(sends, transits, pairs, unattributed)
+        {
+            Heard = listeners.SelectMany(l => Heard(l.Name, pairs, corrected)).ToList(),
+            Late = late,
+            Probes = performers.SelectMany(p => AnalyzeProbes(p, allSounds)).ToList(),
+        };
+    }
+
+    private static IEnumerable<SoloHeardResult> Heard(string listener, List<SoloPairResult> pairs, bool corrected)
+    {
+        var hits = pairs.Where(p => p.Stage == SoloStage.Sound && p.Observer == listener).SelectMany(p => p.Hits).ToList();
+        if (!corrected)
+            return [new SoloHeardResult(listener, "", hits.Select(h => Math.Abs(h.Ms)).ToList())];
+
+        return
+        [
+            new SoloHeardResult(listener, "before the correction", hits.Where(h => h.Hit < SoloTestPlan.FirstCorrectedHit).Select(h => Math.Abs(h.Ms)).ToList()),
+            new SoloHeardResult(listener, "corrected", hits.Where(h => h.Hit >= SoloTestPlan.FirstCorrectedHit).Select(h => Math.Abs(h.Ms)).ToList()),
+        ];
+    }
+
+    private static IEnumerable<SoloLateResult> FindLate(string listener, Dictionary<uint, List<Onset>> sounds, bool corrected, Func<uint, string> name)
+    {
+        var bursts = Bursts(sounds.Values.SelectMany(o => o));
+        for (var i = 0; i < bursts.Count; i++)
+        {
+            var (start, end) = (bursts[i][0], bursts[i][^1]);
+            var medians = sounds
+                .Select(s => (s.Key, Times: s.Value.Select(o => o.TimeMs).Where(t => t >= start && t <= end).Skip(corrected ? SoloTestPlan.FirstCorrectedHit : 0).ToList()))
+                .Where(s => s.Times.Count > 0)
+                .Select(s => (s.Key, Ms: SoloStats.From(s.Times).P50))
+                .ToList();
+            if (medians.Count == 0)
+                continue;
+
+            var first = medians.Min(m => m.Ms);
+            foreach (var (id, ms) in medians.Where(m => m.Ms - first > SoloPacket.SlotMs).OrderBy(m => m.Ms))
+                yield return new SoloLateResult(listener, i + 1, name(id), ms - first);
+        }
+    }
+
+    private static IEnumerable<SoloProbeResult> AnalyzeProbes(SoloRecording performer, Dictionary<SoloRecording, Dictionary<uint, List<Onset>>> sounds)
+    {
+        var sent = performer.Events.Where(e => e.Kind == SoloEventKind.Sent).Select(e => e.TimeMs).ToList();
+        // Others on the same clock; the performer itself would not hear what only the server plays back
+        var heard = sounds.Where(s => s.Key != performer && s.Key.Machine == performer.Machine)
+            .Select(s => s.Value.GetValueOrDefault(performer.EntityId, []))
+            .ToList();
+        int MaxHeard(double from, double to) => heard.Count == 0 ? 0 : heard.Max(h => h.Count(o => o.TimeMs >= from && o.TimeMs <= to));
+
+        foreach (var probe in performer.Events.Where(e => e.Kind == SoloEventKind.Probe).GroupBy(e => e.Text))
+        {
+            var opens = probe.Where(e => e.Key == (int)SoloProbeGoal.Open).Select(e => e.TimeMs).ToList();
+            var keeps = probe.Where(e => e.Key == (int)SoloProbeGoal.Keep).Select(e => e.TimeMs).ToList();
+            var opened = opens.Count(t => sent.Any(s => s >= t && s <= t + MaxKeyToPacketMs));
+            var extra = opens.Sum(t => MaxHeard(t, t + SoloTestPlan.OpenSpacingMs - 1));
+
+            bool? kept = null;
+            if (keeps.Count > 0)
+            {
+                var (from, to) = (keeps[0], keeps[^1]);
+                var times = sent.Where(s => s > from && s < to).Prepend(from).Append(to).ToList();
+                kept = times.Zip(times.Skip(1), (a, b) => b - a).Max() <= SoloGridTracker.SessionGapMs;
+                // The notes around the probes are heard too
+                var before = from - SoloTestPlan.KeepSpacingMs;
+                extra += Math.Max(0, MaxHeard(before, to + SoloTestPlan.KeepSpacingMs + MaxTransitMs) - 2);
+            }
+
+            yield return new SoloProbeResult(performer.Name, probe.Key, opened, opens.Count, kept, extra);
+        }
     }
 
     private static Dictionary<uint, string> Names(IEnumerable<SoloRecording> recordings)
@@ -307,7 +447,7 @@ internal static class SoloRecordingAnalyzer
     private static void AddPair(List<SoloPairResult> pairs, string a, string b, SoloStage stage, string observer, List<Onset> onsetsA, List<Onset> onsetsB)
     {
         var burstsB = Bursts(onsetsB);
-        var all = new List<double>();
+        var all = new List<(int Hit, double Ms)>();
         var medians = new List<double>();
         foreach (var burst in Bursts(onsetsA))
         {
@@ -316,25 +456,26 @@ internal static class SoloRecordingAnalyzer
                 continue;
 
             var differences = burst.Count == other.Count
-                ? burst.Select((time, i) => other[i] - time).ToList()
+                ? burst.Select((time, i) => (Hit: i, Ms: other[i] - time)).ToList()
                 : NearestDifferences(burst, other);
             if (differences.Count == 0)
                 continue;
 
             all.AddRange(differences);
-            medians.Add(SoloStats.From(differences).P50);
+            medians.Add(SoloStats.From(differences.Select(d => d.Ms)).P50);
         }
 
         if (all.Count > 0)
-            pairs.Add(new SoloPairResult(a, b, stage, observer, SoloStats.From(all), medians));
+            pairs.Add(new SoloPairResult(a, b, stage, observer, SoloStats.From(all.Select(d => d.Ms)), medians) { Hits = all });
     }
 
     /// <summary>One of the two lost notes: only hits that are each other's closest are compared.</summary>
-    private static List<double> NearestDifferences(List<double> a, List<double> b) => (
-        from time in a
+    private static List<(int Hit, double Ms)> NearestDifferences(List<double> a, List<double> b) => (
+        from hit in Enumerable.Range(0, a.Count)
+        let time = a[hit]
         let closest = b.MinBy(t => Math.Abs(t - time))
         where Math.Abs(closest - time) <= NearestHitMs && a.MinBy(t => Math.Abs(t - closest)) == time
-        select closest - time).ToList();
+        select (hit, closest - time)).ToList();
 
     private static List<List<double>> Bursts(IEnumerable<Onset> onsets)
     {

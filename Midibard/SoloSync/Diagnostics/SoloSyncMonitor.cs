@@ -69,6 +69,12 @@ internal sealed unsafe class SoloSyncMonitor : IFrameworkTickable, IDisposable
     /// <summary>Slot grid of this client's current send session.</summary>
     public SoloGridTracker Grid { get; } = new();
 
+    /// <summary>A solo packet arrived: performer and time. Raised on the game's thread, while observing or recording.</summary>
+    public event Action<uint, double>? PacketReceived;
+
+    /// <summary>This client's entity; 0 until the first tick of an observation.</summary>
+    public uint LocalEntityId => _localEntityId;
+
     /// <summary>Why something is not observed, or null.</summary>
     public string? Problem { get; private set; }
 
@@ -126,6 +132,13 @@ internal sealed unsafe class SoloSyncMonitor : IFrameworkTickable, IDisposable
         Directory.CreateDirectory(folder);
         using var writer = new StreamWriter(Path.Combine(folder, $"{recording.Machine}-{recording.EntityId:X}{SoloRecordingFile.Extension}"));
         SoloRecordingFile.Write(writer, recording);
+    }
+
+    /// <summary>Adds what a test did on this client to the events.</summary>
+    public void Note(SoloEventKind kind, int key, string text = "")
+    {
+        if (_active)
+            Add(new SoloEvent(SyncClock.NowMs, kind) { Source = _localEntityId, Key = key, Text = text });
     }
 
     /// <summary>The last events, oldest first.</summary>
@@ -252,7 +265,9 @@ internal sealed unsafe class SoloSyncMonitor : IFrameworkTickable, IDisposable
     {
         try
         {
-            AddPacket(SyncClock.NowMs, SoloEventKind.Received, sourceId, data + ReceiveNotesOffset);
+            var now = SyncClock.NowMs;
+            AddPacket(now, SoloEventKind.Received, sourceId, data + ReceiveNotesOffset);
+            PacketReceived?.Invoke(sourceId, now);
         }
         catch (Exception e)
         {

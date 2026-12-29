@@ -23,6 +23,14 @@ internal sealed partial class NetworkDebugWidget
 
     private bool _soloAutoScroll = true;
     private int _soloBursts = 10;
+    private SoloTestMode _soloMode;
+
+    private static readonly (string Name, string Help)[] SoloModes =
+    [
+        ("Sync", "Everyone presses at the same instant."),
+        ("Sync with correction", "The client that only listens measures who arrives late in each burst, and the others wait for them.\nThe first two hits of each burst stay uncorrected, to compare. Start it on the listener."),
+        ("Silent events", "Looks for an event that opens the send session, or keeps it open, without a sound:\nreleasing a key that is not pressed and, on guitars, changing the tone."),
+    ];
     private string? _soloTestError;
 
     private void DrawSoloTab()
@@ -54,19 +62,38 @@ internal sealed partial class NetworkDebugWidget
             return;
         }
 
-        if (ImGui.Button("Run sync test##SoloTestStart"))
-            _soloTestError = SoloTest.Start(_soloBursts);
+        ImGui.SetNextItemWidth(170 * ImGuiHelpers.GlobalScale);
+        using (var combo = ImRaii.Combo("##SoloTestMode", SoloModes[(int)_soloMode].Name))
+        {
+            if (combo)
+            {
+                for (var i = 0; i < SoloModes.Length; i++)
+                {
+                    if (ImGui.Selectable(SoloModes[i].Name, i == (int)_soloMode))
+                        _soloMode = (SoloTestMode)i;
+                    ImUi.ToolTip(SoloModes[i].Help);
+                }
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Run test##SoloTestStart"))
+            _soloTestError = SoloTest.Start(_soloMode, _soloBursts);
         ImUi.ToolTip(
             "Every local client holding an instrument plays the same hits at the same instant, for everyone around to hear.\n" +
             "All local clients record; at the end this one makes the report.\n\n" +
             "Use at least two performers and one client without an instrument, standing 2 yalms or more apart.\n" +
             "Client sync must be on. Stop any song first.");
 
+        if (_soloMode != SoloTestMode.Silent)
+        {
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(120 * ImGuiHelpers.GlobalScale);
+            ImGui.SliderInt("bursts##SoloTestBursts", ref _soloBursts, 2, 20);
+        }
+
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(120 * ImGuiHelpers.GlobalScale);
-        ImGui.SliderInt("bursts##SoloTestBursts", ref _soloBursts, 2, 20);
-        ImGui.SameLine();
-        var length = new SoloTestPlan { Bursts = _soloBursts }.EndAtMs / 1000;
+        var length = new SoloTestPlan { Mode = _soloMode, Bursts = _soloBursts }.EndAtMs / 1000;
         ImGui.TextDisabled($"about {length:0} s");
 
         if (!Config.SyncClients)
@@ -187,7 +214,13 @@ internal sealed partial class NetworkDebugWidget
             if (e.Notes.Length > 0)
                 DrawNoteBar(e.Notes, e.Tones);
             else
-                ImGui.TextUnformatted(e.Kind == SoloEventKind.Sound ? $"{e.Text.Split('/').Last()}  note {e.Key}" : $"key {e.Key}");
+                ImGui.TextUnformatted(e.Kind switch
+                {
+                    SoloEventKind.Sound => $"{e.Text.Split('/').Last()}  note {e.Key}",
+                    SoloEventKind.Probe => e.Text,
+                    SoloEventKind.Delay => $"{e.Key} ms",
+                    _ => $"key {e.Key}",
+                });
         }
 
         if (_soloAutoScroll && ImGui.GetScrollY() >= ImGui.GetScrollMaxY() - 4)

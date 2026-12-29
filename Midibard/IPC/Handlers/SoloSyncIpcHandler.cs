@@ -15,4 +15,12 @@ internal sealed partial class SoloSyncIpcHandler : IIpcHandler
         if (plan != null)
             _runner.ApplyRemote(plan);
     }
+
+    [IpcHandle(IpcMessageType.SoloSyncTestDelays)]
+    private void HandleSoloTestDelays(IpcMessage message)
+    {
+        var delays = message.StringData[0].JsonDeserialize<SoloTestDelays>();
+        if (delays != null)
+            _runner.ApplyRemoteDelays(delays);
+    }
 }

@@ -11,7 +11,7 @@ public class SoloRecordingAnalyzerTests
     private static SoloRecording Performer(uint id, int[] phases, string machine = "PC1", double clockMs = 0)
     {
         var events = new List<SoloEvent>();
-        var downs = Plan.KeyEvents().Where(k => k.Down).Select(k => k.TimeMs).ToList();
+        var downs = Plan.Actions().Where(k => k.Kind == SoloTestActionKind.KeyDown).Select(k => k.TimeMs).ToList();
         for (var burst = 0; burst < Plan.Bursts; burst++)
         {
             var hits = downs.Skip(burst * Plan.HitsPerBurst).Take(Plan.HitsPerBurst).ToList();
@@ -106,6 +106,72 @@ public class SoloRecordingAnalyzerTests
         report.UnattributedSounds.ShouldBe(2);
     }
 
+    private static SoloEvent At(uint id) => new(0, SoloEventKind.Actor) { Source = id, Text = $"Bard {id}", X = id * 4 };
+    private static SoloEvent Heard(double time, uint id) => new(time, SoloEventKind.Sound) { Text = "sound/instruments/047harp.scd", X = id * 4 };
+
+    [Fact]
+    public void ShortReport_NamesTheLatePerformer_AndLeavesOutOwnNotes()
+    {
+        var a = Performer(1, [0, 0, 0, 0]);
+        var b = Performer(2, [0, 0, 0, 0]);
+        var downs = Plan.Actions().Where(k => k.Kind == SoloTestActionKind.KeyDown).ToList();
+        var listener = Listener([At(1), At(2), .. downs.SelectMany(k => new[]
+        {
+            Heard(k.TimeMs + 1700, 1), Heard(k.TimeMs + 1700 + (k.Burst == 1 ? 200 : 0), 2),
+        })]);
+        a = a with { Events = [At(1), At(2), .. a.Events, .. downs.SelectMany(k => new[] { Heard(k.TimeMs, 1), Heard(k.TimeMs + 1700, 2) })] };
+
+        var report = SoloRecordingAnalyzer.Analyze([a, b, listener]);
+
+        report.Heard.Single().Listener.ShouldBe("Listener");
+        report.Heard.Single().Within(50).ShouldBe(75);
+        report.Late.Single().ShouldBe(new SoloLateResult("Listener", 2, "Bard 2", 200));
+        report.Pairs.ShouldNotContain(p => p.Stage == SoloStage.Sound && p.Observer == "Bard 1");
+        report.ToString().ShouldContain("Bard 2 +200");
+    }
+
+    [Fact]
+    public void CorrectedTest_ComparesTheHitsBeforeAndAfter()
+    {
+        var a = Performer(1, [0, 0, 0, 0]);
+        var b = Performer(2, [0, 0, 0, 0]);
+        a = a with { Events = [.. a.Events, new SoloEvent(101_300, SoloEventKind.Delay) { Key = 200 }] };
+        var downs = Plan.Actions().Where(k => k.Kind == SoloTestActionKind.KeyDown).ToList();
+        var listener = Listener([At(1), At(2), .. downs.SelectMany(k => new[]
+        {
+            Heard(k.TimeMs + 1700 + (k.Hit >= SoloTestPlan.FirstCorrectedHit ? 200 : 0), 1), Heard(k.TimeMs + 1900, 2),
+        })]);
+
+        var report = SoloRecordingAnalyzer.Analyze([a, b, listener]);
+
+        report.Heard.Select(h => h.Within(50)).ShouldBe([0, 100]);
+        report.Late.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void SilentEvents(bool works, bool audible)
+    {
+        var plan = new SoloTestPlan { Mode = SoloTestMode.Silent, StartAtMs = 10_000 };
+        var release = plan.Actions().Where(a => a.Probe == SoloProbe.Release).ToList();
+        var notes = plan.Actions().Where(a => a.Kind == SoloTestActionKind.KeyDown).Select(a => a.TimeMs).ToList();
+
+        var events = new List<SoloEvent> { At(1) };
+        events.AddRange(notes.Select(t => new SoloEvent(t, SoloEventKind.KeyDown) { Source = 1, Key = Key }));
+        events.AddRange(release.Select(a => new SoloEvent(a.TimeMs, SoloEventKind.Probe) { Source = 1, Text = "Release", Key = (int)a.Goal }));
+        events.AddRange((works ? notes.Concat(release.SelectMany(a => new[] { a.TimeMs, a.TimeMs + 500 })) : notes)
+            .Select(t => new SoloEvent(t + 450, SoloEventKind.Sent) { Source = 1, Notes = [0xFE], Tones = [0] }));
+        var performer = new SoloRecording("PC1", 1, "Bard 1", events.OrderBy(e => e.TimeMs).ToList());
+        var listener = Listener([At(1), .. notes.Select(t => Heard(t + 1700, 1)),
+            .. audible ? release.Where(a => a.Goal == SoloProbeGoal.Open).Select(a => Heard(a.TimeMs + 1700, 1)) : []]);
+
+        var probe = SoloRecordingAnalyzer.Analyze([performer, listener]).Probes.Single();
+
+        probe.ShouldBe(new SoloProbeResult("Bard 1", "Release", works ? 3 : 0, 3, works, audible ? 3 : 0));
+    }
+
     [Fact]
     public void ALostNoteDoesNotShiftTheOthers()
     {
@@ -153,7 +219,7 @@ public class SoloRecordingAnalyzerTests
     [Fact]
     public void PlanRestsLongEnoughToCloseTheSendSession()
     {
-        var keys = Plan.KeyEvents().ToList();
+        var keys = Plan.Actions().ToList();
 
         keys.Count.ShouldBe(4 * 8 * 2);
         keys.Select(k => k.TimeMs).ShouldBeInOrder();

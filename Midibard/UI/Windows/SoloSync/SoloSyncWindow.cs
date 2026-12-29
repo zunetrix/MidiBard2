@@ -180,7 +180,7 @@ internal sealed class SoloSyncWindow : ThemedWindow
             var correct = settings.Correct;
             ImGui.SameLine();
             if (ImGui.Checkbox("Correct delays##SoloCorrect", ref correct))
-                _solo.SetOptions(correct, settings.Compensate);
+                _solo.SetOptions(settings with { Correct = correct });
             ImUi.ToolTip("The game delays each bard by a different amount, drawn again after every rest of about 3 s.\n" +
                          "The clients measure it and each bard makes up for its own. It takes about 1 s after the bard's first note.\n\n" +
                          "Off: the bards only start together. Useful to compare.");
@@ -188,9 +188,41 @@ internal sealed class SoloSyncWindow : ThemedWindow
             var compensate = settings.Compensate;
             ImGui.SameLine();
             if (ImGui.Checkbox("Instrument attack##SoloCompensate", ref compensate))
-                _solo.SetOptions(settings.Correct, compensate);
+                _solo.SetOptions(settings with { Compensate = compensate });
             ImUi.ToolTip("Some instruments sound later than others after the key is pressed: the fast ones wait, as in an ensemble.\n" +
                          "Uses the compensation settings of the ensemble.");
+
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted("Lead-in:");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(110 * ImGuiHelpers.GlobalScale);
+            using (var combo = ImRaii.Combo("##SoloLeadIn", LeadInNames[(int)settings.LeadIn]))
+            {
+                for (var i = 0; combo.Success && i < LeadInNames.Length; i++)
+                {
+                    if (ImGui.Selectable(LeadInNames[i], i == (int)settings.LeadIn))
+                        _solo.SetOptions(settings with { LeadIn = (SoloLeadInKind)i });
+                }
+            }
+            ImUi.ToolTip("Notes every bard plays about 2 s before the song, for everyone around to hear.\n" +
+                         "The delays are measured on the first one, so the song starts already corrected.\n" +
+                         "Off: the first second of the song may sound apart.");
+
+            ImGui.SameLine();
+            var switchMs = _switchMs ?? settings.SwitchMs;
+            ImGui.SetNextItemWidth(110 * ImGuiHelpers.GlobalScale);
+            if (ImGui.InputInt("ms to change the instrument##SoloSwitchMs", ref switchMs, 100, 500))
+                _switchMs = Math.Clamp(switchMs, 500, 5000);
+            // Each change makes every client load the song again: only the final value counts
+            if (_switchMs is { } picked && !ImGui.IsItemActive())
+            {
+                _switchMs = null;
+                if (picked != settings.SwitchMs)
+                    _solo.SetOptions(settings with { SwitchMs = picked });
+            }
+            ImUi.ToolTip("Time each change needs between two notes of a bard with several instruments.\n" +
+                         "Lower: fewer notes left out where the gap is short, but the first ones after it may be lost.\n" +
+                         "The Bards table shows how long the last change really took.");
         }
 
         var position = TimeSpan.FromMilliseconds(Math.Max(0, _solo.PositionMs));
@@ -214,10 +246,12 @@ internal sealed class SoloSyncWindow : ThemedWindow
     }
 
     private TimeSpan? _seekTo;
+    private int? _switchMs;
+    private static readonly string[] LeadInNames = ["Off", "Single note", "Riff"];
 
     private void DrawTracks(SoloSession session)
     {
-        using var disabled = ImRaii.Disabled(!_solo.CanEdit);
+        using var disabled = ImRaii.Disabled(!_solo.IsHost);
         if (_solo.IsHost)
         {
             if (ImGui.Button("Auto-assign##SoloAssign"))
@@ -260,12 +294,6 @@ internal sealed class SoloSyncWindow : ThemedWindow
             var instrument = track.Instrument;
             if (InstrumentPicker.Draw("##SoloInstrument", ref instrument, ImGuiHelpers.ScaledVector2(24, 24)))
                 _solo.SetTrack(track with { Instrument = instrument });
-            if (track.Cid != 0 && session.GetPart(track.Cid).All(t => t.Index != track.Index))
-            {
-                ImGui.SameLine();
-                ImUi.TextIcon(FontAwesomeIcon.ExclamationTriangle, Style.Colors.Yellow);
-                ImUi.ToolTip("Not played: this bard already has a track with another instrument, and the instrument can't change during the song yet.");
-            }
 
             ImGui.TableNextColumn();
             DrawBardCombo(track);
@@ -320,12 +348,23 @@ internal sealed class SoloSyncWindow : ThemedWindow
                 { State: SoloBardState.Problem } => (status.Problem, Style.Colors.Red),
                 { State: SoloBardState.Loading } => ("Loading...", Style.Colors.Yellow),
                 _ when !cast.Contains(cid) => ("Listens", Style.Colors.Gray),
+                { State: SoloBardState.Switching } => ("Changing the instrument...", Style.Colors.Yellow),
                 { State: SoloBardState.Playing } => ("Playing", Style.Colors.Green),
                 _ => ("Ready", Style.Colors.Green),
             };
             ImGui.TextColored(color, text);
             if (status != null && !cast.Contains(cid))
                 ImUi.ToolTip("Plays nothing: it hears what the audience hears, so the correction trusts its measures first.");
+            if (status is { Switches: > 0 } or { Unplayable: > 0 })
+            {
+                ImUi.TextMuted($"{status.Switches} instrument change(s)" + (status.LastSwitchMs is { } took ? $", last one took {took} ms" : ""));
+                if (status.Unplayable > 0)
+                {
+                    ImGui.TextColored(Style.Colors.Yellow, $"{status.Unplayable} note(s) left out");
+                    ImUi.ToolTip("There is no time to change the instrument for them, or their track has no instrument.\n" +
+                                 "Give one of the tracks to another bard to hear them.");
+                }
+            }
 
             ImGui.TableNextColumn();
             if (status?.CorrectionMs is { } ms)
@@ -336,7 +375,7 @@ internal sealed class SoloSyncWindow : ThemedWindow
 
             ImGui.TableNextColumn();
             ImGui.TextUnformatted((status?.Skipped ?? 0).ToString());
-            ImUi.ToolTip("Notes left out since the song started or was moved, because their time had already passed.");
+            ImUi.ToolTip("Notes left out since the song started or was moved, because their time had already passed\nor the instrument was not ready.");
         }
     }
 

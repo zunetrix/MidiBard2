@@ -42,6 +42,10 @@ internal static class SoloTiming
 
         return start + (note.Slot + alignment.SlotShift) * SoloGridTracker.SlotMs + HalfSlotMs;
     }
+
+    /// <summary>How long after its place in the song a note is pressed, about: tells where a performer is in its part.</summary>
+    public static double GetShift(double timeZeroMs, in SoloAlignment alignment)
+        => GetPressTime(new SoloNote(0, 0, 0, 0, 0), timeZeroMs, alignment) - timeZeroMs;
 }
 
 /// <summary>How this performer's notes are placed right now.</summary>

@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 
-using MidiBard.Control;
-
 namespace MidiBard.SoloSync;
 
 internal enum SoloPlayState
@@ -27,6 +25,12 @@ internal sealed record SoloSongSettings
 
     /// <summary>Delay each note by its instrument's attack time, as in an ensemble.</summary>
     public bool Compensate { get; init; } = true;
+
+    /// <summary>Time a bard needs to change the instrument during the song (0.43-0.86 s in the first logs).</summary>
+    public int SwitchMs { get; init; } = 1500;
+
+    /// <summary>What everyone plays before the song starts, so it starts already corrected.</summary>
+    public SoloLeadInKind LeadIn { get; init; } = SoloLeadInKind.SingleNote;
 
     /// <summary>Correct the first packet's delay of each bard (see <see cref="SoloTiming"/>); off = common start only.</summary>
     public bool Correct { get; init; } = true;
@@ -68,19 +72,12 @@ internal sealed record SoloSession
     /// <summary>While not playing: where the song is. While playing: where it started from.</summary>
     public double PositionMs { get; init; }
 
-    /// <summary>
-    /// The tracks <paramref name="cid"/> plays, all with the instrument of the first one: a track that needs another
-    /// instrument is left out, since the instrument does not change during the song yet.
-    /// </summary>
-    public IReadOnlyList<SoloTrack> GetPart(ulong cid)
-    {
-        var tracks = Tracks.Where(t => t.Cid == cid && cid != 0).OrderBy(t => t.Index).ToList();
-        return tracks.Where(t => CanShareInstrument(t.Instrument, tracks[0].Instrument)).ToList();
-    }
+    /// <summary>While playing: the lead-in of this start (<see cref="SoloSongSettings.LeadIn"/>, off after a seek).</summary>
+    public SoloLeadInKind LeadIn { get; init; }
 
-    /// <summary>Between guitars only the tone changes, which needs no switch.</summary>
-    public static bool CanShareInstrument(uint a, uint b)
-        => a == b || GuitarInstruments.IsGuitar(a) && GuitarInstruments.IsGuitar(b);
+    /// <summary>The tracks <paramref name="cid"/> plays.</summary>
+    public IReadOnlyList<SoloTrack> GetPart(ulong cid)
+        => Tracks.Where(t => t.Cid == cid && cid != 0).OrderBy(t => t.Index).ToList();
 }
 
 internal enum SoloBardState
@@ -89,6 +86,9 @@ internal enum SoloBardState
     Ready,
     Playing,
     Problem,
+
+    /// <summary>Taking another instrument.</summary>
+    Switching,
 }
 
 /// <summary>What a client tells the others about itself, when it changes.</summary>
@@ -101,8 +101,20 @@ internal sealed record SoloBardStatus
     /// <summary>How much the correction moves this bard's keys (ms); null while it is not measured.</summary>
     public int? CorrectionMs { get; init; }
 
-    /// <summary>Notes left out because they were too late (the game froze, or the correction moved the bard ahead).</summary>
+    /// <summary>
+    /// Notes left out because they were too late (the game froze, or the correction moved the bard ahead) or the
+    /// instrument was not ready.
+    /// </summary>
     public int Skipped { get; init; }
+
+    /// <summary>Notes that can't be played: there is no time to change the instrument for them.</summary>
+    public int Unplayable { get; init; }
+
+    /// <summary>Instrument changes in this bard's part.</summary>
+    public int Switches { get; init; }
+
+    /// <summary>How long the last instrument change took.</summary>
+    public int? LastSwitchMs { get; init; }
 }
 
 /// <summary>A performer's send session opened: the others look for its first packet.</summary>

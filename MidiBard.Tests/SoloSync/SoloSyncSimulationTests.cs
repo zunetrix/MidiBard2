@@ -21,7 +21,7 @@ public class SoloSyncSimulationTests
             Entity = entity;
             _random = random;
             Player = new SoloPartPlayer(this);
-            Player.Start(notes, SongStart, 0);
+            Player.Start(notes, SongStart);
         }
 
         public uint Entity { get; }
@@ -82,14 +82,14 @@ public class SoloSyncSimulationTests
             .Select(t => new SoloNote(t, 100, SoloTiming.GetSlot(t), 12, 2))
             .ToList();
 
-    private static List<Bard> Play(int seed, bool correct)
+    private static List<Bard> Play(int seed, bool correct, SoloLeadInKind leadIn = SoloLeadInKind.Off)
     {
         var random = new Random(seed);
-        var bards = Enumerable.Range(0, 8).Select(i => new Bard((uint)i + 1, random, Notes(i))).ToList();
+        var bards = Enumerable.Range(0, 8).Select(i => new Bard((uint)i + 1, random, SoloLeadIn.Prepend(leadIn, Notes(i), 0, 2, (_, _) => 0))).ToList();
         var book = new SoloAnchorBook();
         book.Start(SongStart, _ => false);
 
-        for (var now = SongStart - 1000; now < SongStart + 30_000; now++)
+        for (var now = SongStart - 4000; now < SongStart + 30_000; now++)
         {
             foreach (var bard in bards)
             {
@@ -132,6 +132,20 @@ public class SoloSyncSimulationTests
         // Rounding to slots (25 ms each way) plus arrivals taken as one batch (10 ms)
         corrected.Max().ShouldBeLessThanOrEqualTo(60);
         uncorrected.Max().ShouldBeGreaterThan(150);
+    }
+
+    [Theory]
+    [InlineData((int)SoloLeadInKind.SingleNote)]
+    [InlineData((int)SoloLeadInKind.Riff)]
+    public void WithALeadInTheSongStartsCorrected(int leadIn)
+    {
+        for (var seed = 1; seed <= 5; seed++)
+        {
+            var bards = Play(seed, correct: true, (SoloLeadInKind)leadIn);
+
+            bards.SelectMany(b => b.Heard).Where(h => h.SongMs is >= 0 and < 5000).ShouldAllBe(h => h.Corrected);
+            Distances(bards, h => h.SongMs is >= 0 and < 5000).Max().ShouldBeLessThanOrEqualTo(60);
+        }
     }
 
     [Fact]

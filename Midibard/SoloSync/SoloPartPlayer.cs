@@ -24,11 +24,10 @@ internal sealed class SoloPartPlayer(ISoloOutput output)
     /// <summary>The release goes in a packet slot too: in the same slot as the key it would erase the note.</summary>
     private const double MinHoldMs = SoloGridTracker.SlotMs;
 
-    private sealed class Run(IReadOnlyList<SoloNote> notes, double timeZeroMs, double fromMs)
+    private sealed class Run(IReadOnlyList<SoloNote> notes, double timeZeroMs)
     {
         public IReadOnlyList<SoloNote> Notes { get; } = notes;
         public double TimeZeroMs { get; } = timeZeroMs;
-        public double FromMs { get; } = fromMs;
         public int Next { get; set; }
     }
 
@@ -41,11 +40,11 @@ internal sealed class SoloPartPlayer(ISoloOutput output)
 
     public int Skipped { get; private set; }
 
-    /// <summary>Plays from <paramref name="fromMs"/> on; earlier notes don't count as skipped.</summary>
-    public void Start(IReadOnlyList<SoloNote> notes, double timeZeroMs, double fromMs)
+    /// <summary>Plays <paramref name="notes"/>, all of them still to come (<see cref="SoloLeadIn.Prepend"/>).</summary>
+    public void Start(IReadOnlyList<SoloNote> notes, double timeZeroMs)
     {
         Skipped = 0;
-        _run = new Run(notes, timeZeroMs, fromMs);
+        _run = new Run(notes, timeZeroMs);
     }
 
     /// <summary>Stops; the key held is released at the next tick.</summary>
@@ -64,12 +63,6 @@ internal sealed class SoloPartPlayer(ISoloOutput output)
         while (run != null && run.Next < run.Notes.Count)
         {
             var note = run.Notes[run.Next];
-            if (note.TimeMs < run.FromMs)
-            {
-                run.Next++;
-                continue;
-            }
-
             var late = nowMs - SoloTiming.GetPressTime(note, run.TimeZeroMs, alignment);
             if (late < 0)
                 return;
@@ -79,6 +72,8 @@ internal sealed class SoloPartPlayer(ISoloOutput output)
                 Skipped++;
             else if (output.Press(note))
                 _held = (note.Key, nowMs + Math.Max(note.LengthMs, MinHoldMs));
+            else
+                Skipped++;
         }
     }
 }

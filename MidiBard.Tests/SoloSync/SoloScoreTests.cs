@@ -25,7 +25,7 @@ public class SoloScoreTests
     }
 
     private static List<SoloNote> Compile(MidiFile file, SoloSongSettings settings, Func<uint, int, int>? compensation = null, params SoloTrack[] part)
-        => new SoloScore(file, settings).Compile(part.Length > 0 ? part : [new SoloTrack { Index = 0, Instrument = Piano }], compensation ?? ((_, _) => 0));
+        => new SoloScore(file, settings).Compile(part.Length > 0 ? part : [new SoloTrack { Index = 0, Instrument = Piano }], compensation ?? ((_, _) => 0)).Notes.ToList();
 
     [Fact]
     public void TracksWithoutNotesAreNotCounted()
@@ -81,23 +81,18 @@ public class SoloScoreTests
     }
 
     [Fact]
-    public void ABardGetsOnlyTheTracksOfItsFirstInstrument()
+    public void ABardWithTwoInstrumentsChangesBetweenThem()
     {
-        var session = new SoloSession
-        {
-            Tracks =
-            [
-                new SoloTrack { Index = 0, Cid = 1, Instrument = 2 },
-                new SoloTrack { Index = 1, Cid = 1, Instrument = 1 },
-                new SoloTrack { Index = 2, Cid = 1, Instrument = 2 },
-                new SoloTrack { Index = 3, Cid = 2, Instrument = 24 },
-                new SoloTrack { Index = 4, Cid = 2, Instrument = 26 },
-                new SoloTrack { Index = 5, Cid = 0, Instrument = 2 },
-            ],
-        };
+        var score = new SoloScore(File(("Piano a", [(0, 100, 60)]), ("Harp a", [(8000, 100, 62)]), ("No instrument", [(0, 1, 60)])), new SoloSongSettings { SwitchMs = 1500 });
 
-        session.GetPart(1).Select(t => t.Index).ShouldBe([0, 2]);
-        session.GetPart(2).Select(t => t.Index).ShouldBe([3, 4]); // guitar tones
-        session.GetPart(0).ShouldBeEmpty();
+        var part = score.Compile(
+            [new SoloTrack { Index = 0, Instrument = 2 }, new SoloTrack { Index = 1, Instrument = 1 }, new SoloTrack { Index = 2 }], (_, _) => 0);
+
+        part.Notes.Select(n => n.Instrument).ShouldBe([2u, 1u]);
+        part.Unplayable.ShouldBe(1);
+        part.InstrumentAt(-1000).ShouldBe(2u);
+        part.InstrumentAt(2099).ShouldBe(2u); // the last note rings out for the listeners first
+        part.InstrumentAt(2101).ShouldBe(1u);
+        SoloPart.Empty.InstrumentAt(0).ShouldBe(0u);
     }
 }

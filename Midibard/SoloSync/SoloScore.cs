@@ -17,6 +17,24 @@ namespace MidiBard.SoloSync;
 /// <param name="Instrument">Instrument it is written for.</param>
 internal readonly record struct SoloNote(double TimeMs, double LengthMs, int Slot, int Key, uint Instrument);
 
+/// <summary>What one performer plays.</summary>
+/// <param name="Notes">In the order they are played.</param>
+/// <param name="Switches">Instrument changes, in time order.</param>
+/// <param name="Unplayable">Notes left out: no time to change the instrument for them, or no instrument chosen.</param>
+internal sealed record SoloPart(IReadOnlyList<SoloNote> Notes, IReadOnlyList<SoloSwitch> Switches, int Unplayable)
+{
+    public static readonly SoloPart Empty = new([], [], 0);
+
+    /// <summary>The instrument to hold at a position of the song; 0 when there is nothing to play.</summary>
+    public uint InstrumentAt(double positionMs)
+    {
+        var instrument = Notes.Count > 0 ? Notes[0].Instrument : 0;
+        foreach (var change in Switches.TakeWhile(s => s.AtMs <= positionMs))
+            instrument = change.Instrument;
+        return instrument;
+    }
+}
+
 internal sealed record SoloScoreTrack(int Index, string Name, int NoteCount, TrackInfo Info);
 
 /// <summary>A song read with the settings of the session: every client gets the same tracks and times.</summary>
@@ -55,10 +73,10 @@ internal sealed class SoloScore
     /// <summary>End of the last note, in played time.</summary>
     public double DurationMs { get; }
 
-    /// <summary>The notes of the performer that plays <paramref name="part"/>, in the order they are played.</summary>
+    /// <summary>What the performer with these tracks plays.</summary>
     /// <param name="part">Its tracks (<see cref="SoloSession.GetPart"/>).</param>
     /// <param name="getCompensation">Delay of a key of an instrument, in ms.</param>
-    public List<SoloNote> Compile(IReadOnlyList<SoloTrack> part, Func<uint, int, int> getCompensation)
+    public SoloPart Compile(IReadOnlyList<SoloTrack> part, Func<uint, int, int> getCompensation)
     {
         var written = part
             .Where(t => t.Index >= 0 && t.Index < _chunks.Length)
@@ -69,25 +87,32 @@ internal sealed class SoloScore
                 t.Instrument)))
             .Where(n => n.Key is >= 0 and <= HighestKey)
             // Chords go from low to high
-            .OrderBy(n => n.TimeMs).ThenBy(n => n.Key);
+            .OrderBy(n => n.TimeMs).ThenBy(n => n.Key)
+            .ToList();
 
-        List<SoloNote> notes = [];
-        foreach (var note in written)
+        // When each note is due. The compensation differs between notes: it must not swap two of them
+        List<(double TimeMs, double LengthMs, uint Instrument)> due = [];
+        List<int> keys = [];
+        foreach (var note in written.Where(n => n.Instrument != 0))
         {
-            // The compensation can differ inside one instrument: it must not swap two notes
             var time = note.TimeMs + (_settings.Compensate ? getCompensation(note.Instrument, note.Key) : 0);
-            var slot = SoloTiming.GetSlot(time);
-            if (notes.Count > 0)
-            {
-                time = Math.Max(time, notes[^1].TimeMs);
-                // A slot holds one note: the second one of a chord or a fast run takes the next slot
-                slot = Math.Max(notes[^1].Slot, Math.Min(Math.Max(slot, notes[^1].Slot + 1), slot + 1));
-            }
-
-            notes.Add(new SoloNote(time, note.EndMs - note.TimeMs, slot, note.Key, note.Instrument));
+            due.Add((due.Count > 0 ? Math.Max(time, due[^1].TimeMs) : time, note.EndMs - note.TimeMs, note.Instrument));
+            keys.Add(note.Key);
         }
 
-        return notes;
+        var (played, switches) = SoloSwitchPlanner.Plan(due, _settings.SwitchMs);
+        List<SoloNote> notes = [];
+        foreach (var i in played)
+        {
+            var (time, length, instrument) = due[i];
+            var slot = SoloTiming.GetSlot(time);
+            // A slot holds one note: the second one of a chord or a fast run takes the next slot
+            if (notes.Count > 0)
+                slot = Math.Max(notes[^1].Slot, Math.Min(Math.Max(slot, notes[^1].Slot + 1), slot + 1));
+            notes.Add(new SoloNote(time, length, slot, keys[i], instrument));
+        }
+
+        return new SoloPart(notes, switches, written.Count - notes.Count);
     }
 
     private int GetKey(int midiNote, int transpose)

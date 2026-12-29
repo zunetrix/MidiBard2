@@ -218,6 +218,18 @@ internal sealed class SoloSyncWindow : ThemedWindow
     private void DrawTracks(SoloSession session)
     {
         using var disabled = ImRaii.Disabled(!_solo.CanEdit);
+        if (_solo.IsHost)
+        {
+            if (ImGui.Button("Auto-assign##SoloAssign"))
+                _solo.AssignAgain();
+            ImUi.ToolTip("Gives the tracks to the connected clients again, over the changes made here.\n" +
+                         "Uses the track assignment rules (Settings > Ensemble) when they are on; else one track per bard, in order.");
+            ImGui.SameLine();
+            ImUi.TextMuted(_solo.AssignedByRules ? "Assigned by the track assignment rules"
+                : _config.TrackAssignment.Enabled ? "The track assignment rules gave no track to a connected client: one track per bard, in order"
+                : "Track assignment rules are off: one track per bard, in order");
+        }
+
         using var table = ImRaii.Table("##SoloTrackTable", 5, TableFlags);
         if (!table)
             return;

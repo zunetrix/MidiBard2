@@ -164,17 +164,11 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
                 return "Another client started a session.";
 
             Score = score;
-            var bards = _peers.Peers
-                .Where(p => p.IsOnline && p.Presence.ClassJobId == PlaybackControlAvailability.BardClassJobId)
-                // The host comes last: with a client to spare, it is the one that listens
-                .OrderBy(p => p.IsLocal)
-                .Select(p => p.ContentId)
-                .ToList();
             Publish((_session ?? new SoloSession { Id = Guid.NewGuid().ToString("N"), HostCid = OwnCid }) with
             {
                 FilePath = filePath,
                 Settings = settings,
-                Tracks = CreateTracks(score, bards),
+                Tracks = CreateTracks(score),
                 State = SoloPlayState.Stopped,
                 PositionMs = 0,
             });
@@ -187,6 +181,18 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     {
         if (CanEdit)
             Publish(_session! with { Tracks = _session.Tracks.Select(t => t.Index == track.Index ? track : t).ToList() });
+    }
+
+    /// <summary>Whether the last assignment came from the track assignment rules.</summary>
+    public bool AssignedByRules { get; private set; }
+
+    /// <summary>Assigns every track again, over the changes made by hand (e.g. after more clients logged in).</summary>
+    public void AssignAgain()
+    {
+        if (!CanEdit || Score is not { } score)
+            return;
+        var cids = AssignTracks(score);
+        Publish(_session! with { Tracks = _session.Tracks.Select(t => t with { Cid = cids[t.Index] }).ToList() });
     }
 
     /// <summary>Changes the options that need no new reading of the song by the host. Not while playing.</summary>
@@ -266,14 +272,43 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         Apply(session);
     }
 
-    private IReadOnlyList<SoloTrack> CreateTracks(SoloScore score, List<ulong> bards)
-        => score.Tracks.Select((track, i) => new SoloTrack
+    private IReadOnlyList<SoloTrack> CreateTracks(SoloScore score)
+    {
+        var cids = AssignTracks(score);
+        return score.Tracks.Select(track => new SoloTrack
         {
             Index = track.Index,
-            Cid = i < bards.Count ? bards[i] : 0,
+            Cid = cids[track.Index],
             Instrument = track.Info.InstrumentIdFromTrackName(_config.DefaultInstrumentId, _config.ForceDefaultInstrument) ?? 0,
             Transpose = _config.bmpTrackNames ? track.Info.TransposeFromTrackName : 0,
         }).ToList();
+    }
+
+    // The track assignment rules when they are on (only read, never changed), else one track per bard in order
+    private ulong[] AssignTracks(SoloScore score)
+    {
+        var cids = new ulong[score.Tracks.Count];
+        var online = _peers.Peers.Where(p => p.IsOnline).ToList();
+        if (_config.TrackAssignment.Enabled)
+        {
+            var present = online.Select(p => p.ContentId).ToHashSet();
+            var tracks = score.Tracks.Select(t => new DbTrack { Index = t.Index, Name = t.Name }).ToList();
+            MidiFileConfigManager.ApplyRules(tracks, _config.EnsembleMemberConfigs, _config.TrackAssignment, present.Contains, cids);
+        }
+
+        AssignedByRules = cids.Any(cid => cid != 0);
+        if (AssignedByRules)
+            return cids;
+
+        var bards = online
+            .Where(p => p.Presence.ClassJobId == PlaybackControlAvailability.BardClassJobId)
+            // The host comes last: with a client to spare, it is the one that listens
+            .OrderBy(p => p.IsLocal)
+            .Select(p => p.ContentId);
+        foreach (var (cid, i) in bards.Take(cids.Length).Select((cid, i) => (cid, i)))
+            cids[i] = cid;
+        return cids;
+    }
 
     // ==================== Messages ====================
 

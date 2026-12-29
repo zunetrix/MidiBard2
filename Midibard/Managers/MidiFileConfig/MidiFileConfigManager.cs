@@ -192,15 +192,28 @@ internal partial class MidiFileConfigManager
             $"{config.CaptureRules?.Count ?? 0} capture rules, " +
             $"maxPerformers={config.MaxPerformers}, sequential={config.AssignUnmatchedTracksSequentially}");
 
+        ApplyRules(tracks, members, config, Plugin.Party.Current.MemberCids.Contains, Cids);
+
+        DalamudApi.PluginLog.Debug("[TA] BuildMidiConfigFromRules complete.");
+        return midiFileConfig;
+    }
+
+    /// <summary>Assigns the tracks by the track assignment rules, to the members that are present.</summary>
+    /// <param name="isPresent">Whether a character can play: in the party, or a connected client in Solo Sync.</param>
+    /// <param name="cids">Receives the character of each track; 0 when it gets nobody.</param>
+    internal static void ApplyRules(
+        List<DbTrack> tracks,
+        List<EnsembleMemberConfig> members,
+        TrackAssignmentConfig config,
+        Func<ulong, bool> isPresent,
+        ulong[] cids)
+    {
         var trackSlots = new int[tracks.Count];
         Array.Fill(trackSlots, -1);
 
         ApplyMemberRules(tracks, members, config, trackSlots);
         ApplyCaptureAndSequentialRules(tracks, members, config, trackSlots);
-        ApplyCids(tracks, members, config, trackSlots, Cids);
-
-        DalamudApi.PluginLog.Debug("[TA] BuildMidiConfigFromRules complete.");
-        return midiFileConfig;
+        ApplyCids(tracks, members, config, trackSlots, isPresent, cids);
     }
 
     // Phase 1: assign tracks to specific members via per-member regex rules.
@@ -469,13 +482,14 @@ internal partial class MidiFileConfigManager
         List<EnsembleMemberConfig> members,
         TrackAssignmentConfig config,
         int[] trackSlots,
+        Func<ulong, bool> isPresent,
         ulong[] cids)
     {
         DalamudApi.PluginLog.Debug("[TA] === CID resolution ===");
 
         // Build effective member list: all members, or only those present in party.
         var effectiveMembers = config.CompactAbsentMembers
-            ? members.Where(m => ResolveMemberCid(m) > 0).ToList()
+            ? members.Where(m => ResolveMemberCid(m, isPresent) > 0).ToList()
             : members;
 
         if (config.CompactAbsentMembers)
@@ -499,7 +513,7 @@ internal partial class MidiFileConfigManager
             }
 
             var memberConfig = effectiveMembers[slotIdx];
-            ulong cid = ResolveMemberCid(memberConfig);
+            ulong cid = ResolveMemberCid(memberConfig, isPresent);
 
             if (cid <= 0)
             {
@@ -515,15 +529,15 @@ internal partial class MidiFileConfigManager
         }
     }
 
-    // Returns the active CID for a member: primary if in party, else first linked member in party, else 0.
-    private static ulong ResolveMemberCid(EnsembleMemberConfig member)
+    // Returns the active CID for a member: primary if present, else first linked member present, else 0.
+    private static ulong ResolveMemberCid(EnsembleMemberConfig member, Func<ulong, bool> isPresent)
     {
-        if (Plugin.Party.Current.MemberCids.Contains(member.Cid))
+        if (isPresent(member.Cid))
             return member.Cid;
 
         return member.LinkedEnsembleMembers
             .Select(lm => lm.Cid)
-            .FirstOrDefault(cid => Plugin.Party.Current.MemberCids.Contains(cid));
+            .FirstOrDefault(isPresent);
     }
 
     private string EnsureValidFolder(ref string folder)

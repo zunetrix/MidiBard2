@@ -268,7 +268,8 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
 
         while (run.Actions.TryPeek(out var action))
         {
-            var late = SyncClock.NowMs - action.TimeMs - DelayOf(run, action);
+            var now = SyncClock.NowMs;
+            var late = now - DueTime(run, action, now);
             if (late < 0)
                 return;
 
@@ -278,12 +279,26 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
         }
     }
 
-    private static int DelayOf(Run run, SoloTestAction action)
+    private double DueTime(Run run, SoloTestAction action, double now)
     {
         if (run.Plan.Mode != SoloTestMode.Anchor || action.Hit < SoloTestPlan.FirstCorrectedHit)
-            return 0;
+            return action.TimeMs;
+
+        int delay;
         lock (run)
-            return run.Delay.Burst == action.Burst ? run.Delay.Ms : 0;
+        {
+            if (run.Delay.Burst != action.Burst)
+                return action.TimeMs;
+            delay = run.Delay.Ms;
+        }
+
+        if (_monitor.Grid.GetSessionStartMs(now) is not { } sessionStart)
+            return action.TimeMs + delay;
+
+        // The release moves with its key press
+        var held = action.Kind == SoloTestActionKind.KeyUp ? SoloTestPlan.HoldMs : 0;
+        var partStart = run.Plan.StartAtMs + action.Burst * run.Plan.BurstPeriodMs;
+        return SoloAnchorTracker.GetPressTime(action.TimeMs - held, partStart, sessionStart, delay) + held;
     }
 
     private void Do(Run run, SoloTestAction action)

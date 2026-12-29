@@ -18,6 +18,9 @@ internal sealed class SoloAnchorTracker
     /// <summary>A bigger difference is not a late packet but someone who started later.</summary>
     public const int MaxDelayMs = 600;
 
+    /// <summary>Arrivals this close came in the same server batch: they get the same delay.</summary>
+    private const double SameBatchMs = 10;
+
     private readonly object _gate = new();
     private readonly Dictionary<uint, (double First, double Last)> _sessions = [];
 
@@ -56,10 +59,33 @@ internal sealed class SoloAnchorTracker
             var earliest = opened.Min(s => s.Value.First);
             opened.RemoveAll(s => s.Value.First - earliest > MaxDelayMs);
             var latest = opened.Max(s => s.Value.First);
-            return opened.ToDictionary(
-                s => s.Key,
-                s => (int)Math.Round((latest - s.Value.First) / SoloGridTracker.SlotMs) * SoloGridTracker.SlotMs);
+
+            var delays = new Dictionary<uint, int>();
+            var batch = double.MaxValue;
+            foreach (var (source, session) in opened.OrderByDescending(s => s.Value.First))
+            {
+                if (batch - session.First > SameBatchMs)
+                    batch = session.First;
+                delays[source] = (int)Math.Round((latest - batch) / SoloGridTracker.SlotMs) * SoloGridTracker.SlotMs;
+            }
+
+            return delays;
         }
+    }
+
+    /// <summary>
+    /// When a performer presses the key of a note. The game moves each note to a 50 ms slot of the performer's own
+    /// grid, so every performer aims at the middle of the same slot, counted from the start of the part, moved by its
+    /// delay. Frame lateness then can't push the note to the next slot.
+    /// </summary>
+    /// <param name="noteMs">When the note is due.</param>
+    /// <param name="partStartMs">When the first note of the session was due (the same for every performer).</param>
+    /// <param name="sessionStartMs">Start of slot 0 of this performer's session (<see cref="SoloGridTracker.GetSessionStartMs"/>).</param>
+    /// <param name="delayMs">This performer's delay (<see cref="GetDelays"/>).</param>
+    public static double GetPressTime(double noteMs, double partStartMs, double sessionStartMs, int delayMs)
+    {
+        var slot = Math.Floor((noteMs - partStartMs) / SoloGridTracker.SlotMs + 0.5);
+        return sessionStartMs + slot * SoloGridTracker.SlotMs + delayMs + SoloGridTracker.SlotMs / 2.0;
     }
 
     public void Reset()

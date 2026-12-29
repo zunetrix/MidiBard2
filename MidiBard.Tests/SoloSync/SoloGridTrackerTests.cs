@@ -66,6 +66,18 @@ public class SoloGridTrackerTests
     }
 
     [Fact]
+    public void SessionStartsOnePacketBeforeTheFirstSend()
+    {
+        var tracker = new SoloGridTracker();
+        tracker.GetSessionStartMs(1000).ShouldBeNull();
+
+        tracker.ObserveSend(10_450);
+        tracker.ObserveSend(10_966); // a frame late
+        tracker.GetSessionStartMs(11_000).ShouldBe(9_958);
+        tracker.GetSessionStartMs(12_000).ShouldBeNull();
+    }
+
+    [Fact]
     public void SessionExpiresAfterSilence()
     {
         var tracker = new SoloGridTracker();

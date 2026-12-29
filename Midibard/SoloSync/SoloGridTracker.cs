@@ -27,6 +27,7 @@ internal sealed class SoloGridTracker
     private long _sessionFirstSendMs = long.MinValue;
     private long _lastSendMs = long.MinValue;
     private long _maxPhaseOffsetMs;
+    private long _phaseOffsetSumMs;
     private int _sendsInSession;
 
     /// <summary>Incremented every time a new send session is detected.</summary>
@@ -41,6 +42,7 @@ internal sealed class SoloGridTracker
                 SessionId++;
                 _sessionFirstSendMs = sendMs;
                 _maxPhaseOffsetMs = 0;
+                _phaseOffsetSumMs = 0;
                 _sendsInSession = 0;
             }
 
@@ -52,6 +54,7 @@ internal sealed class SoloGridTracker
             if (_sendsInSession == 0 || offset > _maxPhaseOffsetMs)
                 _maxPhaseOffsetMs = offset;
 
+            _phaseOffsetSumMs += offset;
             _sendsInSession++;
             _lastSendMs = sendMs;
         }
@@ -73,6 +76,21 @@ internal sealed class SoloGridTracker
         }
     }
 
+    /// <summary>
+    /// Start of slot 0 of the current session: the first packet covers the 500 ms before it is sent. Averages the
+    /// sends, which are up to a frame late. Null when no session is active at <paramref name="nowMs"/>.
+    /// </summary>
+    public double? GetSessionStartMs(double nowMs)
+    {
+        lock (_gate)
+        {
+            if (_lastSendMs == long.MinValue || nowMs - _lastSendMs > SessionGapMs)
+                return null;
+
+            return _sessionFirstSendMs + (double)_phaseOffsetSumMs / _sendsInSession - PacketPeriodMs;
+        }
+    }
+
     /// <summary>Sends seen in the current session (estimate gets tighter as this grows).</summary>
     public int SendsInSession
     {
@@ -90,6 +108,7 @@ internal sealed class SoloGridTracker
             _sessionFirstSendMs = long.MinValue;
             _lastSendMs = long.MinValue;
             _maxPhaseOffsetMs = 0;
+            _phaseOffsetSumMs = 0;
             _sendsInSession = 0;
         }
     }

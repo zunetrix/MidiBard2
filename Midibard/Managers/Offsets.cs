@@ -25,14 +25,33 @@ public static class Offsets
         [Signature("4C 8B C2 8B D1 48 8D 0D ?? ?? ?? ?? E9 ?? ?? ?? ?? CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC 40 53 48 83 EC 20 48 8B D9", Fallibility = Fallibility.Fallible)]
         public nint EnsembleReceivedHandler;
     }
+
+    // Only used to observe solo packets (SoloSync diagnostics): a miss turns that off, the plugin still loads.
+    private sealed class OptionalSignatures
+    {
+        // Sends this client's solo packet (10 note slots).
+        [Signature("4C 8B DC 49 89 6B 20 56 48 81 EC ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 ?? ?? ?? ?? 0F B6 71 09", Fallibility = Fallibility.Fallible)]
+        public nint SoloSendHandler;
+
+        // Handles another performer's solo packet; right before EnsembleReceivedHandler in the game code.
+        [Signature("48 89 5C 24 ?? 48 89 74 24 ?? 57 48 83 EC 20 48 8B DA 8B F9", Fallibility = Fallibility.Fallible)]
+        public nint SoloReceivedHandler;
+    }
 #pragma warning restore CS0649
 
     private static Signatures _sigs = null!;
+    private static OptionalSignatures _optionalSigs = new();
 
     public static nint PerformanceStructPtr => _sigs.PerformanceStructPtr;
     public static nint DoPerformAction => _sigs.DoPerformAction;
     public static nint NetworkEnsembleStart => _sigs.NetworkEnsembleStart;
     public static nint EnsembleReceivedHandler => _sigs.EnsembleReceivedHandler;
+
+    /// <summary>0 when not found.</summary>
+    public static nint SoloSendHandler => _optionalSigs.SoloSendHandler;
+
+    /// <summary>0 when not found.</summary>
+    public static nint SoloReceivedHandler => _optionalSigs.SoloReceivedHandler;
 
     // Offset of the equipped instrument byte inside the performance struct (PerformanceStructPtr + 3).
     public const byte InstrumentOffset = 0x14;
@@ -63,5 +82,29 @@ public static class Offsets
             throw new InvalidOperationException($"[{nameof(Offsets)}] signatures not found: {string.Join(", ", missing)}");
 
         _sigs = sigs;
+        SetupOptional(baseAddress);
+    }
+
+    private static void SetupOptional(nint baseAddress)
+    {
+        var sigs = new OptionalSignatures();
+        try
+        {
+            DalamudApi.GameInteropProvider.InitializeFromAttributes(sigs);
+        }
+        catch (Exception e)
+        {
+            DalamudApi.PluginLog.Warning(e, $"[{nameof(Offsets)}] optional signature scan failed");
+        }
+
+        foreach (var field in typeof(OptionalSignatures).GetFields(BindingFlags.Instance | BindingFlags.Public))
+        {
+            var address = (nint)field.GetValue(sigs)!;
+            DalamudApi.PluginLog.Information(address == 0
+                ? $"[{nameof(Offsets)}][{field.Name}] optional sig not found"
+                : $"[{nameof(Offsets)}][{field.Name}] +{address - baseAddress:X} {address:X}");
+        }
+
+        _optionalSigs = sigs;
     }
 }

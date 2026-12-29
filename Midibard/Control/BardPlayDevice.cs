@@ -90,6 +90,9 @@ internal sealed class BardPlayDevice : IOutputDevice
     /// <summary>Raised about every millisecond on the ticker thread, before the events due are played.</summary>
     public event Action? Ticked;
 
+    /// <summary>Raised after a performance key (0-36) was pressed (true) or released (false), on the thread that did it.</summary>
+    public event Action<int, bool>? KeyChanged;
+
     private void PlaybackTickerTicked(object sender, EventArgs e)
     {
         if (IsDisposed) return;
@@ -380,7 +383,7 @@ internal sealed class BardPlayDevice : IOutputDevice
         return false;
     }
 
-    private static unsafe bool KeyUp(int noteNum)
+    private unsafe bool KeyUp(int noteNum)
     {
         var agentPerformance = AgentPerformanceMode.Instance();
         // not holding same note skip
@@ -395,13 +398,14 @@ internal sealed class BardPlayDevice : IOutputDevice
         {
             // DalamudApi.PluginLog.Debug($"[KeyUp  ] {noteNum}");
             agentPerformance->CurrentPressingNote = AgentPerformanceMode.NoNotePressed;
+            KeyChanged?.Invoke(noteNum, false);
             return true;
         }
 
         return false;
     }
 
-    private static unsafe bool KeyDown(int noteNum)
+    private unsafe bool KeyDown(int noteNum)
     {
         var agentPerformance = AgentPerformanceMode.Instance();
         //currently holding the same note?
@@ -411,6 +415,7 @@ internal sealed class BardPlayDevice : IOutputDevice
             if (Playlib.ReleaseKey(noteNum))
             {
                 agentPerformance->CurrentPressingNote = AgentPerformanceMode.NoNotePressed;
+                KeyChanged?.Invoke(noteNum, false);
                 // DalamudApi.PluginLog.Verbose($"[ReKeyUp] {noteNum}");
             }
         }
@@ -418,6 +423,7 @@ internal sealed class BardPlayDevice : IOutputDevice
         if (Playlib.PressKey(noteNum, ref agentPerformance->NoteOffset, ref agentPerformance->OctaveOffset))
         {
             agentPerformance->CurrentPressingNote = noteNum + AgentPerformanceMode.KeyNoteBase;
+            KeyChanged?.Invoke(noteNum, true);
             // DalamudApi.PluginLog.Debug($"[KeyDown] {noteNum}");
             return true;
         }

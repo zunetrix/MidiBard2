@@ -43,4 +43,6 @@ public enum IpcMessageType
     LivePresets,
 
     LoadTempPlayback,
+
+    SoloSyncTest,
 }

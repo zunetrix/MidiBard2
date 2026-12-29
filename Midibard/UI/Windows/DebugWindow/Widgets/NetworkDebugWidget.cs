@@ -11,11 +11,12 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
 using MidiBard.Managers;
+using MidiBard.SoloSync.Diagnostics;
 using MidiBard.Util.NetworkCapture;
 
 namespace MidiBard;
 
-internal sealed class NetworkDebugWidget : Widget
+internal sealed partial class NetworkDebugWidget : Widget
 {
     private bool _autoScroll = true;
     private int _selectedPacket = -1;
@@ -27,13 +28,34 @@ internal sealed class NetworkDebugWidget : Widget
     private Configuration Config { get; }
     private EnsembleManager EnsembleManager { get; }
 
-    public NetworkDebugWidget(Configuration config, EnsembleManager ensembleManager)
+    public NetworkDebugWidget(Configuration config, EnsembleManager ensembleManager, SoloSyncMonitor soloMonitor, SoloTestRunner soloTest)
     {
+        SoloMonitor = soloMonitor;
+        SoloTest = soloTest;
         Config = config;
         EnsembleManager = ensembleManager;
     }
 
     public override void Draw()
+    {
+        using var tabs = ImRaii.TabBar("##NetDbgTabs");
+        if (!tabs)
+            return;
+
+        using (var tab = ImRaii.TabItem("Ensemble##NetDbgEnsembleTab"))
+        {
+            if (tab)
+                DrawEnsembleTab();
+        }
+
+        using (var tab = ImRaii.TabItem("Solo##NetDbgSoloTab"))
+        {
+            if (tab)
+                DrawSoloTab();
+        }
+    }
+
+    private void DrawEnsembleTab()
     {
         var em = EnsembleManager;
 
@@ -307,7 +329,8 @@ internal sealed class NetworkDebugWidget : Widget
         float gap = 1 * ImGuiHelpers.GlobalScale;
         float fontSz = ImGui.GetFontSize() * 0.55f;
 
-        for (int i = 0; i < notes.Length && i < 60; i++)
+        int count = Math.Min(notes.Length, 60);
+        for (int i = 0; i < count; i++)
         {
             if (i > 0 && i % 20 == 0)
             {
@@ -321,7 +344,8 @@ internal sealed class NetworkDebugWidget : Widget
 
             bool active = notes[i] != 0xFF && notes[i] != 0xFE;
 
-            uint color = ImGui.ColorConvertFloat4ToU32(new Vector4(0.25f, 0.25f, 0.25f, 0.8f));
+            bool release = notes[i] == 0xFE;
+            uint color = ImGui.ColorConvertFloat4ToU32(release ? new Vector4(0.45f, 0.15f, 0.15f, 0.9f) : new Vector4(0.25f, 0.25f, 0.25f, 0.8f));
             if (active)
             {
                 byte tone = tones[i];
@@ -369,12 +393,12 @@ internal sealed class NetworkDebugWidget : Widget
             }
             else if (ImGui.IsMouseHoveringRect(min, max))
             {
-                ImGui.SetTooltip($"slot {i}: silent");
+                ImGui.SetTooltip(release ? $"slot {i}: release" : $"slot {i}: silent");
             }
         }
 
         // Advance cursor past the drawn cells
-        ImGui.Dummy(new Vector2(60 * (cellW + gap) - gap, cellH));
+        ImGui.Dummy(new Vector2(count * (cellW + gap) - gap, cellH));
     }
 
     private string ResolveSourceName(uint entityId)

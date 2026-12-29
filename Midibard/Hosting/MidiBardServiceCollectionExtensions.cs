@@ -14,6 +14,7 @@ using MidiBard.Managers;
 using MidiBard.OnlineLibrary;
 using MidiBard.PartySync;
 using MidiBard.RemoteControl;
+using MidiBard.SoloSync.Diagnostics;
 using MidiBard.Util.Lyrics;
 
 using ZuneCommon.Peers;
@@ -83,6 +84,7 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddIpcHandler<DatabaseIpcHandler>();
         services.AddIpcHandler<LyricsIpcHandler>();
         services.AddIpcHandler<LiveInputIpcHandler>();
+        services.AddIpcHandler<SoloSyncIpcHandler>();
         services.AddPartyService();
         // the local clients (live input character list)
         services.AddPeerNetwork(sp => new PeerNetworkOptions
@@ -116,6 +118,8 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSingleton<BardPlayDevice>();
         services.AddSingleton<LiveSessionState>();
         services.AddSingleton<LiveInputService>();
+        services.AddSingleton<SoloSyncMonitor>();
+        services.AddSingleton<SoloTestRunner>();
         services.AddSingleton<SongPlayer>();
         services.AddSingleton<ISongFlowHost, PluginSongFlowHost>();
         services.AddSingleton<SongFlowCoordinator>();
@@ -134,6 +138,8 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<EnsembleManager>());
         // delivers DatabaseAccessor.Changed (library changes) on the framework thread
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<DatabaseAccessor>());
+        services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloSyncMonitor>());
+        services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloTestRunner>());
 
         return services;
     }

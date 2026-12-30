@@ -82,6 +82,12 @@ internal sealed record SoloSession
     /// <summary>While playing: the lead-in of this start (<see cref="SoloSongSettings.LeadIn"/>, off after a seek).</summary>
     public SoloLeadInKind LeadIn { get; init; }
 
+    /// <summary>
+    /// The song was stopped and the bards put their instruments away, until it plays or is prepared again. Another number
+    /// at each stop, so each one does it once; 0 = they hold them.
+    /// </summary>
+    public int PutAwayId { get; init; }
+
     /// <summary>The tracks <paramref name="cid"/> plays.</summary>
     public IReadOnlyList<SoloTrack> GetPart(ulong cid)
         => Tracks.Where(t => t.Cid == cid && cid != 0).OrderBy(t => t.Index).ToList();

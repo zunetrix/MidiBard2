@@ -35,6 +35,9 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     /// <summary>More time for the message when it goes to other computers.</summary>
     private const double RemoteLeadMs = 1000;
 
+    /// <summary>More time after a stop, when the bards take their instruments again (0.43-0.66 s in the logs).</summary>
+    private const double EquipLeadMs = 1000;
+
     /// <summary>The song stops this long after its last note, when the last packets were heard.</summary>
     private const double TailMs = 2500;
 
@@ -71,6 +74,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     // An instrument change is running: no key is pressed until it ends
     private volatile bool _switching;
     private double _nextSwitchMs;
+    private int _putAwayId;
     private int? _lastSwitchMs;
 
     // The session this client left by hand, until the host prepares it again
@@ -190,6 +194,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
                 Tracks = CreateTracks(score),
                 State = SoloPlayState.Stopped,
                 PositionMs = 0,
+                PutAwayId = 0,
             });
             return null;
         });
@@ -225,7 +230,14 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     public void PrepareAgain()
     {
         if (CanEdit)
-            Publish(_session! with { LoadId = _session.LoadId + 1 });
+            Publish(_session! with { LoadId = _session.LoadId + 1, PutAwayId = 0 });
+    }
+
+    /// <summary>Every client puts its instrument away; they take it again when the song plays or is prepared.</summary>
+    public void UnequipAll()
+    {
+        if (CanEdit)
+            Publish(_session! with { PutAwayId = _session.Epoch + 1 });
     }
 
     public bool CanEdit => IsHost && _session!.State != SoloPlayState.Playing;
@@ -245,11 +257,11 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
             Publish(_session with { State = SoloPlayState.Paused, PositionMs = Math.Max(0, PositionMs) });
     }
 
-    /// <summary>Stops and goes back to the start.</summary>
+    /// <summary>Stops, goes back to the start and every bard puts its instrument away. Also when the song ends.</summary>
     public void Stop()
     {
         if (IsHost)
-            Publish(_session! with { State = SoloPlayState.Stopped, PositionMs = 0 });
+            Publish(_session! with { State = SoloPlayState.Stopped, PositionMs = 0, PutAwayId = _session.Epoch + 1 });
     }
 
     public void Seek(double positionMs)
@@ -278,10 +290,10 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     private void PlayFrom(double positionMs, SoloLeadInKind leadIn)
     {
         var now = SyncClock.NowMs;
-        var timeZero = _anchors.Start(now + LeadMs + (_network.HasRemotes ? RemoteLeadMs : 0) + SoloLeadIn.GetDurationMs(leadIn) - positionMs, entity => entity == _monitor.LocalEntityId
+        var timeZero = _anchors.Start(now + LeadMs + (_network.HasRemotes ? RemoteLeadMs : 0) + (_session!.PutAwayId != 0 ? EquipLeadMs : 0) + SoloLeadIn.GetDurationMs(leadIn) - positionMs, entity => entity == _monitor.LocalEntityId
             ? _monitor.Grid.GetSessionStartMs(now) != null
             : _watch.IsOpen(entity, now));
-        Publish(_session! with { State = SoloPlayState.Playing, PositionMs = positionMs, TimeZeroMs = timeZero, LeadIn = leadIn });
+        Publish(_session! with { State = SoloPlayState.Playing, PositionMs = positionMs, TimeZeroMs = timeZero, LeadIn = leadIn, PutAwayId = 0 });
     }
 
     private void Publish(SoloSession session)
@@ -391,6 +403,9 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         // The device tick must not play the old notes with the new start
         if (!goesOn)
             _player.Stop();
+        // The instrument taken just before the stop can be asked for again at once
+        if (session.PutAwayId != 0)
+            _nextSwitchMs = 0;
         _session = session;
         _state.IsActive = true;
         if (!_monitor.Tracking)
@@ -495,6 +510,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         _session = null;
         _preparation = null;
         _anchor = null;
+        _putAwayId = 0;
         _sentStatus = null;
         Score = null;
         _bards.Clear();
@@ -564,7 +580,15 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     /// </summary>
     private void UpdateInstrument(SoloSession session, double now)
     {
-        if (_switching || _preparation is not { Problem: null, Part: { } part } preparation || GetBusyReason() != null)
+        if (_switching)
+            return;
+        if (session.PutAwayId != 0)
+        {
+            PutAway(session);
+            return;
+        }
+
+        if (_preparation is not { Problem: null, Part: { } part } preparation || GetBusyReason() != null)
             return;
 
         var instrument = part.InstrumentAt(GetPartPosition(session, now));
@@ -581,13 +605,27 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         _ = SwitchAsync(instrument);
     }
 
+    // Once per stop: the user may take an instrument by hand afterwards
+    private void PutAway(SoloSession session)
+    {
+        if (_putAwayId == session.PutAwayId)
+            return;
+        _putAwayId = session.PutAwayId;
+        if (GetBusyReason() != null || PerformanceState.CurrentInstrument == 0)
+            return;
+        _switching = true;
+        _device.ReleaseHeldKey();
+        _ = SwitchAsync(0);
+    }
+
     private async Task SwitchAsync(uint instrument)
     {
         var start = SyncClock.NowMs;
         try
         {
             await _instruments.SwitchToAsync(instrument);
-            _lastSwitchMs = (int)(SyncClock.NowMs - start);
+            if (instrument != 0)
+                _lastSwitchMs = (int)(SyncClock.NowMs - start);
         }
         catch (Exception e)
         {
@@ -674,6 +712,9 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
             return status with { State = SoloBardState.Ready };
         if (GetBusyReason() is { } busy)
             return status with { State = SoloBardState.Problem, Problem = $"Busy: {busy}" };
+        // Not a problem: it takes the instrument when the song plays
+        if (session.PutAwayId != 0)
+            return status with { State = SoloBardState.Ready };
         if (_switching)
             return status with { State = SoloBardState.Switching };
         if (!IsEquipped(instrument))

@@ -186,18 +186,24 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
         }
 
         ImGui.SameLine();
-        if (ImUi.IconButton(FontAwesomeIcon.Stop, "##SoloStop", "Stop and go back to the start"))
+        if (ImUi.IconButton(FontAwesomeIcon.Stop, "##SoloStop", "Stop, go back to the start and put the instruments away on every client.\nPause keeps them in hand."))
             _solo.Stop();
 
         ImGui.SameLine();
         using (ImRaii.Disabled(!_solo.CanEdit))
         {
-            if (ImUi.IconButton(FontAwesomeIcon.Guitar, "##SoloPrepare", "Every bard loads the song and equips its instrument again"))
+            if (ImUi.ButtonStyled("Equip all##SoloEquipAll", ImUiTone.Primary))
                 _solo.PrepareAgain();
+            ImUi.ToolTip("Every bard loads the song and equips the instrument of its track, here and on the other computers.\n" +
+                         "Play does it too, but equipping before starts the song about 1 s sooner.");
+
+            ImGui.SameLine();
+            if (ImUi.ButtonStyled("Unequip all##SoloUnequipAll", ImUiTone.Default))
+                _solo.UnequipAll();
+            ImUi.ToolTip("Every client puts its instrument away. The song stays where it is.");
 
             var settings = session.Settings;
             var correct = settings.Correct;
-            ImGui.SameLine();
             if (ImGui.Checkbox("Correct delays##SoloCorrect", ref correct))
                 _solo.SetOptions(settings with { Correct = correct });
             ImUi.ToolTip("The game delays each bard by a different amount, drawn again after every rest of about 3 s.\n" +

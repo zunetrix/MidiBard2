@@ -1,0 +1,211 @@
+using System;
+using System.IO;
+using System.Linq;
+
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+
+using MidiBard.SoloSync;
+using MidiBard.SoloSync.Link;
+
+namespace MidiBard;
+
+/// <summary>Playing with other computers: the host shares an invite, the others connect with it.</summary>
+internal sealed partial class SoloSyncWindow
+{
+    private string _invite = "";
+    private bool _connectEveryClient = true;
+    private string? _connectError;
+
+    private void DrawComputers()
+    {
+        using (ImUi.Card("Other computers##SoloComputers", FontAwesomeIcon.NetworkWired))
+        {
+            if (_network.Link is { } link)
+            {
+                DrawLink(link);
+                DrawReceivedSongs();
+                return;
+            }
+
+            DrawSharing();
+            if (_host.IsSharing)
+                return;
+            ImGui.Separator();
+            DrawConnect();
+            DrawReceivedSongs();
+        }
+    }
+
+    // ==================== Host ====================
+
+    private void DrawSharing()
+    {
+        if (!_host.IsSharing)
+        {
+            if (ImGui.Button("Share with other computers##SoloShare"))
+                _host.Share();
+            ImUi.ToolTip("Creates an invite for bards of other computers. They connect through this client's tunnel.\n" +
+                         "The invite only gives access to Solo Sync, not to the remote control.");
+            if (_network.HasRemotes)
+            {
+                ImGui.SameLine();
+                ImUi.TextMuted("Another client of this computer shares the session.");
+            }
+
+            return;
+        }
+
+        if (ImGui.Button("Stop sharing##SoloUnshare"))
+        {
+            _host.Stop();
+            return;
+        }
+        ImUi.ToolTip("Disconnects the other computers. The invite stops working.");
+
+        ImGui.SameLine();
+        if (!_remoteControl.IsListening)
+        {
+            ImGui.TextColored(Style.Colors.Yellow, "The remote control server is off on this client: turn it on in Settings > Remote control.");
+        }
+        else if (_tunnel.PublicUrl is not { Length: > 0 } url)
+        {
+            ImGui.TextColored(Style.Colors.Yellow, $"The tunnel is not ready ({_remoteControl.TunnelStatusText}): turn it on in Settings > Remote control.");
+        }
+        else
+        {
+            if (ImGui.Button("Copy invite##SoloCopyInvite"))
+                ImGui.SetClipboardText(new SoloInvite(url, _host.Key ?? "").ToString());
+            ImUi.ToolTip("Send it only to who will play: whoever has it can connect until you stop sharing.\n" +
+                         "The address may change when the tunnel restarts: copy the invite again then.");
+        }
+
+        var remotes = _host.Remotes;
+        if (remotes.Count == 0)
+        {
+            ImUi.TextMuted("Nobody connected yet.");
+            return;
+        }
+
+        using (var table = ImRaii.Table("##SoloRemotes", 2, TableFlags))
+        {
+            if (table)
+            {
+                ImGui.TableSetupColumn("Remote bard", ImGuiTableColumnFlags.WidthStretch, 3);
+                ImGui.TableSetupColumn("Connection", ImGuiTableColumnFlags.WidthStretch, 2);
+                ImGui.TableHeadersRow();
+                foreach (var remote in remotes)
+                {
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted(remote.Member.Name);
+                    ImGui.TableNextColumn();
+                    if (remote.Ready)
+                        ImGui.TextUnformatted($"{remote.RoundTripMs:0} ms");
+                    else
+                        ImGui.TextColored(Style.Colors.Yellow, "Comparing the clocks...");
+                    ImUi.ToolTip("Round trip through the tunnel. Notes do not travel through it: a slow one does not delay them.\n" +
+                                 "The clocks of the two computers are compared with it, so a steady one matters more than a fast one.");
+                }
+            }
+        }
+
+        if (ImGui.Button("Send songs...##SoloSendSongs"))
+            _windows.Open<SoloSongsWindow>();
+        ImUi.ToolTip("Choose MIDI files to send to every connected computer.");
+    }
+
+    private void DrawSendMissing(SoloSession session, ulong cid)
+    {
+        if (_host.Remotes.All(r => r.Member.Cid != cid))
+            return;
+        ImGui.SameLine();
+        using (ImRaii.Disabled(_host.IsSendingSongs || session.State == SoloPlayState.Playing || !File.Exists(session.FilePath)))
+        {
+            if (ImGui.SmallButton($"Send it##SoloSendMissing{cid}"))
+                _ = _host.SendSongsAsync([session.FilePath]);
+        }
+        ImUi.ToolTip("Sends this song to every connected computer that does not have it. Not while playing.");
+    }
+
+    // ==================== Remote ====================
+
+    private void DrawConnect()
+    {
+        ImGui.TextUnformatted("Or connect to a host of another computer:");
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 90 * ImGuiHelpers.GlobalScale);
+        ImGui.InputTextWithHint("##SoloInvite", "Paste the invite here", ref _invite, 300, ImGuiInputTextFlags.Password);
+        ImGui.SameLine();
+        using (ImRaii.Disabled(string.IsNullOrWhiteSpace(_invite)))
+        {
+            if (ImGui.Button("Connect##SoloConnect"))
+            {
+                _connectError = _network.Connect(_invite);
+                if (_connectError == null && _connectEveryClient)
+                    _network.ConnectOthers(_invite);
+            }
+        }
+        ImGui.Checkbox("Every client of this computer##SoloConnectAll", ref _connectEveryClient);
+        if (_connectError != null)
+            ImGui.TextColored(Style.Colors.Red, _connectError);
+    }
+
+    private void DrawLink(SoloLinkClient link)
+    {
+        var (text, color) = link.Refusal is { } refusal ? (refusal, Style.Colors.Red)
+            : link.IsConnected ? ("Connected to the host", Style.Colors.Green)
+            : (link.StatusText, Style.Colors.Yellow);
+        ImGui.PushStyleColor(ImGuiCol.Text, color);
+        ImGui.TextWrapped(text);
+        ImGui.PopStyleColor();
+
+        if (ImGui.Button("Disconnect##SoloDisconnect"))
+            _network.Disconnect();
+        ImGui.SameLine();
+        if (ImGui.Button("Disconnect every client##SoloDisconnectAll"))
+        {
+            _network.Disconnect();
+            _network.ConnectOthers("");
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Connect every client##SoloConnectOthers"))
+            _network.ConnectOthers(link.Invite.ToString());
+        ImUi.ToolTip("The other clients of this computer connect with the same invite (e.g. one that logged in later).");
+    }
+
+    private void DrawReceivedSongs()
+    {
+        var receive = _config.SoloSyncReceiveSongs;
+        if (ImGui.Checkbox("Accept songs from the host##SoloReceive", ref receive))
+        {
+            _config.SoloSyncReceiveSongs = receive;
+            SaveSongSettings();
+        }
+        ImUi.ToolTip("The host chooses which songs to send. Only MIDI files are accepted, and no file is ever overwritten.\n" +
+                     "Songs you already have, in this folder or with the same name in the library, are not sent again.");
+
+        if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##SoloSongFolder", "Choose the folder for received songs"))
+        {
+            _fileDialog.FileDialogManager.OpenFolderDialog(
+                "Folder for songs received in Solo Sync",
+                (ok, path) =>
+                {
+                    if (!ok || !Directory.Exists(path))
+                        return;
+                    _config.SoloSyncSongFolder = path;
+                    SaveSongSettings();
+                },
+                Directory.Exists(_network.SongFolder) ? _network.SongFolder : null);
+        }
+        ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextWrapped($"Received songs: {_network.SongFolder}");
+    }
+
+    private void SaveSongSettings()
+    {
+        _config.SaveInBackground();
+        _ipc.SoloSyncSongSettings(_config.SoloSyncSongFolder, _config.SoloSyncReceiveSongs);
+    }
+}

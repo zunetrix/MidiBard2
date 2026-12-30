@@ -47,4 +47,6 @@ public enum IpcMessageType
     SoloSyncTest,
     SoloSyncTestDelays,
     SoloSyncMessage,
+    SoloSyncLink,
+    SoloSyncSongSettings,
 }

@@ -12,6 +12,23 @@ internal partial class IpcProvider
         BroadCast(message);
     }
 
+    /// <summary>The other local clients connect to a Solo Sync host of another computer; empty = disconnect.</summary>
+    public void SoloSyncLink(string invite)
+    {
+        var message = IpcMessage.Create(IpcMessageType.SoloSyncLink, invite).Serialize();
+        BroadCast(message);
+    }
+
+    /// <summary>
+    /// Where songs of other computers go and whether they are accepted: every local client looks for them there. Not with
+    /// <see cref="SyncAllSettings"/>, which only a party leader sends.
+    /// </summary>
+    public void SoloSyncSongSettings(string folder, bool receive)
+    {
+        var message = IpcMessage.Create(IpcMessageType.SoloSyncSongSettings, folder, receive.ToString()).Serialize();
+        BroadCast(message);
+    }
+
     /// <summary>Starts or cancels a solo sync test on the other local clients.</summary>
     public void SoloTest(SoloTestPlan plan)
     {

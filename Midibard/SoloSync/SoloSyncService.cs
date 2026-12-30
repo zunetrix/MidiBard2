@@ -10,15 +10,13 @@ using Dalamud.Plugin.Services;
 using MidiBard.Control;
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
-using MidiBard.Ipc;
 using MidiBard.LiveInput;
 using MidiBard.Managers;
 using MidiBard.Playlist;
 using MidiBard.SoloSync.Diagnostics;
+using MidiBard.SoloSync.Link;
 using MidiBard.Structs;
 using MidiBard.Util;
-
-using ZuneCommon.Peers;
 
 namespace MidiBard.SoloSync;
 
@@ -34,11 +32,17 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     /// <summary>From the play button to the first note: the message arrives and every client gets ready.</summary>
     private const double LeadMs = 1000;
 
+    /// <summary>More time for the message when it goes to other computers.</summary>
+    private const double RemoteLeadMs = 1000;
+
     /// <summary>The song stops this long after its last note, when the last packets were heard.</summary>
     private const double TailMs = 2500;
 
     /// <summary>While playing, an instrument that could not be equipped is tried again after this.</summary>
     private const double SwitchRetryMs = 3000;
+
+    /// <summary>A missing song is looked for again after this: the host may have sent it.</summary>
+    private static readonly TimeSpan MissingSongRetry = TimeSpan.FromSeconds(2);
 
     private readonly Configuration _config;
     private readonly BardPlayDevice _device;
@@ -50,8 +54,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     private readonly SoloSyncMonitor _monitor;
     private readonly SoloTestRunner _tests;
     private readonly SoloSyncState _state;
-    private readonly PeerNetwork _peers;
-    private readonly IpcProvider _ipc;
+    private readonly SoloNetwork _network;
 
     private readonly ConcurrentQueue<SoloMessage> _inbox = new();
     private readonly SoloArrivalWatch _watch = new();
@@ -63,7 +66,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     private volatile Preparation? _preparation;
     private volatile SoloAnchor? _anchor;
     private int _openedSession;
-    private bool _peersChanged;
+    private bool _rosterChanged;
 
     // An instrument change is running: no key is pressed until it ends
     private volatile bool _switching;
@@ -82,6 +85,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         public string Key { get; } = key;
         public volatile SoloPart? Part;
         public volatile string? Problem;
+        public volatile bool MissingSong;
         public bool Started { get; set; }
 
         /// <summary>The instrument asked for last: while the song is stopped it is asked for only once.</summary>
@@ -91,7 +95,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     public SoloSyncService(
         Configuration config, BardPlayDevice device, PlaybackSession playback, EnsembleTiming timing, LiveSessionState live,
         InstrumentSwitcher instruments, DatabaseAccessor database, SoloSyncMonitor monitor, SoloTestRunner tests, SoloSyncState state,
-        PeerNetwork peers, IpcProvider ipc)
+        SoloNetwork network)
     {
         _config = config;
         _device = device;
@@ -103,13 +107,14 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         _monitor = monitor;
         _tests = tests;
         _state = state;
-        _peers = peers;
-        _ipc = ipc;
+        _network = network;
         _player = new SoloPartPlayer(this);
 
         _device.Ticked += OnDeviceTick;
         _monitor.PacketReceived += _watch.Observe;
-        _peers.Changed += OnPeersChanged;
+        _network.RosterChanged += OnRosterChanged;
+        _network.Received += _inbox.Enqueue;
+        _network.LinkChanging += OnLinkChanging;
     }
 
     private static ulong OwnCid => DalamudApi.PlayerState.ContentId;
@@ -143,6 +148,8 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     {
         if (_session != null && !IsHost)
             return "Another client hosts a session: leave it first.";
+        if (_network.Link != null)
+            return "Connected to a host of another computer: disconnect first.";
         if (OwnCid == 0)
             return "Log in first.";
         if (_tests.Current != null)
@@ -163,18 +170,22 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         };
 
         // Back on the framework thread before any state changes
-        var score = await Task.Run(() => LoadScore(filePath, settings));
+        var (score, hash, size) = await Task.Run(() => (LoadScore(filePath, settings), GetSongHash(filePath, out var length), length));
         return await DalamudApi.Framework.RunOnFrameworkThread(() =>
         {
-            if (score == null)
+            if (score == null || hash == null)
                 return "Could not read this file.";
             if (_session != null && !IsHost)
                 return "Another client started a session.";
+            if (_network.Link != null)
+                return "Connected to a host of another computer: disconnect first.";
 
             Score = score;
             Publish((_session ?? new SoloSession { Id = Guid.NewGuid().ToString("N"), HostCid = OwnCid }) with
             {
                 FilePath = filePath,
+                SongHash = hash,
+                SongSize = size,
                 Settings = settings,
                 Tracks = CreateTracks(score),
                 State = SoloPlayState.Stopped,
@@ -267,7 +278,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     private void PlayFrom(double positionMs, SoloLeadInKind leadIn)
     {
         var now = SyncClock.NowMs;
-        var timeZero = _anchors.Start(now + LeadMs + SoloLeadIn.GetDurationMs(leadIn) - positionMs, entity => entity == _monitor.LocalEntityId
+        var timeZero = _anchors.Start(now + LeadMs + (_network.HasRemotes ? RemoteLeadMs : 0) + SoloLeadIn.GetDurationMs(leadIn) - positionMs, entity => entity == _monitor.LocalEntityId
             ? _monitor.Grid.GetSessionStartMs(now) != null
             : _watch.IsOpen(entity, now));
         Publish(_session! with { State = SoloPlayState.Playing, PositionMs = positionMs, TimeZeroMs = timeZero, LeadIn = leadIn });
@@ -296,10 +307,10 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     private ulong[] AssignTracks(SoloScore score)
     {
         var cids = new ulong[score.Tracks.Count];
-        var online = _peers.Peers.Where(p => p.IsOnline).ToList();
+        var online = _network.Roster;
         if (_config.TrackAssignment.Enabled)
         {
-            var present = online.Select(p => p.ContentId).ToHashSet();
+            var present = online.Select(m => m.Cid).ToHashSet();
             var tracks = score.Tracks.Select(t => new DbTrack { Index = t.Index, Name = t.Name }).ToList();
             MidiFileConfigManager.ApplyRules(tracks, _config.EnsembleMemberConfigs, _config.TrackAssignment, present.Contains, cids);
         }
@@ -309,10 +320,10 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
             return cids;
 
         var bards = online
-            .Where(p => p.Presence.ClassJobId == PlaybackControlAvailability.BardClassJobId)
+            .Where(p => p.JobId == PlaybackControlAvailability.BardClassJobId)
             // The host comes last: with a client to spare, it is the one that listens
-            .OrderBy(p => p.IsLocal)
-            .Select(p => p.ContentId);
+            .OrderBy(p => p.Cid == OwnCid)
+            .Select(p => p.Cid);
         foreach (var (cid, i) in bards.Take(cids.Length).Select((cid, i) => (cid, i)))
             cids[i] = cid;
         return cids;
@@ -320,10 +331,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
 
     // ==================== Messages ====================
 
-    /// <summary>A message of another client. Any thread.</summary>
-    public void Receive(SoloMessage message) => _inbox.Enqueue(message);
-
-    private void Send(SoloMessage message) => _ipc.SoloSync(message with { SessionId = message.Session?.Id ?? _session?.Id ?? "" });
+    private void Send(SoloMessage message) => _network.Send(message with { SessionId = message.Session?.Id ?? _session?.Id ?? "" });
 
     private void Handle(SoloMessage message, double now)
     {
@@ -375,7 +383,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         }
 
         var part = session.GetPart(OwnCid);
-        var key = $"{session.Id}/{session.LoadId}/{session.FilePath}/{session.Settings}/{string.Join('/', part)}";
+        var key = $"{session.Id}/{session.LoadId}/{session.FilePath}/{session.SongHash}/{session.Settings}/{string.Join('/', part)}";
 
         // Someone else's track changed during the song: this client goes on
         var goesOn = _preparation?.Key == key && _session is { State: SoloPlayState.Playing } playing
@@ -418,7 +426,24 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
             if (preparation.Problem != null)
                 return;
 
-            preparation.Part = await Task.Run(() => LoadScore(session.FilePath, session.Settings)
+            string? path = session.FilePath;
+            if (_network.Link != null)
+            {
+                // Only by its content: a path from another computer means nothing here
+                while ((path = await Task.Run(() => _network.Songs.Find(session.SongHash, session.FilePath, session.SongSize))) == null)
+                {
+                    preparation.Problem = "Does not have this song";
+                    preparation.MissingSong = true;
+                    await Task.Delay(MissingSongRetry);
+                    if (_preparation != preparation)
+                        return;
+                }
+
+                preparation.MissingSong = false;
+                preparation.Problem = null;
+            }
+
+            preparation.Part = await Task.Run(() => LoadScore(path, session.Settings)
                 ?.Compile(part, (instrument, key) => _timing.GetCompensation((int)instrument, key)));
             if (preparation.Part == null)
                 preparation.Problem = "Could not read the song file";
@@ -427,6 +452,21 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         {
             DalamudApi.PluginLog.Error(e, "[SoloSync] could not prepare the song");
             preparation.Problem = e.Message;
+        }
+    }
+
+    private static string? GetSongHash(string filePath, out long size)
+    {
+        size = 0;
+        try
+        {
+            var data = File.ReadAllBytes(filePath);
+            size = data.Length;
+            return SoloSongStore.GetHash(data);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 
@@ -472,10 +512,10 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         if (_session is not { } session)
             return;
 
-        // A client that logged in or reloaded gets the session
-        if (_peersChanged)
+        // A client that logged in, reloaded or connected gets the session
+        if (_rosterChanged)
         {
-            _peersChanged = false;
+            _rosterChanged = false;
             _sentStatus = null;
             if (IsHost)
                 Send(new SoloMessage { Session = session });
@@ -491,7 +531,8 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
 
         if (IsHost && session.State == SoloPlayState.Playing && PositionMs > (Score?.DurationMs ?? 0) + TailMs)
             Stop();
-        else if (!IsHost && session.State != SoloPlayState.Playing && !_peers.Peers.Any(p => p.IsOnline && p.ContentId == session.HostCid))
+        // Without the host nobody says that the song ended: a bard finishes its part. It gets the session again if the host is back
+        else if (!IsHost && _network.Find(session.HostCid) == null && (session.State != SoloPlayState.Playing || !_player.IsPlaying))
             LeaveLocal();
     }
 
@@ -592,7 +633,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
             return;
 
         var performers = session.Tracks.Where(t => t.Cid != 0).Select(t => t.Cid).ToHashSet();
-        var online = _peers.Peers.Where(p => p.IsOnline).Select(p => p.ContentId).ToHashSet();
+        var online = _network.Roster.Select(m => m.Cid).ToHashSet();
         var listeners = online.Except(performers).Count();
         foreach (var anchor in _anchors.Decide(now, listeners, online.Intersect(performers).Count()))
         {
@@ -623,7 +664,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         if (_preparation is not { } preparation)
             return status;
         if (preparation.Problem is { } problem)
-            return status with { State = SoloBardState.Problem, Problem = problem };
+            return status with { State = SoloBardState.Problem, Problem = problem, MissingSong = preparation.MissingSong };
         if (preparation.Part is not { } part)
             return status with { State = SoloBardState.Loading };
         status = status with { Unplayable = part.Unplayable, Switches = part.Switches.Count };
@@ -676,13 +717,25 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
 
     void ISoloOutput.Release(int key) => _device.ReleaseKey(key);
 
-    private void OnPeersChanged() => _peersChanged = true;
+    private void OnRosterChanged() => _rosterChanged = true;
+
+    private void OnLinkChanging()
+    {
+        if (IsHost)
+            Leave();
+        else if (_session != null)
+            LeaveLocal();
+        _left = default;
+        _inbox.Clear();
+    }
 
     public void Dispose()
     {
         _device.Ticked -= OnDeviceTick;
         _monitor.PacketReceived -= _watch.Observe;
-        _peers.Changed -= OnPeersChanged;
+        _network.RosterChanged -= OnRosterChanged;
+        _network.Received -= _inbox.Enqueue;
+        _network.LinkChanging -= OnLinkChanging;
         if (_session != null)
             _device.ReleaseHeldKey();
         _state.IsActive = false;

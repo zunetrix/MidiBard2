@@ -18,6 +18,9 @@ internal sealed class SoloAnchorBook
     /// <summary>Arrivals this close came in the same server batch: they are the same instant, so they round alike.</summary>
     private const double SameBatchMs = 10;
 
+    /// <summary>Starts this close are the same session: they are about 3 s apart or more, and the clock of another computer moves a little.</summary>
+    private const double SameSessionMs = 100;
+
     private sealed class Entry(uint entity, double startMs, double firstReportMs)
     {
         public uint Entity { get; } = entity;
@@ -55,7 +58,7 @@ internal sealed class SoloAnchorBook
 
     public void Observe(SoloArrival arrival, double nowMs)
     {
-        if (!_entries.TryGetValue(arrival.Entity, out var entry) || Math.Abs(entry.StartMs - arrival.StartMs) > 1)
+        if (!_entries.TryGetValue(arrival.Entity, out var entry) || Math.Abs(entry.StartMs - arrival.StartMs) > SameSessionMs)
         {
             // A late report of a session already replaced
             if (entry != null && arrival.StartMs < entry.StartMs)

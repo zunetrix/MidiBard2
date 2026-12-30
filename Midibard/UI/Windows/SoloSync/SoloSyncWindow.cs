@@ -12,33 +12,46 @@ using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 
 using MidiBard.Control.MidiControl;
+using MidiBard.Ipc;
+using MidiBard.RemoteControl;
 using MidiBard.SoloSync;
-
-using ZuneCommon.Peers;
+using MidiBard.SoloSync.Link;
 
 namespace MidiBard;
 
 /// <summary>Solo Sync: the song, who plays each track, and what each bard is doing (<see cref="SoloSyncService"/>).</summary>
-internal sealed class SoloSyncWindow : ThemedWindow
+internal sealed partial class SoloSyncWindow : ThemedWindow
 {
     private const ImGuiTableFlags TableFlags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp;
 
     private readonly Configuration _config;
     private readonly SoloSyncService _solo;
     private readonly PlaybackSession _playback;
-    private readonly PeerNetwork _peers;
+    private readonly SoloNetwork _network;
+    private readonly SoloLinkHost _host;
+    private readonly RemoteControlHost _remoteControl;
+    private readonly TunnelHost _tunnel;
+    private readonly WindowManager _windows;
+    private readonly IpcProvider _ipc;
     private readonly FileDialogService _fileDialog;
 
     private volatile string? _error;
     private bool _opening;
 
-    public SoloSyncWindow(Configuration config, SoloSyncService solo, PlaybackSession playback, PeerNetwork peers, FileDialogService fileDialog)
+    public SoloSyncWindow(
+        Configuration config, SoloSyncService solo, PlaybackSession playback, SoloNetwork network, SoloLinkHost host,
+        RemoteControlHost remoteControl, TunnelHost tunnel, WindowManager windows, IpcProvider ipc, FileDialogService fileDialog)
         : base($"{Plugin.Name} Solo Sync###SoloSyncWindow")
     {
         _config = config;
         _solo = solo;
         _playback = playback;
-        _peers = peers;
+        _network = network;
+        _host = host;
+        _remoteControl = remoteControl;
+        _tunnel = tunnel;
+        _windows = windows;
+        _ipc = ipc;
         _fileDialog = fileDialog;
 
         Size = ImGuiHelpers.ScaledVector2(620, 560);
@@ -48,8 +61,8 @@ internal sealed class SoloSyncWindow : ThemedWindow
 
     public override void Draw()
     {
-        if (!_config.SyncClients)
-            ImGui.TextColored(Style.Colors.Yellow, "Client sync is off: only this client would play.");
+        if (!_config.SyncClients && _network.Link == null)
+            ImGui.TextColored(Style.Colors.Yellow, "Client sync is off: the other clients of this computer would not play.");
         if (_solo.MonitorProblem is { } problem)
             ImGui.TextColored(Style.Colors.Yellow, $"{problem}. Bards may sound up to 0.4 s apart.");
 
@@ -57,7 +70,11 @@ internal sealed class SoloSyncWindow : ThemedWindow
         if (_solo.Session is not { } session)
         {
             ImGui.Spacing();
-            ImGui.TextWrapped("Every local client plays its own track of the song, solo, no party needed. Open a song to start a session.");
+            ImGui.TextWrapped(_network.Link == null
+                ? "Every client plays its own track of the song, solo, no party needed. Open a song to start a session."
+                : "Waiting for the host to open a song.");
+            ImGui.Spacing();
+            DrawComputers();
             return;
         }
 
@@ -69,12 +86,14 @@ internal sealed class SoloSyncWindow : ThemedWindow
         ImGui.Spacing();
         using (ImUi.Card("Bards##SoloBards", FontAwesomeIcon.Users))
             DrawBards(session);
+        ImGui.Spacing();
+        DrawComputers();
     }
 
     private void DrawSong()
     {
         var follower = _solo.Session != null && !_solo.IsHost;
-        using (ImRaii.Disabled(follower || _opening || _solo.Session?.State == SoloPlayState.Playing))
+        using (ImRaii.Disabled(follower || _network.Link != null || _opening || _solo.Session?.State == SoloPlayState.Playing))
         {
             if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##SoloOpen", "Open a MIDI file"))
             {
@@ -315,10 +334,10 @@ internal sealed class SoloSyncWindow : ThemedWindow
 
         if (ImGui.Selectable("(nobody)##none", track.Cid == 0))
             _solo.SetTrack(track with { Cid = 0 });
-        foreach (var peer in _peers.Peers.Where(p => p.IsOnline))
+        foreach (var member in _network.Roster)
         {
-            if (ImGui.Selectable($"{peer.Name}##{peer.ContentId}", peer.ContentId == track.Cid))
-                _solo.SetTrack(track with { Cid = peer.ContentId });
+            if (ImGui.Selectable($"{GetLabel(member)}##{member.Cid}", member.Cid == track.Cid))
+                _solo.SetTrack(track with { Cid = member.Cid });
         }
     }
 
@@ -335,7 +354,7 @@ internal sealed class SoloSyncWindow : ThemedWindow
         ImGui.TableHeadersRow();
 
         var cast = GetCast(session);
-        foreach (var cid in cast.Union(_peers.Peers.Where(p => p.IsOnline).Select(p => p.ContentId)))
+        foreach (var cid in cast.Union(_network.Roster.Select(m => m.Cid)))
         {
             var status = _solo.Bards.GetValueOrDefault(cid);
             ImGui.TableNextColumn();
@@ -353,6 +372,8 @@ internal sealed class SoloSyncWindow : ThemedWindow
                 _ => ("Ready", Style.Colors.Green),
             };
             ImGui.TextColored(color, text);
+            if (status is { MissingSong: true } && _host.IsSharing && _solo.IsHost)
+                DrawSendMissing(session, cid);
             if (status != null && !cast.Contains(cid))
                 ImUi.ToolTip("Plays nothing: it hears what the audience hears, so the correction trusts its measures first.");
             if (status is { Switches: > 0 } or { Unplayable: > 0 })
@@ -382,5 +403,7 @@ internal sealed class SoloSyncWindow : ThemedWindow
     private static List<ulong> GetCast(SoloSession session)
         => session.Tracks.Select(t => t.Cid).Where(cid => cid != 0).Distinct().ToList();
 
-    private string NameOf(ulong cid) => _peers.FindByContentId(cid)?.Name ?? "(offline)";
+    private string NameOf(ulong cid) => _network.Find(cid) is { } member ? GetLabel(member) : "(offline)";
+
+    private static string GetLabel(SoloMember member) => SoloNetwork.IsRemote(member) ? $"{member.Name} (remote)" : member.Name;
 }

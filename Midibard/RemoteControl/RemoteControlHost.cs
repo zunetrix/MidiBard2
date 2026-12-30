@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using MidiBard.Resources;
+using MidiBard.SoloSync.Link;
 
 namespace MidiBard.RemoteControl;
 
@@ -20,13 +21,15 @@ internal sealed class RemoteControlHost : IHostedService, IDisposable
     private readonly RemoteControlService _api;
     private readonly SongRequestService _songRequests;
     private readonly TunnelHost _tunnel;
+    private readonly SoloLinkHost _soloSync;
 
-    public RemoteControlHost(Configuration config, RemoteControlService api, SongRequestService songRequests, TunnelHost tunnel)
+    public RemoteControlHost(Configuration config, RemoteControlService api, SongRequestService songRequests, TunnelHost tunnel, SoloLinkHost soloSync)
     {
         _config = config;
         _api = api;
         _songRequests = songRequests;
         _tunnel = tunnel;
+        _soloSync = soloSync;
     }
 
     /// <summary>The listening server, or null.</summary>
@@ -83,7 +86,8 @@ internal sealed class RemoteControlHost : IHostedService, IDisposable
                 _config.RemoteControlPort,
                 _config.RemoteControlToken,
                 _songRequests,
-                () => _config.SongRequestEmbedOrigins);
+                () => _config.SongRequestEmbedOrigins,
+                _soloSync);
             server.Start();
             Server = server;
             DalamudApi.PluginLog.Information(

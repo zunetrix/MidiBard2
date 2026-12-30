@@ -139,6 +139,11 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     public static string DefaultOnlineLibraryDownloadFolder = Path.Combine(DalamudApi.PluginInterface.ConfigDirectory.FullName, "OnlineLibrary");
     public string OnlineLibraryDownloadFolder = DefaultOnlineLibraryDownloadFolder;
 
+    // Solo Sync with other computers: songs the host sends are saved here
+    public static string DefaultSoloSyncSongFolder = Path.Combine(DalamudApi.PluginInterface.ConfigDirectory.FullName, "SoloSyncSongs");
+    public string SoloSyncSongFolder = string.Empty;
+    public bool SoloSyncReceiveSongs = true;
+
     // Local automation endpoint. Enablement is process-local so a newly launched client
     // never starts another listener automatically. Port/token persist to disk but are not IPC-synced.
     [NoSync]

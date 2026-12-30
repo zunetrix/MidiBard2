@@ -16,6 +16,7 @@ using MidiBard.PartySync;
 using MidiBard.RemoteControl;
 using MidiBard.SoloSync;
 using MidiBard.SoloSync.Diagnostics;
+using MidiBard.SoloSync.Link;
 using MidiBard.Util.Lyrics;
 
 using ZuneCommon.Peers;
@@ -123,6 +124,8 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSingleton<SoloSyncMonitor>();
         services.AddSingleton<SoloTestRunner>();
         services.AddSingleton<SoloSyncState>();
+        services.AddSingleton(_ => new SoloLinkHost(() => SyncClock.NowMs, SoloMachine.Id));
+        services.AddSingleton<SoloNetwork>();
         services.AddSingleton<SoloSyncService>();
         services.AddSingleton<SongPlayer>();
         services.AddSingleton<ISongFlowHost, PluginSongFlowHost>();
@@ -144,6 +147,7 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<DatabaseAccessor>());
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloSyncMonitor>());
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloTestRunner>());
+        services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloNetwork>());
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloSyncService>());
 
         return services;

@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 
 using MidiBard.RemoteControl;
+using MidiBard.SoloSync.Link;
 
 using ZuneCommon.Web;
 
@@ -12,6 +13,32 @@ namespace MidiBard.Tests.RemoteControl;
 
 public class RemoteControlServerTests
 {
+    [Fact]
+    public async Task TheSoloSyncKeyAndTheApiTokenOpenOnlyTheirOwnRoutes()
+    {
+        var port = GetFreePort();
+        using var solo = new SoloLinkHost(() => 0, "HOST");
+        using var server = new RemoteControlServer(new FakeApi(), port, "test-token", soloSync: solo);
+        server.Start();
+
+        // Not shared: nobody gets in
+        (await Get(SoloLinkHost.Route, "test-token")).ShouldBe(HttpStatusCode.Unauthorized);
+        (await Get(SoloLinkHost.Route, "")).ShouldBe(HttpStatusCode.Unauthorized);
+
+        solo.Share();
+        (await Get(SoloLinkHost.Route, "test-token")).ShouldBe(HttpStatusCode.Unauthorized);
+        (await Get("/api/v1/status", solo.Key!)).ShouldBe(HttpStatusCode.Unauthorized);
+        // Let in, then told that it is not a WebSocket
+        (await Get(SoloLinkHost.Route, solo.Key!)).ShouldBe(HttpStatusCode.BadRequest);
+
+        async Task<HttpStatusCode> Get(string path, string token)
+        {
+            using var client = new HttpClient();
+            client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", $"Bearer {token}");
+            return (await client.GetAsync($"http://127.0.0.1:{port}{path}")).StatusCode;
+        }
+    }
+
     [Fact]
     public async Task AuthenticatedRequestsUseTheDefinedWireContract()
     {

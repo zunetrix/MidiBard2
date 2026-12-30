@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 
+using MidiBard.SoloSync.Link;
+
 namespace MidiBard.SoloSync;
 
 internal enum SoloPlayState
@@ -61,7 +63,12 @@ internal sealed record SoloSession
     /// <summary>Changes when the clients have to load and equip again.</summary>
     public int LoadId { get; init; }
 
+    /// <summary>On the host's computer; the others get only the file name and find the song by <see cref="SongHash"/>.</summary>
     public string FilePath { get; init; } = "";
+
+    /// <summary>SHA-256 of the file.</summary>
+    public string SongHash { get; init; } = "";
+    public long SongSize { get; init; }
     public SoloSongSettings Settings { get; init; } = new();
     public IReadOnlyList<SoloTrack> Tracks { get; init; } = [];
     public SoloPlayState State { get; init; }
@@ -97,6 +104,9 @@ internal sealed record SoloBardStatus
     public ulong Cid { get; init; }
     public SoloBardState State { get; init; }
     public string Problem { get; init; } = "";
+
+    /// <summary>The problem is that its computer does not have the song.</summary>
+    public bool MissingSong { get; init; }
 
     /// <summary>How much the correction moves this bard's keys (ms); null while it is not measured.</summary>
     public int? CorrectionMs { get; init; }
@@ -146,7 +156,7 @@ internal sealed record SoloAnchor
     public double ReferenceMs { get; init; }
 }
 
-/// <summary>One message between the clients of a session; exactly one of the parts is set.</summary>
+/// <summary>One message between the clients; exactly one of the parts is set.</summary>
 internal sealed record SoloMessage
 {
     public string SessionId { get; init; } = "";
@@ -155,4 +165,7 @@ internal sealed record SoloMessage
     public SoloOpening? Opening { get; init; }
     public SoloArrival? Arrival { get; init; }
     public SoloAnchor? Anchor { get; init; }
+
+    /// <summary>Not about a session: handled by <see cref="SoloNetwork"/>.</summary>
+    public SoloMembers? Members { get; init; }
 }

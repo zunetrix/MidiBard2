@@ -347,6 +347,12 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
 
     private void Handle(SoloMessage message, double now)
     {
+        if (message.Join)
+        {
+            _rosterChanged = true;
+            return;
+        }
+
         if (message.Session is { } session)
         {
             HandleSession(session);

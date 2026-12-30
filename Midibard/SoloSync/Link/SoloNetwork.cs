@@ -66,6 +66,9 @@ internal sealed class SoloNetwork : IFrameworkTickable, IDisposable
     /// <summary>The connection to a host of another computer, or null.</summary>
     public SoloLinkClient? Link => _link;
 
+    /// <summary>Why the last host refused this client, which then went back to the clients of its own computer.</summary>
+    public string? LinkProblem { get; private set; }
+
     public SoloMember? Find(ulong cid) => Roster.FirstOrDefault(m => m.Cid == cid);
 
     public static bool IsRemote(SoloMember member) => member.MachineId != SoloMachine.Id;
@@ -91,6 +94,7 @@ internal sealed class SoloNetwork : IFrameworkTickable, IDisposable
         LinkChanging?.Invoke();
         _host.Stop();
         _members = null;
+        LinkProblem = null;
         _link = new SoloLinkClient(parsed, CreateOwnMember(), () => SyncClock.NowMs, OnHostMessage, AnswerOffer, SaveSong, DalamudApi.PluginLog);
         _link.Disconnected += OnLinkDropped;
         _changed = true;
@@ -107,6 +111,8 @@ internal sealed class SoloNetwork : IFrameworkTickable, IDisposable
         _members = null;
         link.Dispose();
         _changed = true;
+        // It ignored the clients of this computer until now
+        _ipc.SoloSync(new SoloMessage { Join = true });
     }
 
     /// <summary>
@@ -155,7 +161,9 @@ internal sealed class SoloNetwork : IFrameworkTickable, IDisposable
         }
 
         Received?.Invoke(message);
-        if (_host.IsSharing)
+        if (message.Join)
+            _changed = true; // the client that shares tells the remote ones too
+        else if (_host.IsSharing)
             _host.Forward(message);
     }
 
@@ -198,6 +206,13 @@ internal sealed class SoloNetwork : IFrameworkTickable, IDisposable
     public void Tick(IFramework framework)
     {
         _link?.Check();
+        // A refused connection is over: keeping it would leave this client out of the local sessions too
+        if (_link?.Refusal is { } refusal)
+        {
+            Disconnect();
+            LinkProblem = refusal;
+        }
+
         if (_wasSharing != _host.IsSharing)
         {
             _wasSharing = _host.IsSharing;

@@ -147,18 +147,23 @@ internal sealed partial class SoloSyncWindow
             }
         }
         ImGui.Checkbox("Every client of this computer##SoloConnectAll", ref _connectEveryClient);
-        if (_connectError != null)
-            ImGui.TextColored(Style.Colors.Red, _connectError);
+        ImUi.ToolTip("For computers other than the host's: the clients of the host's computer take part without connecting.");
+        if ((_connectError ?? _network.LinkProblem) is { } problem)
+        {
+            using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Yellow))
+                ImGui.TextWrapped(problem);
+        }
     }
 
     private void DrawLink(SoloLinkClient link)
     {
-        var (text, color) = link.Refusal is { } refusal ? (refusal, Style.Colors.Red)
-            : link.IsConnected ? ("Connected to the host", Style.Colors.Green)
+        var (text, color) = link.IsConnected ? ("Connected to the host", Style.Colors.Green)
             : (link.StatusText, Style.Colors.Yellow);
         ImGui.PushStyleColor(ImGuiCol.Text, color);
         ImGui.TextWrapped(text);
         ImGui.PopStyleColor();
+        if (!link.IsConnected)
+            ImUi.TextMuted("Until you disconnect, this client takes no part in the sessions of its own computer.");
 
         if (ImGui.Button("Disconnect##SoloDisconnect"))
             _network.Disconnect();

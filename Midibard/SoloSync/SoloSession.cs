@@ -174,4 +174,7 @@ internal sealed record SoloMessage
 
     /// <summary>Not about a session: handled by <see cref="SoloNetwork"/>.</summary>
     public SoloMembers? Members { get; init; }
+
+    /// <summary>The sender takes part (again) and knows nothing: everyone tells it their state, and the host the session.</summary>
+    public bool Join { get; init; }
 }

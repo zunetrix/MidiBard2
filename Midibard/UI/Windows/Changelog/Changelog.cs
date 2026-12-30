@@ -11,6 +11,23 @@ internal static class Changelog
 
     public static readonly Entry[] Entries =
     [
+        new("1.15.0.209", "2026-12-30",
+            Added:
+            [
+                "Track list (solo): pick the instrument of each track. The choice is for the loaded song only; right click goes back to automatic.",
+                "Music controls: \"Switch instrument during the song (solo)\". When you play alone, the instrument changes in the rests of the song without stopping it, by track or by the MIDI program changes. Off by default.",
+                "Track visualization: now looks and works like the Midi Editor's piano roll, with zoom buttons, a time scrollbar and the same wheel and drag. It fits the playable C3-C6 range, outlines the notes outside of it, shows program changes, can put one track in front with the others as ghost notes, and remembers its options.",
+            ],
+            Changed:
+            [
+                "Main window: Tracks, Ensemble, Song requests and Music controls are now buttons. Click to show or hide a view, right click to open it in its own window.",
+                "Settings: one setting per row, with the name on the left and the control on the right. Music controls and the Song requests options follow the same layout.",
+                "Live Perform opens from the main window's More options menu.",
+            ],
+            Removed:
+            [
+                "Track list (solo): the guitar tone buttons. Pick the guitar with the tone you want as the track's instrument.",
+            ]),
         new("1.15.0.206", "2026-12-24",
             Added:
             [

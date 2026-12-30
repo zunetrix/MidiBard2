@@ -169,12 +169,13 @@ internal partial class MainWindow
 
         ImGui.Separator();
 
-        if (ImGui.MenuItem("Solo Sync"))
-        {
-            Windows.Toggle<SoloSyncWindow>();
-        }
-
-        ImUi.ToolTip("Many clients play one song solo, in sync");
+        // Not announced yet: testers open it with /midibard solosync (hidden from the command lists, see SoloCommands)
+        // if (ImGui.MenuItem("Solo Sync"))
+        // {
+        //     Windows.Toggle<SoloSyncWindow>();
+        // }
+        //
+        // ImUi.ToolTip("Many clients play one song solo, in sync");
 
         if (ImGui.MenuItem("Live Perform"))
         {

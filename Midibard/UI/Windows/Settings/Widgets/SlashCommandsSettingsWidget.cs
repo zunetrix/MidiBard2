@@ -73,7 +73,7 @@ internal sealed class SlashCommandsSettingsWidget : Widget
     }
 
     private static IEnumerable<Subcommand> Flatten(Subcommand command) =>
-        new[] { command }.Concat(command.Children.Values.Distinct().SelectMany(Flatten));
+        command.IsHidden ? [] : new[] { command }.Concat(command.Children.Values.Distinct().SelectMany(Flatten));
 
     private bool Matches(string path, string? description, IReadOnlyList<string> aliases) =>
         _filter.Length == 0 ||

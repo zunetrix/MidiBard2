@@ -2,7 +2,7 @@ using MidiBard.SoloSync;
 
 namespace MidiBard;
 
-/// <summary>/midibard solo subcommands: the Solo Sync session hosted here.</summary>
+/// <summary>/midibard solosync subcommands: the Solo Sync session hosted here.</summary>
 [AutoConstruct]
 internal sealed partial class SoloCommands : ISubcommandGroup
 {
@@ -13,9 +13,11 @@ internal sealed partial class SoloCommands : ISubcommandGroup
 
     public void Register(SubcommandRegistry r)
     {
-        r.Add("solo", ctx => Solo(ctx))
-            .WithUsage($"{Root} solo [play|pause|stop|leave]")
-            .Describe("Solo Sync: no argument toggles its window; play / pause / stop control the session hosted here");
+        r.Add("solosync", ctx => Solo(ctx))
+            .WithUsage($"{Root} solosync [play|pause|stop|leave]")
+            .Describe("Solo Sync: no argument toggles its window; play / pause / stop control the session hosted here")
+            // Only testers know about Solo Sync for now: remove this line, and bring its More options item back, to announce it
+            .Hide();
     }
 
     private void Solo(CommandContext ctx)

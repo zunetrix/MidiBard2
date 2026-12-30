@@ -383,7 +383,8 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
                 ImUi.ToolTip("Plays nothing: it hears what the audience hears, so the correction trusts its measures first.");
             if (status is { Switches: > 0 } or { Unplayable: > 0 })
             {
-                ImUi.TextMuted($"{status.Switches} instrument change(s)" + (status.LastSwitchMs is { } took ? $", last one took {took} ms" : ""));
+                ImUi.TextMuted($"Instrument changes: {status.SwitchesDone} of {status.Switches}" + (status is { SwitchesDone: > 0, LastSwitchMs: { } took } ? $", last one took {took} ms" : ""));
+                ImUi.ToolTip("Changes done / changes in this bard's part of the loaded song.");
                 if (status.Unplayable > 0)
                 {
                     ImGui.TextColored(Style.Colors.Yellow, $"{status.Unplayable} note(s) left out");

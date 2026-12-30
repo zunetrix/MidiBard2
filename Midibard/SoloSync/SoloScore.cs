@@ -33,6 +33,9 @@ internal sealed record SoloPart(IReadOnlyList<SoloNote> Notes, IReadOnlyList<Sol
             instrument = change.Instrument;
         return instrument;
     }
+
+    /// <summary>How many of the <see cref="Switches"/> are behind a position of the song.</summary>
+    public int CountSwitches(double positionMs) => Switches.TakeWhile(s => s.AtMs <= positionMs).Count();
 }
 
 internal sealed record SoloScoreTrack(int Index, string Name, int NoteCount, TrackInfo Info);

@@ -85,6 +85,9 @@ public class SoloPartPlayerTests
 
         _output.Events.Where(e => e.Down).ShouldBe([(0, 1, true), (1000, 3, true)]);
         _player.Skipped.ShouldBe(1);
+
+        _player.Reset();
+        _player.Skipped.ShouldBe(0);
     }
 
     [Fact]

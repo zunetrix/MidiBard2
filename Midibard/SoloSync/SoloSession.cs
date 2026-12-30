@@ -132,7 +132,10 @@ internal sealed record SoloBardStatus
     /// <summary>Instrument changes in this bard's part.</summary>
     public int Switches { get; init; }
 
-    /// <summary>How long the last instrument change took.</summary>
+    /// <summary>How many of them the song already passed.</summary>
+    public int SwitchesDone { get; init; }
+
+    /// <summary>How long the last instrument change of this song took; null before the first one.</summary>
     public int? LastSwitchMs { get; init; }
 }
 

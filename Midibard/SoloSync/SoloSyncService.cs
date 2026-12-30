@@ -432,6 +432,8 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         {
             var preparation = new Preparation(key);
             _preparation = preparation;
+            _player.Reset();
+            _lastSwitchMs = null;
             _ = PrepareAsync(preparation, session, part);
         }
 
@@ -608,7 +610,8 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         if (_preparation is not { Problem: null, Part: { } part } preparation || GetBusyReason() != null)
             return;
 
-        var instrument = part.InstrumentAt(GetInstrumentPosition(session, now));
+        var position = GetInstrumentPosition(session, now);
+        var instrument = part.InstrumentAt(position);
         if (instrument == 0 || IsEquipped(instrument))
             return;
 
@@ -619,7 +622,8 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         _nextSwitchMs = now + SwitchRetryMs;
         _switching = true;
         _device.ReleaseHeldKey();
-        _ = SwitchAsync(instrument);
+        // The first instrument, taken before the song or at its start, is not one of its changes
+        _ = SwitchAsync(instrument, session.State == SoloPlayState.Playing && part.CountSwitches(position) > 0 ? preparation : null);
     }
 
     // Once per stop: the user may take an instrument by hand afterwards
@@ -635,14 +639,14 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         _ = SwitchAsync(0);
     }
 
-    private async Task SwitchAsync(uint instrument)
+    private async Task SwitchAsync(uint instrument, Preparation? changeOf = null)
     {
         var start = SyncClock.NowMs;
         _monitor.Note(SoloEventKind.Instrument, (int)instrument, "start");
         try
         {
             await _instruments.SwitchToAsync(instrument);
-            if (instrument != 0)
+            if (changeOf != null && changeOf == _preparation)
                 _lastSwitchMs = (int)(SyncClock.NowMs - start);
         }
         catch (Exception e)
@@ -760,7 +764,9 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
             return status with { State = SoloBardState.Loading };
         status = status with { Unplayable = part.Unplayable, Switches = part.Switches.Count };
         var now = SyncClock.NowMs;
-        var instrument = part.InstrumentAt(GetInstrumentPosition(session, now));
+        var position = GetInstrumentPosition(session, now);
+        status = status with { SwitchesDone = part.CountSwitches(position) };
+        var instrument = part.InstrumentAt(position);
         if (instrument == 0)
             return status with { State = SoloBardState.Ready };
         if (GetBusyReason() is { } busy)

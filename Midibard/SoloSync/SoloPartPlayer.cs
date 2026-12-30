@@ -40,6 +40,13 @@ internal sealed class SoloPartPlayer(ISoloOutput output)
 
     public int Skipped { get; private set; }
 
+    /// <summary>Another part: nothing was left out of it yet.</summary>
+    public void Reset()
+    {
+        Stop();
+        Skipped = 0;
+    }
+
     /// <summary>Plays <paramref name="notes"/>, all of them still to come (<see cref="SoloLeadIn.Prepend"/>).</summary>
     public void Start(IReadOnlyList<SoloNote> notes, double timeZeroMs)
     {

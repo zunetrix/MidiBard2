@@ -104,6 +104,8 @@ public class SoloScoreTests
         part.InstrumentAt(-1000).ShouldBe(2u);
         part.InstrumentAt(2099).ShouldBe(2u); // the last note rings out for the listeners first
         part.InstrumentAt(2101).ShouldBe(1u);
+        part.CountSwitches(2099).ShouldBe(0);
+        part.CountSwitches(2101).ShouldBe(1);
         SoloPart.Empty.InstrumentAt(0).ShouldBe(0u);
     }
 }

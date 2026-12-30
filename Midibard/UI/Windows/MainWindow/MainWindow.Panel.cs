@@ -31,6 +31,9 @@ internal partial class MainWindow
 
     private PanelView _panelView = PanelView.Tracks;
 
+    // the button of the shown view was clicked again: nothing under the player
+    private bool _panelHidden;
+
     private bool SongRequestsOn => Config.SongRequests?.Enabled == true;
 
     /// <summary>The track list view of the current mode: Ensemble for the party leader, unless they picked Tracks.</summary>
@@ -59,6 +62,12 @@ internal partial class MainWindow
     private void SelectView(PanelView view)
     {
         _panelView = view;
+        _panelHidden = false;
+        SelectTrackMode(view);
+    }
+
+    private static void SelectTrackMode(PanelView view)
+    {
         if (IsTrackView(view) && TrackListPanel.CanAssignEnsemble)
             TrackListPanel.SoloInParty = view == PanelView.Tracks;
     }
@@ -100,6 +109,9 @@ internal partial class MainWindow
 
     private bool IsInWindow(PanelView view) => IsDetached(view) || IsWindowOpen(view);
 
+    /// <summary>The view is on screen, in its window or here. A pointer to a closed window does not count.</summary>
+    private bool IsShowing(PanelView view) => IsInWindow(view) ? IsWindowOpen(view) : !_panelHidden && view == CurrentView;
+
     /// <summary>Opens the view's window, which detaches the view (saved).</summary>
     private void OpenWindow(PanelView view)
     {
@@ -112,16 +124,46 @@ internal partial class MainWindow
         }
     }
 
-    /// <summary>Returns the view to the main window (saved) and closes its window.</summary>
-    private void DockBack(PanelView view)
+    /// <summary>Closes the view's window; the view stays detached.</summary>
+    private void CloseWindow(PanelView view)
     {
-        Config.SetDetached(WindowKey(view), false);
         switch (view)
         {
             case PanelView.Requests: Windows.Close<SongRequestsWindow>(); break;
             case PanelView.Music: Windows.Close<MusicControlWindow>(); break;
             case PanelView.Ensemble: Windows.Close<EnsembleWindow>(); break;
             default: Windows.Close<TrackListWindow>(); break;
+        }
+    }
+
+    /// <summary>Returns the view to the main window (saved) and closes its window.</summary>
+    private void DockBack(PanelView view)
+    {
+        Config.SetDetached(WindowKey(view), false);
+        CloseWindow(view);
+        // docked into a hidden panel it would just disappear
+        if (_panelHidden)
+            SelectView(view);
+    }
+
+    /// <summary>The click of a view's button: show the view where it lives, or hide it when it is showing.</summary>
+    private void ToggleView(PanelView view)
+    {
+        var showing = IsShowing(view);
+        if (!IsInWindow(view))
+        {
+            if (showing) _panelHidden = true;
+            else SelectView(view);
+        }
+        else if (showing)
+        {
+            CloseWindow(view);
+        }
+        else
+        {
+            // the panel here keeps its view
+            SelectTrackMode(view);
+            OpenWindow(view);
         }
     }
 
@@ -140,6 +182,8 @@ internal partial class MainWindow
     /// </summary>
     private void DrawPanel()
     {
+        if (_panelHidden) return;
+
         var view = CurrentView;
         ImGui.Separator();
 
@@ -182,8 +226,8 @@ internal partial class MainWindow
     }
 
     /// <summary>
-    /// One button per view, after the play buttons, or in a line of their own when the window is too narrow. A click shows the
-    /// view here, a right click opens it in its own window or docks it back.
+    /// One button per view, after the play buttons, or in a line of their own when the window is too narrow. A click shows
+    /// or hides the view, here or in its window; a right click opens it in its own window or docks it back.
     /// </summary>
     private void DrawPanelViewButtons()
     {
@@ -208,7 +252,7 @@ internal partial class MainWindow
     private void DrawPanelViewButton(PanelView view, Vector2 size)
     {
         var available = IsAvailable(view);
-        Vector4? color = available && (view == CurrentView || IsWindowOpen(view)) ? Config.themeColor : null;
+        Vector4? color = available && IsShowing(view) ? Config.themeColor : null;
         var tooltip = available
             ? string.Format(Language.main_panel_button_tooltip, ViewLabel(view), IsInWindow(view) ? Language.main_panel_dock_back_tooltip : Language.main_panel_open_in_window)
             : $"{ViewLabel(view)}\n{Language.main_ensemble_leader_only}";
@@ -216,12 +260,7 @@ internal partial class MainWindow
         using (ImRaii.Disabled(!available))
         {
             if (ImUi.IconButton(ViewIcon(view), $"##panelView{view}", tooltip, color, size: size))
-            {
-                SelectView(view);
-                // a detached view opens in its own window, like MoP's detached pages
-                if (IsDetached(view))
-                    OpenWindow(view);
-            }
+                ToggleView(view);
 
             if (available && ImGui.IsItemClicked(ImGuiMouseButton.Right))
                 ToggleWindow(view);

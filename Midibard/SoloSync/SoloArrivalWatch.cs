@@ -20,6 +20,12 @@ internal sealed class SoloArrivalWatch
     /// <summary>From the arrival of a packet to its sound, when nothing is left to play.</summary>
     public const double BufferMs = 1000;
 
+    /// <summary>
+    /// The game takes the next packet a little before the last one ends: with this left to play it already runs dry
+    /// (one that came 13 ms before the end was too late, one that came 50 ms before was not).
+    /// </summary>
+    private const double TakeAheadMs = 30;
+
     /// <summary>A first packet slower than this is not waited for (668 ms was the slowest seen).</summary>
     private const double MaxTravelMs = 1500;
 
@@ -50,7 +56,7 @@ internal sealed class SoloArrivalWatch
         lock (_gate)
         {
             var performer = Get(source);
-            var soundMs = timeMs > performer.SoundEndMs ? timeMs + BufferMs : performer.SoundEndMs;
+            var soundMs = timeMs > performer.SoundEndMs - TakeAheadMs ? timeMs + BufferMs : performer.SoundEndMs;
             performer.SoundEndMs = soundMs + SoloGridTracker.PacketPeriodMs;
             performer.Packets.RemoveAll(p => timeMs - p.TimeMs > KeepMs);
             performer.Packets.Add((performer.Count++, timeMs, soundMs));

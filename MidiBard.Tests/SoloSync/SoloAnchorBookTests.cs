@@ -106,6 +106,22 @@ public class SoloAnchorBookTests
         watch.IsOpen(1, 3300).ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData(50, 0)]
+    [InlineData(13, 987)]
+    public void APacketThatComesJustBeforeTheEndIsTooLate(int leftMs, int movedMs)
+    {
+        var watch = new SoloArrivalWatch();
+        watch.Expect(new SoloOpening { Entity = 1, StartMs = 1000 });
+        watch.Observe(1, 1700); // sounds from 2700 to 3200
+        watch.Collect(1701, true).ShouldHaveSingleItem().ArrivalMs.ShouldBe(1700);
+
+        watch.Observe(1, 3200 - leftMs);
+
+        var moved = watch.Collect(3200, true);
+        (moved.Count == 0 ? 0 : moved.Single().ArrivalMs - 1700).ShouldBe(movedMs);
+    }
+
     [Fact]
     public void WatchReportsAgainWhenAsked()
     {

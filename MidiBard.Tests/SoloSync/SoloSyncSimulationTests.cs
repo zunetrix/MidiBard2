@@ -5,7 +5,7 @@ namespace MidiBard.Tests.SoloSync;
 /// <summary>
 /// Whole songs on a model of what was measured in game: a session opens at the first key after a silence, a packet leaves
 /// every 500 ms, the first one takes 210-660 ms, and a listener plays the packets one after the other: one that finds
-/// nothing left to play sounds 1000 ms after it arrived.
+/// nothing left to play (or less than about 30 ms) sounds 1000 ms after it arrived.
 /// </summary>
 public class SoloSyncSimulationTests
 {
@@ -76,7 +76,7 @@ public class SoloSyncSimulationTests
                 if (next.ArrivalMs < _soundEndMs && next.Notes.Any(n => n.SlotMs == 0) && _lastArrivalMs < next.ArrivalMs - 750)
                     Joined++;
                 _lastArrivalMs = next.ArrivalMs;
-                var sound = next.ArrivalMs > _soundEndMs ? next.ArrivalMs + 1000 : _soundEndMs;
+                var sound = next.ArrivalMs > _soundEndMs - 30 ? next.ArrivalMs + 1000 : _soundEndMs;
                 _soundEndMs = sound + 500;
                 Heard.AddRange(next.Notes.Select(n => (n.SongMs, sound + n.SlotMs, n.Corrected)));
             }

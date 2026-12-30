@@ -195,6 +195,8 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
                 SongSize = size,
                 Settings = settings,
                 Tracks = CreateTracks(score),
+                // The same song again: every client loads and equips again, even when nothing changed
+                LoadId = (_session?.LoadId ?? 0) + (_session?.FilePath == filePath ? 1 : 0),
                 State = SoloPlayState.Stopped,
                 PositionMs = 0,
                 PutAwayId = 0,

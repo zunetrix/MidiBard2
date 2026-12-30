@@ -18,24 +18,66 @@ internal sealed partial class SoloSyncWindow
     private bool _connectEveryClient = true;
     private string? _connectError;
 
+    // Not sharing and not connected: which of the two the user is setting up
+    private bool _joining;
+
     private void DrawComputers()
     {
-        using (ImUi.Card("Other computers##SoloComputers", FontAwesomeIcon.NetworkWired))
-        {
-            if (_network.Link is { } link)
-            {
-                DrawLink(link);
-                DrawReceivedSongs();
-                return;
-            }
+        var (summary, warning) = GetComputersSummary();
+        using var card = ImUi.CollapsibleCard("Other computers###SoloComputers", ref _computersOpen, FontAwesomeIcon.NetworkWired,
+            trailing: summary, badge: warning, badgeTone: ImUiTone.Warning);
+        if (!card.Open)
+            return;
 
+        if (_network.Link is { } link)
+        {
+            DrawLink(link);
+            ImGui.Spacing();
+            DrawReceivedSongs();
+            return;
+        }
+        if (_host.IsSharing)
+        {
             DrawSharing();
-            if (_host.IsSharing)
-                return;
-            ImGui.Separator();
+            return;
+        }
+
+        if (ImGui.RadioButton("Share my session##SoloRoleHost", !_joining))
+            _joining = false;
+        ImGui.SameLine();
+        if (ImGui.RadioButton("Connect to a host##SoloRoleJoin", _joining))
+            _joining = true;
+        ImGui.Spacing();
+
+        if (_joining)
             DrawConnect();
+        else
+            DrawSharing();
+        // Whatever the role: another client of this computer may have started the connection
+        if ((_connectError ?? _network.LinkProblem) is { } problem)
+        {
+            using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Yellow))
+                ImGui.TextWrapped(problem);
+        }
+        if (_joining)
+        {
+            ImGui.Spacing();
             DrawReceivedSongs();
         }
+    }
+
+    /// <summary>What the folded card has to tell: who is connected, or that something needs attention.</summary>
+    private (string? Summary, string? Warning) GetComputersSummary()
+    {
+        if (_network.Link is { } link)
+            return link.IsConnected ? ("Connected to the host", null) : (null, "Not connected");
+        if (_host.IsSharing)
+        {
+            if (!_remoteControl.IsListening) return (null, "Server off");
+            if (_tunnel.PublicUrl is not { Length: > 0 }) return (null, "Tunnel not ready");
+            return ($"Sharing, {_host.Remotes.Count} connected", null);
+        }
+        return (null, (_connectError ?? _network.LinkProblem) != null ? "Connection problem" : null);
     }
 
     // ==================== Host ====================
@@ -132,7 +174,6 @@ internal sealed partial class SoloSyncWindow
 
     private void DrawConnect()
     {
-        ImGui.Text("Or connect to a host of another computer:");
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 90 * ImGuiHelpers.GlobalScale);
         ImGui.InputTextWithHint("##SoloInvite", "Paste the invite here", ref _invite, 300, ImGuiInputTextFlags.Password);
         ImGui.SameLine();
@@ -147,11 +188,6 @@ internal sealed partial class SoloSyncWindow
         }
         ImUi.SettingToggle("Every client of this computer", ref _connectEveryClient,
             "For computers other than the host's: the clients of the host's computer take part without connecting.");
-        if ((_connectError ?? _network.LinkProblem) is { } problem)
-        {
-            using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Yellow))
-                ImGui.TextWrapped(problem);
-        }
     }
 
     private void DrawLink(SoloLinkClient link)

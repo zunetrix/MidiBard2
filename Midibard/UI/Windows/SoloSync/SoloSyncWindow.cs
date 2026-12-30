@@ -35,7 +35,10 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
     private readonly FileDialogService _fileDialog;
 
     private volatile string? _error;
+    private readonly SoloReadiness _readiness = new();
     private bool _opening;
+    private bool _hadSession;
+    private bool _computersOpen = true;
 
     public SoloSyncWindow(
         Configuration config, SoloSyncService solo, PlaybackSession playback, SoloNetwork network, SoloLinkHost host,
@@ -66,77 +69,76 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
             ImGui.TextColored(Style.Colors.Yellow, $"{problem}. Bards may sound up to 0.4 s apart.");
 
         DrawSong();
-        if (_solo.Session is not { } session)
+        var session = _solo.Session;
+        var cast = session == null ? [] : GetCast(session);
+        if (session != null)
         {
             ImGui.Spacing();
+            _readiness.Update(Environment.TickCount64, cast.Select(cid => (cid, _solo.Bards.GetValueOrDefault(cid))).ToList());
+            DrawTransport(session);
+            DrawReadiness(session);
+        }
+        ImGui.Separator();
+
+        // Before a session the other computers are what is left to set up; during one, the tracks matter more
+        if (_hadSession != (session != null))
+        {
+            _hadSession = session != null;
+            _computersOpen = !_hadSession;
+            _readiness.Clear();
+        }
+
+        // The song and the player stay in sight, the rest scrolls
+        using var content = ImRaii.Child("##SoloContent");
+        if (!content)
+            return;
+
+        if (session == null)
+        {
             ImGui.TextWrapped(_network.Link == null
                 ? "Every client plays its own track of the song, solo, no party needed. Open a song to start a session."
                 : "Waiting for the host to open a song.");
-            ImGui.Spacing();
-            DrawComputers();
-            return;
         }
-
-        ImGui.Spacing();
-        DrawTransport(session);
-        ImGui.Spacing();
-        DrawOptions(session);
-        ImGui.Spacing();
-        using (ImUi.Card("Tracks##SoloTracks", FontAwesomeIcon.Music))
+        else
+        {
             DrawTracks(session);
-        ImGui.Spacing();
-        using (ImUi.Card("Bards##SoloBards", FontAwesomeIcon.Users))
-            DrawBards(session);
+            ImGui.Spacing();
+            DrawBards(session, cast);
+            ImGui.Spacing();
+            DrawOptions(session);
+        }
         ImGui.Spacing();
         DrawComputers();
     }
 
     private void DrawSong()
     {
-        var follower = _solo.Session != null && !_solo.IsHost;
-        using (ImRaii.Disabled(follower || _network.Link != null || _opening || _solo.Session?.State == SoloPlayState.Playing))
-        {
-            if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##SoloOpen", "Open a MIDI file"))
-            {
-                _fileDialog.FileDialogManager.OpenFileDialog(
-                    title: "Solo Sync: MIDI file",
-                    filters: "MIDI{.mid,.midi}",
-                    selectionCountMax: 1,
-                    callback: (result, paths) =>
-                    {
-                        if (result && paths.Count > 0)
-                            Open(paths[0]);
-                    });
-            }
-
-            ImGui.SameLine();
-            var loaded = _playback.Current?.FilePath;
-            using (ImRaii.Disabled(string.IsNullOrEmpty(loaded)))
-            {
-                if (ImGui.Button("Use the loaded song##SoloUseLoaded"))
-                    Open(loaded!);
-            }
-            ImUi.ToolTip(string.IsNullOrEmpty(loaded)
-                ? "Load a song in the main window first. Songs of the online library need to be saved to a file."
-                : $"The song loaded in the main window: {Path.GetFileNameWithoutExtension(loaded)}");
-        }
-
         if (_solo.Session is { } session)
         {
+            ImUi.TextIcon(FontAwesomeIcon.Music, _config.themeColor);
             ImGui.SameLine();
-            if (ImUi.IconButton(FontAwesomeIcon.SignOutAlt, "##SoloLeave", _solo.IsHost ? "End the session on every client" : "Leave the session on this client"))
-            {
-                _solo.Leave();
-                return;
-            }
-
-            ImGui.SameLine();
-            ImGui.AlignTextToFramePadding();
             ImGui.Text(Path.GetFileNameWithoutExtension(session.FilePath));
-            if (follower)
+            ImUi.ToolTip(Path.GetFileName(session.FilePath));
+            if (!_solo.IsHost)
             {
                 ImGui.SameLine();
                 ImUi.TextMuted($"(hosted by {NameOf(session.HostCid)})");
+            }
+        }
+        else
+        {
+            using (ImRaii.Disabled(_network.Link != null))
+            {
+                if (ImGui.Button("Open a MIDI file...##SoloOpen"))
+                    PickFile();
+                ImGui.SameLine();
+                var loaded = _playback.Current?.FilePath;
+                using (ImRaii.Disabled(string.IsNullOrEmpty(loaded)))
+                {
+                    if (ImGui.Button("Use the loaded song##SoloUseLoaded"))
+                        Open(loaded!);
+                }
+                ImUi.ToolTip(GetLoadedSongTooltip(loaded));
             }
         }
 
@@ -144,8 +146,25 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
             ImGui.TextColored(Style.Colors.Red, error);
     }
 
+    private void PickFile() => _fileDialog.FileDialogManager.OpenFileDialog(
+        title: "Solo Sync: MIDI file",
+        filters: "MIDI{.mid,.midi}",
+        selectionCountMax: 1,
+        callback: (result, paths) =>
+        {
+            if (result && paths.Count > 0)
+                Open(paths[0]);
+        });
+
+    private static string GetLoadedSongTooltip(string? loaded) => string.IsNullOrEmpty(loaded)
+        ? "Load a song in the main window first. Songs of the online library need to be saved to a file."
+        : $"Use the song loaded in the main window: {Path.GetFileNameWithoutExtension(loaded)}";
+
     private void Open(string filePath)
     {
+        // Not by disabling the buttons: a file opens in an instant, and they would blink
+        if (_opening)
+            return;
         _error = null;
         _opening = true;
         _ = OpenAsync(filePath);
@@ -170,68 +189,148 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
 
     private void DrawTransport(SoloSession session)
     {
-        using var disabled = ImRaii.Disabled(!_solo.IsHost);
+        DrawPosition();
 
-        if (session.State == SoloPlayState.Playing)
+        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, ImGuiHelpers.ScaledVector2(4, 4)))
         {
-            if (ImUi.IconButton(FontAwesomeIcon.Pause, "##SoloPause", "Pause"))
-                _solo.Pause();
-        }
-        else
-        {
-            var waiting = GetCast(session).Count(cid => _solo.Bards.GetValueOrDefault(cid)?.State != SoloBardState.Ready);
-            if (ImUi.IconButton(FontAwesomeIcon.Play, "##SoloPlay",
-                    waiting == 0 ? "Play on every client" : $"Play. {waiting} bard(s) not ready: see below",
-                    waiting == 0 ? Style.Colors.Green : Style.Colors.Yellow))
-                _solo.Play();
-        }
-
-        ImGui.SameLine();
-        if (ImUi.IconButton(FontAwesomeIcon.Stop, "##SoloStop", "Stop, go back to the start and put the instruments away on every client.\nPause keeps them in hand."))
-            _solo.Stop();
-
-        ImGui.SameLine();
-        using (ImRaii.Disabled(!_solo.CanEdit))
-        {
-            if (ImUi.ButtonStyled("Equip all##SoloEquipAll", ImUiTone.Primary))
-                _solo.PrepareAgain();
-            ImUi.ToolTip("Every bard loads the song and equips the instrument of its track, here and on the other computers.\n" +
-                         "Play does it too, but equipping before starts the song about 1 s sooner.");
-
-            ImGui.SameLine();
-            if (ImUi.ButtonStyled("Unequip all##SoloUnequipAll", ImUiTone.Default))
-                _solo.UnequipAll();
-            ImUi.ToolTip("Every client puts its instrument away. The song stays where it is.");
-        }
-
-        var position = TimeSpan.FromMilliseconds(Math.Max(0, _solo.PositionMs));
-        if (_solo.Score is { } score)
-        {
-            if (ImUi.SeekBar("SoloSeek", position, TimeSpan.FromMilliseconds(score.DurationMs), out var seekTo))
-                _seekTo = seekTo;
-            // Each move restarts every client: only the last one counts
-            if (_seekTo is { } target && !ImGui.IsItemActive())
+            using (ImRaii.Disabled(!_solo.IsHost))
+                DrawPlayButtons(session);
+            ImGui.SameLine(0, GroupGap);
+            using (ImRaii.Disabled(!_solo.CanEdit))
             {
-                _seekTo = null;
-                _solo.Seek(target.TotalMilliseconds);
+                DrawSongButtons(session);
+                ImGui.SameLine(0, GroupGap);
+                DrawInstrumentButtons();
             }
+            ImGui.SameLine(0, GroupGap);
+            if (ImUi.IconButtonStyled(FontAwesomeIcon.SignOutAlt, ImUiTone.Default, "##SoloLeave",
+                    _solo.IsHost ? "End the session on every client" : "Leave the session on this client", Style.Dimensions.ButtonLarge))
+                _solo.Leave();
         }
-        else
+        ImUi.HelpMarker("Listen from a client that is not playing: a bard hears its own notes almost 2 s before the others'.");
+    }
+
+    private static float GroupGap => 14 * ImGuiHelpers.GlobalScale;
+
+    private void DrawPosition()
+    {
+        using var disabled = ImRaii.Disabled(!_solo.IsHost);
+        var position = TimeSpan.FromMilliseconds(Math.Max(0, _solo.PositionMs));
+        if (_solo.Score is not { } score)
         {
             ImGui.Text(ImUi.FormatPlaybackTime(position));
+            return;
         }
 
-        ImUi.TextMuted("Listen from a client that is not playing: a bard hears its own notes almost 2 s before the others'.");
+        if (ImUi.SeekBar("SoloSeek", position, TimeSpan.FromMilliseconds(score.DurationMs), out var seekTo))
+            _seekTo = seekTo;
+        // Each move restarts every client: only the last one counts
+        if (_seekTo is { } target && !ImGui.IsItemActive())
+        {
+            _seekTo = null;
+            _solo.Seek(target.TotalMilliseconds);
+        }
     }
+
+    private void DrawPlayButtons(SoloSession session)
+    {
+        var size = Style.Dimensions.ButtonLarge;
+        if (session.State == SoloPlayState.Playing)
+        {
+            if (ImUi.IconButtonStyled(FontAwesomeIcon.Pause, ImUiTone.Success, "##SoloPause", "Pause", size))
+                _solo.Pause();
+        }
+        else if (ImUi.IconButtonStyled(FontAwesomeIcon.Play, _readiness.AllReady ? ImUiTone.Success : ImUiTone.Warning, "##SoloPlay",
+                     _readiness.AllReady ? "Play on every client" : $"Play. {_readiness.Total - _readiness.Ready} bard(s) not ready", size))
+        {
+            _solo.Play();
+        }
+
+        ImGui.SameLine();
+        if (ImUi.IconButtonStyled(FontAwesomeIcon.Stop, ImUiTone.Danger, "##SoloStop",
+                "Stop, go back to the start and put the instruments away on every client.\nPause keeps them in hand.", size))
+            _solo.Stop();
+    }
+
+    private void DrawSongButtons(SoloSession session)
+    {
+        var size = Style.Dimensions.ButtonLarge;
+        if (ImUi.IconButton(FontAwesomeIcon.SyncAlt, "##SoloReload",
+                "Reload the song, as if it was opened again: reads the file and assigns the tracks again, over the changes made here.\n" +
+                "Use it after editing the file or changing the track assignment rules.", size: size))
+            Open(session.FilePath);
+
+        ImGui.SameLine();
+        if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##SoloOpen", "Open another MIDI file", size: size))
+            PickFile();
+
+        ImGui.SameLine();
+        var loaded = _playback.Current?.FilePath;
+        using (ImRaii.Disabled(string.IsNullOrEmpty(loaded)))
+        {
+            if (ImUi.IconButton(FontAwesomeIcon.FileImport, "##SoloUseLoaded", GetLoadedSongTooltip(loaded), size: size))
+                Open(loaded!);
+        }
+    }
+
+    private void DrawInstrumentButtons()
+    {
+        var size = Style.Dimensions.ButtonLarge;
+        if (ImUi.IconButton(FontAwesomeIcon.Guitar, "##SoloEquipAll",
+                "Equip all: every bard loads the song and equips the instrument of its track, here and on the other computers.\n" +
+                "Play does it too, but equipping before starts the song about 1 s sooner.", size: size))
+            _solo.PrepareAgain();
+
+        ImGui.SameLine();
+        if (ImUi.IconButton(FontAwesomeIcon.HandPaper, "##SoloUnequipAll",
+                "Unequip all: every client puts its instrument away. The song stays where it is.", size: size))
+            _solo.UnequipAll();
+    }
+
+    /// <summary>
+    /// How many bards can play, and what stops the others, in sight whatever is folded below. Always one line, so nothing
+    /// under it moves: the tooltip has all the problems.
+    /// </summary>
+    private void DrawReadiness(SoloSession session)
+    {
+        ImGui.AlignTextToFramePadding();
+        if (_readiness.Total == 0)
+        {
+            ImGui.TextColored(Style.Colors.Yellow, "No track has a bard.");
+            return;
+        }
+
+        var text = $"{_readiness.Ready} of {_readiness.Total} bards ready";
+        if (_readiness.LoadingCount > 0) text += $", {_readiness.LoadingCount} loading";
+        if (_readiness.SilentCount > 0) text += $", {_readiness.SilentCount} not answering";
+        ImGui.TextColored(_readiness.AllReady ? Style.Colors.Green : Style.Colors.Yellow, text);
+
+        var problems = _readiness.Problems;
+        if (problems.Count == 0)
+            return;
+
+        if (_host.IsSharing && _solo.IsHost && problems.FirstOrDefault(p => p is { MissingSong: true, Solved: false }) is { } missing)
+            DrawSendMissing(session, missing.Cid);
+        var first = problems[0];
+        ImGui.SameLine();
+        ImGui.TextColored(first.Solved ? Style.Colors.Gray : Style.Colors.Red,
+            GetProblemText(first) + (problems.Count > 1 ? $"  (+{problems.Count - 1})" : ""));
+        ImUi.ToolTip(string.Join('\n', problems.Select(GetProblemText)));
+    }
+
+    private string GetProblemText(SoloReadiness.Problem problem)
+        => $"{NameOf(problem.Cid)}: {problem.Text}{(problem.Solved ? " (solved)" : "")}";
 
     private void DrawOptions(SoloSession session)
     {
-        using var card = ImUi.CollapsibleCard("Options###SoloOptions", FontAwesomeIcon.Cog);
+        var settings = session.Settings;
+        var summary = (settings.Correct ? "Delays corrected" : "Delays not corrected")
+                      + (settings.LeadIn == SoloLeadInKind.Off ? "" : $", lead-in: {LeadInNames[(int)settings.LeadIn].ToLowerInvariant()}");
+        using var card = ImUi.CollapsibleCard("Options###SoloOptions", FontAwesomeIcon.Cog, trailing: summary, defaultOpen: false);
         if (!card.Open)
             return;
         using var disabled = ImRaii.Disabled(!_solo.IsHost || !_solo.CanEdit);
 
-        var settings = session.Settings;
         var correct = settings.Correct;
         if (ImUi.SettingToggle("Correct delays", ref correct,
                 "The game delays each bard by a different amount, drawn again after every rest of about 3 s.\n" +
@@ -256,7 +355,7 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
         if (ImUi.SettingInt("Time to change the instrument (ms)", ref switchMs, 500, 5000, DefaultSettings.SwitchMs, 100,
                 "Time each change needs between two notes of a bard with several instruments.\n" +
                 "Lower: fewer notes left out where the gap is short, but the first ones after it may be lost.\n" +
-                "The Bards table shows how long the last change really took."))
+                "Bard details shows how long the last change really took."))
             _switchMs = switchMs;
         // Each change makes every client load the song again: only the final value counts
         if (_switchMs is { } picked && !ImUi.SettingFieldActive)
@@ -274,7 +373,12 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
 
     private void DrawTracks(SoloSession session)
     {
-        using var disabled = ImRaii.Disabled(!_solo.IsHost);
+        var unassigned = session.Tracks.Count(t => t.Cid == 0);
+        using var card = ImUi.CollapsibleCard("Tracks###SoloTracks", FontAwesomeIcon.Music,
+            trailing: unassigned == 0 ? $"{session.Tracks.Count}" : $"{session.Tracks.Count}, {unassigned} without a bard");
+        if (!card.Open)
+            return;
+
         if (_solo.IsHost)
         {
             if (ImGui.Button("Auto-assign##SoloAssign"))
@@ -313,21 +417,37 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
             if (info != null)
                 ImUi.ToolTip($"{info.Name}: {info.NoteCount} notes");
 
-            ImGui.TableNextColumn();
-            var instrument = track.Instrument;
-            if (InstrumentPicker.Draw("##SoloInstrument", ref instrument, ImGuiHelpers.ScaledVector2(24, 24)))
-                _solo.SetTrack(track with { Instrument = instrument });
+            using (ImRaii.Disabled(!_solo.IsHost))
+            {
+                ImGui.TableNextColumn();
+                var instrument = track.Instrument;
+                if (InstrumentPicker.Draw("##SoloInstrument", ref instrument, ImGuiHelpers.ScaledVector2(24, 24)))
+                    _solo.SetTrack(track with { Instrument = instrument });
 
-            ImGui.TableNextColumn();
-            DrawBardCombo(track);
+                ImGui.TableNextColumn();
+                DrawBardCombo(track);
 
-            ImGui.TableNextColumn();
-            var transpose = track.Transpose;
-            ImGui.SetNextItemWidth(-1);
-            if (ImGui.InputInt("##SoloTranspose", ref transpose, 12, 1))
-                _solo.SetTrack(track with { Transpose = Math.Clamp(transpose, -60, 60) });
+                ImGui.TableNextColumn();
+                var transpose = track.Transpose;
+                ImGui.SetNextItemWidth(-1);
+                if (ImGui.InputInt("##SoloTranspose", ref transpose, 12, 1))
+                    _solo.SetTrack(track with { Transpose = Math.Clamp(transpose, -60, 60) });
+            }
         }
     }
+
+    private (string Text, System.Numerics.Vector4 Color) GetStatusText(ulong cid, SoloBardStatus? status, IReadOnlyList<ulong> cast) => status switch
+    {
+        null => ("No answer", Style.Colors.Gray),
+        // Between loading the song and taking the instrument: nothing to solve yet
+        { State: SoloBardState.Problem } when cast.Contains(cid) && !_readiness.HasProblem(cid) => ("Preparing...", Style.Colors.Yellow),
+        { State: SoloBardState.Problem } => (status.Problem, Style.Colors.Red),
+        { State: SoloBardState.Loading } => ("Loading...", Style.Colors.Yellow),
+        _ when !cast.Contains(cid) => ("Listens", Style.Colors.Gray),
+        { State: SoloBardState.Switching } => ("Changing the instrument...", Style.Colors.Yellow),
+        { State: SoloBardState.Playing } => ("Playing", Style.Colors.Green),
+        _ => ("Ready", Style.Colors.Green),
+    };
 
     private void DrawBardCombo(SoloTrack track)
     {
@@ -345,8 +465,12 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
         }
     }
 
-    private void DrawBards(SoloSession session)
+    private void DrawBards(SoloSession session, IReadOnlyList<ulong> cast)
     {
+        using var card = ImUi.CollapsibleCard("Bard details###SoloBards", FontAwesomeIcon.Users, trailing: GetBardsSummary(cast), defaultOpen: false);
+        if (!card.Open)
+            return;
+
         using var table = ImRaii.Table("##SoloBardTable", 4, TableFlags);
         if (!table)
             return;
@@ -357,7 +481,6 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
         ImGui.TableSetupColumn("Skipped", ImGuiTableColumnFlags.WidthFixed, 60 * ImGuiHelpers.GlobalScale);
         ImGui.TableHeadersRow();
 
-        var cast = GetCast(session);
         foreach (var cid in cast.Union(_network.Roster.Select(m => m.Cid)))
         {
             var status = _solo.Bards.GetValueOrDefault(cid);
@@ -365,16 +488,7 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
             ImGui.Text(NameOf(cid));
 
             ImGui.TableNextColumn();
-            var (text, color) = status switch
-            {
-                null => ("No answer", Style.Colors.Gray),
-                { State: SoloBardState.Problem } => (status.Problem, Style.Colors.Red),
-                { State: SoloBardState.Loading } => ("Loading...", Style.Colors.Yellow),
-                _ when !cast.Contains(cid) => ("Listens", Style.Colors.Gray),
-                { State: SoloBardState.Switching } => ("Changing the instrument...", Style.Colors.Yellow),
-                { State: SoloBardState.Playing } => ("Playing", Style.Colors.Green),
-                _ => ("Ready", Style.Colors.Green),
-            };
+            var (text, color) = GetStatusText(cid, status, cast);
             ImGui.TextColored(color, text);
             if (status is { MissingSong: true } && _host.IsSharing && _solo.IsHost)
                 DrawSendMissing(session, cid);
@@ -403,6 +517,17 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
             ImGui.Text((status?.Skipped ?? 0).ToString());
             ImUi.ToolTip("Notes left out since the song started or was moved, because their time had already passed\nor the instrument was not ready.");
         }
+    }
+
+    private string GetBardsSummary(IReadOnlyList<ulong> cast)
+    {
+        var statuses = cast.Select(cid => _solo.Bards.GetValueOrDefault(cid)).OfType<SoloBardStatus>().ToList();
+        var parts = new List<string>();
+        var corrections = statuses.Where(b => b.CorrectionMs != null).Select(b => Math.Abs(b.CorrectionMs!.Value)).ToList();
+        if (corrections.Count > 0) parts.Add($"correction up to {corrections.Max()} ms");
+        if (statuses.Sum(b => b.Skipped) is > 0 and var skipped) parts.Add($"{skipped} skipped");
+        if (statuses.Sum(b => b.Unplayable) is > 0 and var leftOut) parts.Add($"{leftOut} left out");
+        return string.Join(", ", parts);
     }
 
     private static List<ulong> GetCast(SoloSession session)

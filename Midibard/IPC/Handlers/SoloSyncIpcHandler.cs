@@ -28,7 +28,7 @@ internal sealed partial class SoloSyncIpcHandler : IIpcHandler
         {
             if (invite.Length == 0)
                 _network.Disconnect();
-            else if (_network.Connect(invite) is { } problem)
+            else if (_network.Follow(invite) is { } problem)
                 DalamudApi.PluginLog.Warning($"[SoloSync] could not connect: {problem}");
         });
     }

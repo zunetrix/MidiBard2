@@ -171,6 +171,21 @@ public sealed class SoloLinkTests : IDisposable
     }
 
     [Fact]
+    public async Task AnUnreachableAddressIsExplained()
+    {
+        // A free port that nothing listens on
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        using var b = Connect(2, invite: new SoloInvite($"http://127.0.0.1:{port}", "key"));
+
+        await Until(() => b.Client.StatusText.StartsWith("Could not reach"));
+        b.Client.Refusal.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task SongsAreSentOncePerComputer()
     {
         var path = Path.Combine(_root, "My Song.mid");

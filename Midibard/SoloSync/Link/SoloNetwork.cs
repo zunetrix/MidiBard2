@@ -109,6 +109,12 @@ internal sealed class SoloNetwork : IFrameworkTickable, IDisposable
         _changed = true;
     }
 
+    /// <summary>
+    /// Another client of this computer connects to a host, and this one too. Not when this one shares: the invite may be
+    /// its own, and connecting would end the sharing.
+    /// </summary>
+    public string? Follow(string invite) => _host.IsSharing ? "This client shares its own session." : Connect(invite);
+
     /// <summary>The other clients of this computer connect too, or disconnect when it is empty.</summary>
     public void ConnectOthers(string invite) => _ipc.SoloSyncLink(invite);
 

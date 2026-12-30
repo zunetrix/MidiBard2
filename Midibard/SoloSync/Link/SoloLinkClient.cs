@@ -79,7 +79,10 @@ internal sealed class SoloLinkClient : IDisposable
 
     public string StatusText => Refusal ?? (!IsConnected && Answer is not (0 or HttpStatusCode.SwitchingProtocols)
         ? $"The host's address answers with error {(int)Answer}: its tunnel or server may be off. Trying again..."
-        : _socket.StatusMessage);
+        // No answer at all: the name is unknown (a tunnel that just started, restarted or failed) or nothing listens
+        : !IsConnected && _socket.StatusMessage.StartsWith("Reconnecting", StringComparison.Ordinal)
+            ? "Could not reach the host's address: its tunnel may be off, still starting or have a new address. Trying again..."
+            : _socket.StatusMessage);
 
     private HttpStatusCode Answer => _attempt?.HttpStatusCode ?? 0;
 

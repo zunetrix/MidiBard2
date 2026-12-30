@@ -42,12 +42,14 @@ internal sealed class SoloInstrumentPlans(Configuration config, PlaybackSession 
         var byProgram = config.SoloInstrumentSwitch == SoloInstrumentSwitch.ByProgramChange && !config.ForceDefaultInstrument;
         var tracks = infos
             .Where(t => t.IsEnabled(config.TrackStatus))
-            .Select(t => (t.Index, config.TrackStatus[t.Index].Transpose, Instrument: playback.GetTrackInstrumentId(t.Index)))
+            .Select(t => (t.Index, config.TrackStatus[t.Index].Transpose, Instrument: playback.GetTrackInstrumentId(t.Index),
+                // The instrument picked by hand is for the whole track
+                Programs: byProgram && playback.PickedInstruments.ElementAtOrDefault(t.Index) == null ? playback.GetProgramInstruments(t.Index) : null))
             .ToList();
         var (transpose, adapt, speed) = (config.TransposeGlobal, config.AdaptNotesOOR, playback.Speed);
 
         var hash = new HashCode();
-        hash.Add((byProgram, transpose, adapt, speed));
+        hash.Add((transpose, adapt, speed));
         foreach (var track in tracks)
             hash.Add(track);
         var settings = hash.ToHashCode();
@@ -56,7 +58,7 @@ internal sealed class SoloInstrumentPlans(Configuration config, PlaybackSession 
         {
             if (!ReferenceEquals(playback, _playback) || settings != _settings)
             {
-                var plan = new SoloInstrumentPlan(GetNotes(chunks, tracks, tempoMap, byProgram, speed,
+                var plan = new SoloInstrumentPlan(GetNotes(chunks, tracks, tempoMap, speed,
                     (note, trackTranspose) => TrackInfo.TranslateNoteNumber(note + trackTranspose, transpose, adapt)));
                 _plan = plan.InstrumentAt(0) != 0 ? plan : null;
                 (_playback, _settings) = (playback, settings);
@@ -68,16 +70,14 @@ internal sealed class SoloInstrumentPlans(Configuration config, PlaybackSession 
 
     internal static List<SoloInstrumentNote> GetNotes(
         IReadOnlyList<TrackChunk> chunks,
-        IEnumerable<(int Index, int Transpose, uint Instrument)> tracks,
+        IEnumerable<(int Index, int Transpose, uint Instrument, ProgramInstruments? Programs)> tracks,
         TempoMap tempoMap,
-        bool byProgram,
         double speed,
         Func<int, int, int> getKey)
     {
         List<(int Key, SoloInstrumentNote Note)> notes = [];
-        foreach (var (index, transpose, trackInstrument) in tracks)
+        foreach (var (index, transpose, trackInstrument, programs) in tracks)
         {
-            var programs = byProgram ? new ProgramInstruments(chunks[index], ProgramInstruments.Resolve) : null;
             foreach (var note in chunks[index].GetNotes())
             {
                 var key = getKey(note.NoteNumber, transpose);

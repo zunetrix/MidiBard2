@@ -33,6 +33,9 @@ internal sealed partial class PlaybackSession
     private readonly Configuration _config;
     private readonly BardPlaybackFactory _factory;
 
+    private string? _pickedSong;
+    private uint?[] _pickedInstruments = [];
+
     /// <summary>The loaded playback; an empty one when no song is loaded. Replaced on every load and unload.</summary>
     public BardPlayback Current { get; private set; }
 
@@ -67,6 +70,13 @@ internal sealed partial class PlaybackSession
             created.FileName = Path.GetFileName(filePath) ?? fileName;
             return created;
         });
+
+        // Stop unloads the song and Play loads it again: what was picked for it stays. Another song starts clean
+        var song = filePath ?? fileName;
+        if (song != _pickedSong || _pickedInstruments.Length != playback.TrackInfos.Length)
+            _pickedInstruments = new uint?[playback.TrackInfos.Length];
+        _pickedSong = song;
+        playback.PickedInstruments = _pickedInstruments;
 
         var previous = Current;
         Current = playback;

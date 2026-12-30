@@ -478,6 +478,13 @@ internal sealed class BardPlayDevice : IOutputDevice
     private void ApplyToneByTrack(int trackIndex)
     {
         int tone = _config.TrackStatus[trackIndex].Tone;
+        // Solo: the guitar chosen for the track. A track of another instrument keeps the tone as it is
+        if (!_timing.IsRunning && _session.Current is { TrackInfos: { } infos } playback && trackIndex < infos.Length)
+        {
+            tone = GuitarInstruments.GetTone(playback.GetTrackInstrumentId(trackIndex));
+            if (tone < 0) return;
+        }
+
         Playlib.GuitarSwitchTone(tone);
     }
 

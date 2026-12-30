@@ -16,12 +16,15 @@ public static class InstrumentPicker
     public static bool IsGroupBreak(uint instrumentId) => GroupBreaks.Contains(instrumentId);
 
     /// <summary>Returns true when an instrument was picked, or reset to none with a right click.</summary>
-    public static bool Draw(string label, ref uint instrumentId, Vector2? size = null)
+    /// <param name="details">Added to the tooltip, under the instrument's name.</param>
+    public static bool Draw(string label, ref uint instrumentId, Vector2? size = null, string? details = null)
     {
         var instruments = InstrumentHelper.Instruments;
         var hasInstrument = instruments != null && instrumentId < instruments.Length;
         var iconId = instrumentId == 0 || !hasInstrument ? UndefinedInstrumentIconId : instruments![instrumentId].IconId;
         var tooltip = hasInstrument ? instruments![instrumentId].InstrumentString : "None";
+        if (details != null)
+            tooltip += $"\n{details}";
 
         var items = new List<IconPickerItem>();
         if (instruments != null)

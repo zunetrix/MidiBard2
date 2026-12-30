@@ -13,7 +13,7 @@ namespace MidiBard;
 internal partial class MainWindow
 {
     /// <summary>
-    /// What the area under the player shows, in menu order. Each view can also live in its own window
+    /// What the area under the player shows, in button order. Each view can also live in its own window
     /// (saved until docked back, <see cref="PanelWindowState"/>).
     /// Tracks and Ensemble are the two lists of the track list panel: picking one switches the mode
     /// (<see cref="TrackListPanel.Mode"/>). Each has its own window (<see cref="TrackListWindow"/>, <see cref="EnsembleWindow"/>),
@@ -26,8 +26,6 @@ internal partial class MainWindow
         Requests,
         Music,
     }
-
-    private const string PanelViewMenuId = "##panelViewMenu";
 
     private static readonly PanelView[] PanelViews = Enum.GetValues<PanelView>();
 
@@ -127,7 +125,7 @@ internal partial class MainWindow
         }
     }
 
-    /// <summary>The menu's own-window toggle: detach and open, or dock back.</summary>
+    /// <summary>The right click of a view's button: detach and open, or dock back.</summary>
     private void ToggleWindow(PanelView view)
     {
         if (IsInWindow(view))
@@ -184,86 +182,53 @@ internal partial class MainWindow
     }
 
     /// <summary>
-    /// The view button, at the end of the play row: shows the current view, and opens the menu that picks
-    /// the view or opens one in its own window. Carries the request queue count while song requests are on.
+    /// One button per view, after the play buttons, or in a line of their own when the window is too narrow. A click shows the
+    /// view here, a right click opens it in its own window or docks it back.
     /// </summary>
-    private void DrawPanelViewButton()
+    private void DrawPanelViewButtons()
     {
+        var size = Style.Dimensions.ButtonLarge;
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
         ImGui.SameLine();
-        var view = CurrentView;
-        var tooltip = string.Format(Language.main_panel_view_tooltip, ViewLabel(view));
-        if (ImUi.IconButton(ViewIcon(view), "##panelView", tooltip, Config.themeColor, size: Style.Dimensions.ButtonLarge))
-            ImGui.OpenPopup(PanelViewMenuId);
+        if (ImGui.GetContentRegionAvail().X < PanelViews.Length * size.X + (PanelViews.Length - 1) * spacing)
+            ImGui.NewLine();
 
-        var requests = SongRequestsOn ? _songRequests.Queue.Count : 0;
+        for (var i = 0; i < PanelViews.Length; i++)
+        {
+            if (i > 0)
+                ImGui.SameLine();
+            DrawPanelViewButton(PanelViews[i], size);
+        }
+    }
+
+    /// <summary>
+    /// Highlighted while the view shows, here or in its window. Always there: the ensemble's is dimmed for who does not lead
+    /// a party. The requests' carries the queue count.
+    /// </summary>
+    private void DrawPanelViewButton(PanelView view, Vector2 size)
+    {
+        var available = IsAvailable(view);
+        Vector4? color = available && (view == CurrentView || IsWindowOpen(view)) ? Config.themeColor : null;
+        var tooltip = available
+            ? string.Format(Language.main_panel_button_tooltip, ViewLabel(view), IsInWindow(view) ? Language.main_panel_dock_back_tooltip : Language.main_panel_open_in_window)
+            : $"{ViewLabel(view)}\n{Language.main_ensemble_leader_only}";
+
+        using (ImRaii.Disabled(!available))
+        {
+            if (ImUi.IconButton(ViewIcon(view), $"##panelView{view}", tooltip, color, size: size))
+            {
+                SelectView(view);
+                // a detached view opens in its own window, like MoP's detached pages
+                if (IsDetached(view))
+                    OpenWindow(view);
+            }
+
+            if (available && ImGui.IsItemClicked(ImGuiMouseButton.Right))
+                ToggleWindow(view);
+        }
+
+        var requests = view == PanelView.Requests && SongRequestsOn ? _songRequests.Queue.Count : 0;
         if (requests > 0)
             ImUi.CornerBadge(requests.ToString(), ImUiTone.Info);
-
-        DrawPanelViewMenu();
-    }
-
-    private void DrawPanelViewMenu()
-    {
-        using var popup = ImRaii.Popup(PanelViewMenuId);
-        if (!popup) return;
-
-        var iconColumn = ImGui.GetFontSize() * 1.6f;
-        var labelWidth = 0f;
-        foreach (var view in PanelViews)
-        {
-            if (IsAvailable(view))
-                labelWidth = MathF.Max(labelWidth, ImGui.CalcTextSize(MenuLabel(view)).X);
-        }
-
-        var rowWidth = iconColumn + labelWidth + 12 * ImGuiHelpers.GlobalScale;
-        foreach (var view in PanelViews)
-        {
-            if (IsAvailable(view))
-                DrawPanelViewMenuRow(view, rowWidth, iconColumn);
-        }
-    }
-
-    private string MenuLabel(PanelView view)
-    {
-        var label = ViewLabel(view);
-        var requests = view == PanelView.Requests ? _songRequests.Queue.Count : 0;
-        return requests > 0 ? $"{label} ({requests})" : label;
-    }
-
-    // One row of the view menu: the view (closes the menu) and, on the right, its own-window toggle.
-    private void DrawPanelViewMenuRow(PanelView view, float rowWidth, float iconColumn)
-    {
-        using var id = ImRaii.PushId((int)view);
-        var height = ImGui.GetFrameHeight();
-        var rowMin = ImGui.GetCursorScreenPos();
-
-        if (ImGui.Selectable("##panelViewPick", view == CurrentView, ImGuiSelectableFlags.None, new Vector2(rowWidth, height)))
-        {
-            SelectView(view);
-            // a detached view opens in its own window, like MoP's detached pages
-            if (IsDetached(view))
-                OpenWindow(view);
-        }
-
-        ImGui.SameLine();
-        var buttonPos = ImGui.GetCursorScreenPos();
-
-        var textY = rowMin.Y + (height - ImGui.GetTextLineHeight()) * 0.5f;
-        var padding = 4 * ImGuiHelpers.GlobalScale;
-        ImGui.SetCursorScreenPos(new Vector2(rowMin.X + padding, textY));
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-            ImGui.TextUnformatted(ViewIcon(view).ToIconString());
-        ImGui.SetCursorScreenPos(new Vector2(rowMin.X + padding + iconColumn, textY));
-        ImGui.TextUnformatted(MenuLabel(view));
-
-        ImGui.SetCursorScreenPos(buttonPos);
-        var inWindow = IsInWindow(view);
-        Vector4? color = inWindow ? Config.themeColor : null;
-        var tooltip = inWindow ? Language.main_panel_dock_back_tooltip : Language.main_panel_open_in_window;
-        if (ImUi.IconButton(FontAwesomeIcon.ExternalLinkAlt, "##panelViewPopOut", tooltip, color, size: new Vector2(height)))
-        {
-            ToggleWindow(view);
-            ImGui.CloseCurrentPopup();
-        }
     }
 }

@@ -33,7 +33,7 @@ public class SoloInstrumentPlanTests
     private static uint Resolve(SevenBitNumber program) => (int)program switch { 46 => Harp, 71 => Clarinet, _ => 0 };
 
     private static SoloInstrumentPlan Plan(TrackChunk[] chunks, double speed = 1, params uint[] instruments)
-        => new(SoloInstrumentPlans.GetNotes(chunks, instruments.Select((instrument, i) => (i, 0, instrument)), Tempo, false, speed,
+        => new(SoloInstrumentPlans.GetNotes(chunks, instruments.Select((instrument, i) => (i, 0, instrument, (ProgramInstruments?)null)), Tempo, speed,
             (note, transpose) => TrackInfo.TranslateNoteNumber(note + transpose)));
 
     [Fact]
@@ -97,6 +97,21 @@ public class SoloInstrumentPlanTests
         programs.GetInstrument(0, 5000, Piano).ShouldBe(Clarinet);
         programs.GetInstrument(1, 5000, Piano).ShouldBe(Piano);
     }
+
+    [Fact]
+    public void OnlyTheTracksWithProgramsFollowThem()
+    {
+        var chunk = Track((0, 60), (8000, 62));
+        chunk.AddObjects([new TimedEvent(new ProgramChangeEvent((SevenBitNumber)46), 7000)]);
+        var programs = new ProgramInstruments(chunk, Resolve);
+
+        SoloInstrumentPlans.GetNotes([chunk], [(0, 0, Piano, programs)], Tempo, 1, (n, t) => n + t - 48).Select(n => n.Instrument).ShouldBe([Piano, Harp]);
+        SoloInstrumentPlans.GetNotes([chunk], [(0, 0, Clarinet, null)], Tempo, 1, (n, t) => n + t - 48).Select(n => n.Instrument).ShouldBe([Clarinet, Clarinet]);
+    }
+
+    [Fact]
+    public void ListsEachInstrumentOnceInTimeOrder()
+        => new ProgramInstruments(Programs((3000, 1, 46), (0, 0, 71), (5000, 0, 90), (6000, 0, 71)), Resolve).Instruments.ShouldBe([Clarinet, Harp]);
 
     [Fact]
     public void AnUnknownProgramAndDrumsKeepTheTracksInstrument()

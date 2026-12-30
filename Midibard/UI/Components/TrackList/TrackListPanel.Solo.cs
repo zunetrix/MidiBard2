@@ -7,27 +7,19 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
 using MidiBard.Control.CharacterControl;
+using MidiBard.Control.SoloInstruments;
 using MidiBard.Resources;
+using MidiBard.Structs;
+using MidiBard.Util;
 
 namespace MidiBard;
 
 internal sealed partial class TrackListPanel
 {
-    private static readonly uint[] ToneColors =
-    [
-        0xee_6666bb,
-        0xee_bbbb66,
-        0xee_66bb66,
-        0xee_66bbbb,
-        0xee_bb6666,
-    ];
-
-    private static readonly string[] ToneNames = ["I", "II", "III", "IV", "V"];
-
     private readonly InstrumentSwitcher _instrumentSwitcher;
 
     /// <summary>
-    /// The tracks this client plays (<see cref="Configuration.TrackStatus"/>): checkbox and name, guitar tone, transpose.
+    /// The tracks this client plays (<see cref="Configuration.TrackStatus"/>): checkbox and name, instrument, transpose.
     /// </summary>
     private void DrawSoloTracks(bool inline)
     {
@@ -39,7 +31,7 @@ internal sealed partial class TrackListPanel
         if (!table) return;
 
         ImGui.TableSetupColumn("track", ImGuiTableColumnFlags.WidthStretch, 1);
-        ImGui.TableSetupColumn("tone", ImGuiTableColumnFlags.WidthFixed);
+        ImGui.TableSetupColumn("instrument", ImGuiTableColumnFlags.WidthFixed);
         ImGui.TableSetupColumn("transpose", ImGuiTableColumnFlags.WidthFixed);
 
         var allEnabled = true;
@@ -52,7 +44,7 @@ internal sealed partial class TrackListPanel
 
         bool? setAll = null;
         for (var i = 0; i < trackInfos.Length; i++)
-            setAll ??= DrawSoloTrack(i, allEnabled, noneEnabled);
+            setAll ??= DrawSoloTrack(i, allEnabled, noneEnabled, inline ? 23f : 33f);
 
         if (setAll is { } enabled)
         {
@@ -63,7 +55,7 @@ internal sealed partial class TrackListPanel
     }
 
     /// <returns>The value picked in the right-click menu (check / uncheck all), or null.</returns>
-    private bool? DrawSoloTrack(int i, bool allEnabled, bool noneEnabled)
+    private bool? DrawSoloTrack(int i, bool allEnabled, bool noneEnabled, float iconSize)
     {
         bool? setAll = null;
         using var id = ImRaii.PushId(i);
@@ -83,7 +75,7 @@ internal sealed partial class TrackListPanel
             setAll = DrawAllTracksContextMenu(allEnabled, noneEnabled);
 
             ImGui.TableNextColumn();
-            DrawTonePicker(ref _config.TrackStatus[i].Tone);
+            DrawSoloInstrument(i, iconSize);
 
             ImGui.TableNextColumn();
             ImGui.SetNextItemWidth(ImGui.GetFrameHeight() * 3.4f);
@@ -95,6 +87,49 @@ internal sealed partial class TrackListPanel
         }
 
         return setAll;
+    }
+
+    /// <summary>
+    /// The instrument of a track: automatic, or picked by hand for this song (outlined; a right click goes back to
+    /// automatic). The guitars are one instrument per tone.
+    /// </summary>
+    private void DrawSoloInstrument(int track, float iconSize)
+    {
+        var playback = _session.Current;
+        if (track >= playback.PickedInstruments.Length) return;
+
+        var picked = playback.PickedInstruments[track] != null;
+        var automatic = playback.GetAutoInstrumentId(track);
+        var details = picked ? Language.tracklist_instrument_picked : Language.tracklist_instrument_auto;
+        if (!picked && _config is { SoloInstrumentSwitch: SoloInstrumentSwitch.ByProgramChange, ForceDefaultInstrument: false } && !ProgramInstruments.IsDrum(automatic))
+        {
+            var programs = string.Join(", ", playback.GetProgramInstruments(track).Instruments.Select(id => InstrumentHelper.Instruments[id].TrackName));
+            if (programs != "")
+                details = $"{string.Format(Language.tracklist_instrument_programs, programs)}\n{details}";
+        }
+
+        var size = ImGuiHelpers.ScaledVector2(iconSize);
+        var min = ImGui.GetCursorScreenPos();
+        var before = playback.GetSoloInstrumentId();
+        var instrument = playback.GetTrackInstrumentId(track);
+        if (InstrumentPicker.Draw("##soloInstrumentPicker", ref instrument, size, details))
+        {
+            playback.PickedInstruments[track] = instrument == 0 ? null : instrument;
+            OnSoloInstrumentPicked(before);
+        }
+
+        if (picked)
+            ImGui.GetWindowDrawList().AddRect(min, min + size, ImGui.ColorConvertFloat4ToU32(_config.themeColor), 3 * ImGuiHelpers.GlobalScale, ImDrawFlags.None, 2 * ImGuiHelpers.GlobalScale);
+    }
+
+    // With the instrument switch the running song follows the new choice by itself
+    private void OnSoloInstrumentPicked(uint? before)
+    {
+        if (!_session.IsRunning)
+            SwitchToFirstEnabledTrackInstrument();
+        else if (_config.SoloInstrumentSwitch == SoloInstrumentSwitch.Off && !AgentPerformanceMetronome.IsEnsembleModeRunning
+                 && _session.Current.GetSoloInstrumentId() is { } instrument && instrument != before)
+            _instrumentSwitcher.SwitchToContinue(instrument);
     }
 
     /// <summary>
@@ -115,34 +150,9 @@ internal sealed partial class TrackListPanel
     }
 
     /// <summary>
-    /// The guitar tone of a track: the five tones side by side, the selected one filled with its color.
-    /// Always shown, whatever the equipped instrument or the track name, so it can be set before switching to a
-    /// guitar. Applied with Tone mode = Override by track.
+    /// Equips the instrument the stopped song needs first: with the instrument switch, the one of its first note; without it,
+    /// the one of the first enabled track.
     /// </summary>
-    private static void DrawTonePicker(ref int selected)
-    {
-        using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(2 * ImGuiHelpers.GlobalScale, ImGui.GetStyle().ItemSpacing.Y));
-        for (var tone = 0; tone < ToneNames.Length; tone++)
-        {
-            if (tone != 0) ImGui.SameLine();
-            if (DrawToneButton(tone, selected == tone))
-                selected = tone;
-            ImUi.ToolTip(string.Format(Language.tracklist_guitar_tone_tooltip, ToneNames[tone], Language.perf_tone_mode_override_by_track));
-        }
-    }
-
-    private static bool DrawToneButton(int tone, bool filled)
-    {
-        var size = new Vector2(ImGui.GetFrameHeight() * 0.8f, ImGui.GetFrameHeight());
-        var toneColor = ToneColors[tone];
-        using var color = ImRaii.PushColor(ImGuiCol.Button, toneColor, filled)
-            .Push(ImGuiCol.ButtonActive, toneColor)
-            .Push(ImGuiCol.ButtonHovered, toneColor);
-        using var align = ImRaii.PushStyle(ImGuiStyleVar.ButtonTextAlign, new Vector2(0.6f, 0));
-        return ImGui.Button($"{ToneNames[tone]}##toneButton{tone}", size);
-    }
-
-    /// <summary>With track names as instruments (bmpTrackNames), equips the instrument of the first enabled track.</summary>
     private void SwitchToFirstEnabledTrackInstrument()
     {
         if (_session.IsRunning) return;
@@ -152,10 +162,7 @@ internal sealed partial class TrackListPanel
             return;
         }
 
-        if (!_config.bmpTrackNames) return;
-
-        var firstEnabledTrack = _session.Current.TrackInfos.FirstOrDefault(trackInfo => trackInfo.IsEnabled(_config.TrackStatus));
-        var instrumentId = firstEnabledTrack?.InstrumentIdFromTrackName(_config.DefaultInstrumentId, _config.ForceDefaultInstrument);
-        _instrumentSwitcher.SwitchToAsync(instrumentId ?? 0);
+        if (_session.Current.GetSoloInstrumentId() is { } instrument)
+            _instrumentSwitcher.SwitchToAsync(instrument);
     }
 }

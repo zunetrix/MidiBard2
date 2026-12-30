@@ -8,6 +8,7 @@ using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Interaction;
 using Melanchall.DryWetMidi.Multimedia;
 
+using MidiBard.Control.SoloInstruments;
 using MidiBard.Extensions.DryWetMidi;
 using MidiBard.Extensions.Time;
 using MidiBard.Ipc;
@@ -592,15 +593,48 @@ internal sealed class BardPlayback : IDisposable
     }
 
     /// <summary>
-    /// The instrument this client plays a track with: the song's track configuration when the track is assigned to it, else
-    /// the track name. 0 when neither says one.
+    /// Instruments the solo player picked by hand, by track; null = automatic. They are for this song only, and never used
+    /// by an ensemble (see <see cref="PlaybackSession.LoadAsync"/>).
+    /// </summary>
+    internal uint?[] PickedInstruments { get; set; } = [];
+
+    /// <summary>
+    /// The instrument this client plays a track with in solo: the one picked by hand, else <see cref="GetAutoInstrumentId"/>.
     /// </summary>
     internal uint GetTrackInstrumentId(int trackIndex)
+        => PickedInstruments.ElementAtOrDefault(trackIndex) ?? GetAutoInstrumentId(trackIndex);
+
+    /// <summary>
+    /// The instrument of a track by the song's track configuration when the track is assigned to this client, else by the
+    /// track name. 0 when neither says one.
+    /// </summary>
+    internal uint GetAutoInstrumentId(int trackIndex)
     {
         var track = MidiFileConfig?.Tracks?.ElementAtOrDefault(trackIndex);
         if (track is { Enabled: true, Instrument: > 0 } && MidiFileConfig.IsCidOnTrack(DalamudApi.PlayerState.ContentId, track, _config.EnsembleMemberConfigs))
-            return (uint)track.Instrument;
+            return track.Instrument;
         return TrackInfos[trackIndex].InstrumentIdFromTrackName(_config.DefaultInstrumentId, _config.ForceDefaultInstrument) ?? 0;
+    }
+
+    /// <summary>
+    /// The instrument to hold when a solo player uses one for the whole song: the first enabled track's. Null when nothing
+    /// chooses it: not picked by hand, and the track names are not used.
+    /// </summary>
+    internal uint? GetSoloInstrumentId()
+    {
+        var first = TrackInfos?.FirstOrDefault(i => i.IsEnabled(_config.TrackStatus));
+        if (first == null)
+            return _config.bmpTrackNames ? 0 : null;
+        return _config.bmpTrackNames || PickedInstruments.ElementAtOrDefault(first.Index) != null ? GetTrackInstrumentId(first.Index) : null;
+    }
+
+    private ProgramInstruments[]? _programInstruments;
+
+    /// <summary>The program changes of a track.</summary>
+    internal ProgramInstruments GetProgramInstruments(int trackIndex)
+    {
+        var programs = _programInstruments ??= new ProgramInstruments[TrackChunks.Length];
+        return programs[trackIndex] ??= new ProgramInstruments(TrackChunks[trackIndex], ProgramInstruments.Resolve);
     }
 
     internal void ApplyTransposeToTracks()

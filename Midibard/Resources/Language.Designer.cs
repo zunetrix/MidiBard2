@@ -2834,13 +2834,6 @@ internal class Language
             return ResourceManager.GetString("main_tracks", resourceCulture);
         }
     }
-    internal static string main_previous_song
-    {
-        get
-        {
-            return ResourceManager.GetString("main_previous_song", resourceCulture);
-        }
-    }
     internal static string main_lyrics_on
     {
         get
@@ -2923,13 +2916,6 @@ internal class Language
         get
         {
             return ResourceManager.GetString("tracklist_info_programs", resourceCulture);
-        }
-    }
-    internal static string tracklist_guitar_tone_tooltip
-    {
-        get
-        {
-            return ResourceManager.GetString("tracklist_guitar_tone_tooltip", resourceCulture);
         }
     }
     internal static string heartbeat_disarm
@@ -4898,13 +4884,6 @@ internal class Language
             return ResourceManager.GetString("main_song_requests", resourceCulture);
         }
     }
-    internal static string main_panel_view_tooltip
-    {
-        get
-        {
-            return ResourceManager.GetString("main_panel_view_tooltip", resourceCulture);
-        }
-    }
     internal static string main_panel_in_window
     {
         get
@@ -5057,6 +5036,34 @@ internal class Language
         get
         {
             return ResourceManager.GetString("perf_solo_switch_moving", resourceCulture);
+        }
+    }
+    internal static string main_panel_button_tooltip
+    {
+        get
+        {
+            return ResourceManager.GetString("main_panel_button_tooltip", resourceCulture);
+        }
+    }
+    internal static string tracklist_instrument_auto
+    {
+        get
+        {
+            return ResourceManager.GetString("tracklist_instrument_auto", resourceCulture);
+        }
+    }
+    internal static string tracklist_instrument_picked
+    {
+        get
+        {
+            return ResourceManager.GetString("tracklist_instrument_picked", resourceCulture);
+        }
+    }
+    internal static string tracklist_instrument_programs
+    {
+        get
+        {
+            return ResourceManager.GetString("tracklist_instrument_programs", resourceCulture);
         }
     }
 }

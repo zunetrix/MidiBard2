@@ -641,7 +641,7 @@ The party commands below send each command by hand.</value>
         <value>Simple: Simple ProgramChange handling, ProgramChange event on any channel will change all channels' program state. (This is BardMusicPlayer's default behavior.)</value>
     </data>
     <data name="perf_tone_mode_override_by_track_tooltip" xml:space="preserve">
-        <value>Override by track: Assign guitar tone manually for each track and ignore ProgramChange events.</value>
+        <value>Override by track: each track uses the tone of the guitar chosen for it in the track list. ProgramChange events are ignored.</value>
     </data>
     <data name="perf_tone_mode_program_electric_guitar_tooltip" xml:space="preserve">
         <value>Program Electric Guitar Mode: Apply ProgramChange only for tracks named ProgramElectricGuitar</value>
@@ -1699,9 +1699,6 @@ Right click to reset.</value>
     <data name="main_tracks" xml:space="preserve">
         <value>Tracks</value>
     </data>
-    <data name="main_previous_song" xml:space="preserve">
-        <value>Previous song</value>
-    </data>
     <data name="main_lyrics_on" xml:space="preserve">
         <value>Lyrics: on</value>
     </data>
@@ -1737,9 +1734,6 @@ Right click to reset.</value>
     </data>
     <data name="tracklist_info_programs" xml:space="preserve">
         <value>Programs</value>
-    </data>
-    <data name="tracklist_guitar_tone_tooltip" xml:space="preserve">
-        <value>Guitar tone {0} for this track ({1})</value>
     </data>
     <data name="heartbeat_disarm" xml:space="preserve">
         <value>Disarm Heartbeat Sync</value>
@@ -2654,10 +2648,6 @@ The default name is the English one; the game's name in your client language wor
     <data name="main_song_requests" xml:space="preserve">
         <value>Song requests</value>
     </data>
-    <data name="main_panel_view_tooltip" xml:space="preserve">
-        <value>{0}
-Click to pick what this area shows, or to open a view in its own window</value>
-    </data>
     <data name="main_panel_in_window" xml:space="preserve">
         <value>{0} is open in its own window.</value>
     </data>
@@ -2724,5 +2714,18 @@ Click to pick what this area shows, or to open a view in its own window</value>
     </data>
     <data name="perf_solo_switch_moving" xml:space="preserve">
         <value>Stop moving to take the instrument</value>
+    </data>
+    <data name="main_panel_button_tooltip" xml:space="preserve">
+        <value>{0}
+Right click: {1}</value>
+    </data>
+    <data name="tracklist_instrument_auto" xml:space="preserve">
+        <value>Automatic: from the track name. Click to pick another one for this song.</value>
+    </data>
+    <data name="tracklist_instrument_picked" xml:space="preserve">
+        <value>Picked for this song. Right click: back to automatic.</value>
+    </data>
+    <data name="tracklist_instrument_programs" xml:space="preserve">
+        <value>By program change: {0}</value>
     </data>
 </root>

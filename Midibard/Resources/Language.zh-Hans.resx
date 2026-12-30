@@ -573,7 +573,7 @@ MIDIBARD只会演奏被选中的音轨
         <value>简单：简单的 ProgramChange 处理，任何音轨上的 ProgramChange 信息都会改变所有音轨的乐器。（这是 BardMusicPlayer 的默认行为）</value>
     </data>
     <data name="perf_tone_mode_override_by_track_tooltip" xml:space="preserve">
-        <value>按音轨覆盖：为每个音轨手动命名乐器名称，并忽略所有 ProgramChange 信息。</value>
+        <value>按音轨覆盖：每个音轨使用在音轨列表中为其选择的吉他音色，并忽略所有 ProgramChange 信息。</value>
     </data>
     <data name="perf_tone_mode_program_electric_guitar_tooltip" xml:space="preserve">
         <value>按音轨特殊命名覆盖：ProgramChange 仅对名为 ProgramElectricGuitar 的音轨有效</value>
@@ -1311,5 +1311,18 @@ My awesome song.mid -> My awesome song [123].mid</value>
     </data>
     <data name="perf_solo_switch_moving" xml:space="preserve">
         <value>停止移动后才能拿起乐器</value>
+    </data>
+    <data name="main_panel_button_tooltip" xml:space="preserve">
+        <value>{0}
+右键：{1}</value>
+    </data>
+    <data name="tracklist_instrument_auto" xml:space="preserve">
+        <value>自动：根据音轨名选择。点击可为本曲选择其他乐器。</value>
+    </data>
+    <data name="tracklist_instrument_picked" xml:space="preserve">
+        <value>仅为本曲选择。右键：恢复自动。</value>
+    </data>
+    <data name="tracklist_instrument_programs" xml:space="preserve">
+        <value>按音色变更：{0}</value>
     </data>
 </root>

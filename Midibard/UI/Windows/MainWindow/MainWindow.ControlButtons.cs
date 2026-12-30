@@ -24,16 +24,6 @@ internal partial class MainWindow
         _ => string.Empty,
     };
 
-    private void DrawButtonPrevious(bool disabled)
-    {
-        using (ImRaii.Disabled(disabled))
-        {
-            if (ImUi.IconButton(FontAwesomeIcon.StepBackward, "##btnPrevious", Language.main_previous_song, size: Style.Dimensions.ButtonLarge))
-                _ = _songFlow.Prev();
-        }
-        ImGui.SameLine();
-    }
-
     /// <summary>Posts the song's lyrics to chat while it plays, solo or ensemble (synced to the other clients).</summary>
     private void DrawButtonLyrics()
     {

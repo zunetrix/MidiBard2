@@ -630,7 +630,7 @@ Bitte überprüfen Sie das Protokoll auf weitere Fehlerinformationen.</value>
         <value>Open file</value>
     </data>
     <data name="perf_tone_mode_override_by_track_tooltip" xml:space="preserve">
-        <value>Override by track: Assign guitar tone manually for each track and ignore ProgramChange events.</value>
+        <value>Override by track: Jeder Track nutzt den Ton der Gitarre, die in der Track-Liste für ihn gewählt ist. ProgramChange-Events werden ignoriert.</value>
     </data>
     <data name="perf_tone_mode_program_electric_guitar_tooltip" xml:space="preserve">
         <value>Program Electric Guitar Mode: Apply ProgramChange only for tracks named ProgramElectricGuitar</value>
@@ -916,5 +916,18 @@ You need to install either the Cloudflare Tunnel or ngrok client for this to wor
     </data>
     <data name="perf_solo_switch_moving" xml:space="preserve">
         <value>Bleib stehen, um das Instrument zu nehmen</value>
+    </data>
+    <data name="main_panel_button_tooltip" xml:space="preserve">
+        <value>{0}
+Rechtsklick: {1}</value>
+    </data>
+    <data name="tracklist_instrument_auto" xml:space="preserve">
+        <value>Automatisch: nach dem Track-Namen. Klicke, um ein anderes für diesen Song zu wählen.</value>
+    </data>
+    <data name="tracklist_instrument_picked" xml:space="preserve">
+        <value>Für diesen Song gewählt. Rechtsklick: zurück zu automatisch.</value>
+    </data>
+    <data name="tracklist_instrument_programs" xml:space="preserve">
+        <value>Nach Program Change: {0}</value>
     </data>
 </root>

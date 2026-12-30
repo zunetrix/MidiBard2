@@ -75,7 +75,8 @@ internal partial class MainWindow : ThemedWindow
         _session = session;
         _timing = timing;
         _importHelper = importHelper;
-        Size = ImGuiHelpers.ScaledVector2(400, 630);
+        // Wide enough for the play and view buttons in one line
+        Size = ImGuiHelpers.ScaledVector2(520, 630);
         SizeCondition = ImGuiCond.FirstUseEver;
         UpdateWindowConfig();
     }
@@ -151,7 +152,6 @@ internal partial class MainWindow : ThemedWindow
 
         using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, ImGuiHelpers.ScaledVector2(4, 4)))
         {
-            DrawButtonPrevious(disabled: ensembleRunning);
             DrawButtonPlayPause(ensembleRunning);
             DrawButtonStop();
             DrawButtonFastForward(disabled: ensembleRunning);
@@ -161,7 +161,7 @@ internal partial class MainWindow : ThemedWindow
             // DrawButtonShowSettingsWindow();
             DrawButtonPianoRollVisualization();
             if (!Config.miniPlayer)
-                DrawPanelViewButton();
+                DrawPanelViewButtons();
         }
 
         if (!Config.miniPlayer)

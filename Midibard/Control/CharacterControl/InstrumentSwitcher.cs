@@ -214,16 +214,17 @@ internal class InstrumentSwitcher
     }
 
     /// <summary>
-    /// With the instrument switch of solo playback: takes the first instrument of the loaded song, so it is ready when the
-    /// song starts. In a party the song may be for an ensemble, which has its own instruments. False when it does not apply.
+    /// Takes the first instrument a solo player needs for the loaded song, so it is ready when the song starts. In a party the song may be for an ensemble, which has its own instruments. False when it does not apply.
     /// </summary>
     private async Task<bool> SwitchToFirstSoloInstrumentAsync()
     {
-        if (Plugin.Party.Current.IsInParty || _soloInstruments.GetPlan() is not { } plan)
+        if (Plugin.Party.Current.IsInParty)
+            return false;
+        if ((_soloInstruments.GetPlan()?.InstrumentAt(0) ?? _session.Current.GetSoloInstrumentId()) is not { } instrument)
             return false;
         // The one of the song before may still be on its way
         await Coroutine.WaitUntil(() => !SwitchingInstrument, 5000);
-        await SwitchToAsync(plan.InstrumentAt(0));
+        await SwitchToAsync(instrument);
         return true;
     }
 }

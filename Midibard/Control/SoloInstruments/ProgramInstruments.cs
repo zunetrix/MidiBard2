@@ -36,12 +36,19 @@ internal sealed class ProgramInstruments
         }
     }
 
+    /// <summary>The instruments of the program changes, in time order, each once.</summary>
+    public IEnumerable<uint> Instruments
+        => _changes.Values.SelectMany(c => c).OrderBy(c => c.Tick).Select(c => c.Instrument).Where(i => i != 0).Distinct();
+
+    /// <summary>The program changes do not count on a track that plays a drum.</summary>
+    public static bool IsDrum(uint instrument) => instrument is >= PerformInstruments.Timpani and <= PerformInstruments.Cymbal;
+
     /// <param name="channel">Channel of the note.</param>
     /// <param name="tick">MIDI time of the note.</param>
     /// <param name="trackInstrument">Instrument of the track, 0 for none.</param>
     public uint GetInstrument(int channel, long tick, uint trackInstrument)
     {
-        if (trackInstrument is >= PerformInstruments.Timpani and <= PerformInstruments.Cymbal || !_changes.TryGetValue(channel, out var changes))
+        if (IsDrum(trackInstrument) || !_changes.TryGetValue(channel, out var changes))
             return trackInstrument;
         var instrument = changes.LastOrDefault(c => c.Tick <= tick).Instrument;
         return instrument != 0 ? instrument : trackInstrument;

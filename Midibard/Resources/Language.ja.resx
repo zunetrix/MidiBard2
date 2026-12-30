@@ -619,7 +619,7 @@ MidiBardは有効なトラックのみを演奏します
         <value>オフ: ゲームのギターのトーンコントロールを引き継ぎません。</value>
     </data>
     <data name="perf_tone_mode_override_by_track_tooltip" xml:space="preserve">
-        <value>トラックごとに上書き: 各トラックに手動でギターのトーンを割り当て、ProgramChangeイベントを無視します。</value>
+        <value>トラックごとに上書き: トラックリストで選んだギターのトーンを各トラックで使い、ProgramChangeイベントを無視します。</value>
     </data>
     <data name="perf_tone_mode_program_electric_guitar_tooltip" xml:space="preserve">
         <value>プログラムエレキギターモード: ProgramElectricGuitarという名前のトラックにのみProgramChangeを適用します</value>
@@ -920,5 +920,18 @@ You need to install either the Cloudflare Tunnel or ngrok client for this to wor
     </data>
     <data name="perf_solo_switch_moving" xml:space="preserve">
         <value>楽器を持つには移動を止めてください</value>
+    </data>
+    <data name="main_panel_button_tooltip" xml:space="preserve">
+        <value>{0}
+右クリック: {1}</value>
+    </data>
+    <data name="tracklist_instrument_auto" xml:space="preserve">
+        <value>自動: トラック名から選ばれます。クリックでこの曲だけ別の楽器を選べます。</value>
+    </data>
+    <data name="tracklist_instrument_picked" xml:space="preserve">
+        <value>この曲だけの選択です。右クリックで自動に戻します。</value>
+    </data>
+    <data name="tracklist_instrument_programs" xml:space="preserve">
+        <value>プログラムチェンジ: {0}</value>
     </data>
 </root>

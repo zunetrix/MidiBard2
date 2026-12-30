@@ -33,15 +33,14 @@ internal static class OutputChannelCombo
     ];
 
     /// <summary>
-    /// Renders a combo box for selecting a chat output channel.
+    /// Renders a combo box for selecting a chat output channel; the caller sets the width.
     /// Returns true when the value changes.
     /// </summary>
-    public static bool Draw(string id, ref XivChatType current, float width = 200f)
+    public static bool Draw(string id, ref XivChatType current)
     {
         var selectedLabel = LabelOf(current);
         var changed = false;
 
-        ImGui.SetNextItemWidth(width);
         using var combo = Dalamud.Interface.Utility.Raii.ImRaii.Combo(id, selectedLabel);
         if (!combo) return false;
 

@@ -145,8 +145,8 @@ internal sealed partial class SoloSyncWindow
                     _network.ConnectOthers(_invite);
             }
         }
-        ImGui.Checkbox("Every client of this computer##SoloConnectAll", ref _connectEveryClient);
-        ImUi.ToolTip("For computers other than the host's: the clients of the host's computer take part without connecting.");
+        ImUi.SettingToggle("Every client of this computer", ref _connectEveryClient,
+            "For computers other than the host's: the clients of the host's computer take part without connecting.");
         if ((_connectError ?? _network.LinkProblem) is { } problem)
         {
             using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Yellow))
@@ -181,14 +181,21 @@ internal sealed partial class SoloSyncWindow
     private void DrawReceivedSongs()
     {
         var receive = _config.SoloSyncReceiveSongs;
-        if (ImGui.Checkbox("Accept songs from the host##SoloReceive", ref receive))
+        if (ImUi.SettingToggle("Accept songs from the host", ref receive,
+                "The host chooses which songs to send. Only MIDI files are accepted, and no file is ever overwritten.\n" +
+                "Songs you already have, in this folder or with the same name in the library, are not sent again."))
         {
             _config.SoloSyncReceiveSongs = receive;
             SaveSongSettings();
         }
-        ImUi.ToolTip("The host chooses which songs to send. Only MIDI files are accepted, and no file is ever overwritten.\n" +
-                     "Songs you already have, in this folder or with the same name in the library, are not sent again.");
 
+        using (ImUi.SettingRow("Folder for received songs", width: ImUi.GetIconButtonWidth(FontAwesomeIcon.FolderOpen)))
+            DrawSongFolderButton();
+        ImUi.SettingPath(_network.SongFolder);
+    }
+
+    private void DrawSongFolderButton()
+    {
         if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##SoloSongFolder", "Choose the folder for received songs"))
         {
             _fileDialog.FileDialogManager.OpenFolderDialog(
@@ -202,9 +209,6 @@ internal sealed partial class SoloSyncWindow
                 },
                 Directory.Exists(_network.SongFolder) ? _network.SongFolder : null);
         }
-        ImGui.SameLine();
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextWrapped($"Received songs: {_network.SongFolder}");
     }
 
     private void SaveSongSettings()

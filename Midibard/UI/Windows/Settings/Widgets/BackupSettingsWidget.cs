@@ -74,7 +74,6 @@ internal sealed class BackupSettingsWidget : Widget
             using (ImUi.Card(Language.backup_folder_label, FontAwesomeIcon.Folder))
             {
                 DrawFolderSection();
-                ImGuiHelpers.ScaledDummy(0, 2);
                 DrawRetentionSection();
             }
 
@@ -100,57 +99,34 @@ internal sealed class BackupSettingsWidget : Widget
 
     private void DrawFolderSection()
     {
-        float buttonWidth = Style.Dimensions.ButtonLarge.X * 2 + ImGui.GetStyle().ItemSpacing.X;
-        ImGui.SetNextItemWidth(-buttonWidth - ImGui.GetStyle().ItemSpacing.X);
-        var folder = Config.DefaultBackupFolder;
-        using (ImRaii.Disabled())
+        using (ImUi.SettingRow(Language.backup_folder_label, width: ImUi.GetIconButtonsWidth(FontAwesomeIcon.Folder, FontAwesomeIcon.FolderOpen)))
         {
-            ImGui.InputText("##BackupFolderPath", ref folder, 512, ImGuiInputTextFlags.ReadOnly);
+            if (ImUi.IconButton(FontAwesomeIcon.Folder, "##BtnPickBackupFolder", Language.backup_pick_folder))
+                _ = PickFolderAsync();
+
+            ImGui.SameLine();
+            if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##BtnOpenBackupFolder", Language.common_action_open_folder))
+                WindowsApi.OpenFolder(Config.DefaultBackupFolder);
         }
-
-        ImGui.SameLine();
-        if (ImUi.IconButton(FontAwesomeIcon.Folder, "##BtnPickBackupFolder", Language.backup_pick_folder, size: Style.Dimensions.ButtonLarge))
-            _ = PickFolderAsync();
-
-        ImGui.SameLine();
-        if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##BtnOpenBackupFolder", Language.common_action_open_folder, size: Style.Dimensions.ButtonLarge))
-            WindowsApi.OpenFolder(Config.DefaultBackupFolder);
+        ImUi.SettingPath(Config.DefaultBackupFolder);
 
         var backupOnInit = Config.BackupOnInit;
-        if (ImGui.Checkbox(Language.backup_auto_on_startup + "##BackupOnInit", ref backupOnInit))
+        if (ImUi.SettingToggle(Language.backup_auto_on_startup, ref backupOnInit, Language.backup_auto_on_startup_tooltip))
         {
             Config.BackupOnInit = backupOnInit;
             IpcProvider.SyncAllSettings();
         }
-        ImUi.HelpMarker(Language.backup_auto_on_startup_tooltip);
     }
 
     private void DrawRetentionSection()
     {
         var cfg = Config;
 
-        ImGui.AlignTextToFramePadding();
-        ImGui.Text(Language.backup_max_count_label);
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 80);
-        var maxCount = cfg.MaxBackupCount;
-        if (ImGui.InputInt("##MaxBackupCount", ref maxCount, 1, 1, default, ImGuiInputTextFlags.AutoSelectAll))
-        {
-            cfg.MaxBackupCount = Math.Max(1, maxCount);
+        if (ImUi.SettingInt(Language.backup_max_count_label, ref cfg.MaxBackupCount, 1, int.MaxValue, 5, help: Language.backup_retention_tooltip))
             IpcProvider.SyncAllSettings();
-        }
 
-        ImGui.SameLine();
-        ImGui.Text(Language.backup_daily_days_label);
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 80);
-        var days = cfg.BackupDailyRetentionDays;
-        if (ImGui.InputInt("##BackupDailyDays", ref days, 1, 1, default, ImGuiInputTextFlags.AutoSelectAll))
-        {
-            cfg.BackupDailyRetentionDays = Math.Clamp(days, 0, 365);
+        if (ImUi.SettingInt(Language.backup_daily_days_label, ref cfg.BackupDailyRetentionDays, 0, 365, 7, help: Language.backup_retention_tooltip))
             IpcProvider.SyncAllSettings();
-        }
-        ImUi.HelpMarker(Language.backup_retention_tooltip);
 
         // Cleanup is never applied while typing (lowering the count would delete immediately):
         // show what would be removed and let the user apply it explicitly.

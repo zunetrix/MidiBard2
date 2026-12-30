@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -59,39 +60,40 @@ internal sealed class AppearanceSettingsWidget : Widget
     // Accent / UI colours
     private void DrawAccentColors(Configuration cfg)
     {
-        ImGui.ColorEdit4("##ThemeColor", ref cfg.themeColor,
+        DrawColorRow(Language.setting_appearance_ui_color, ref cfg.themeColor, Style.Colors.Lavender,
             ImGuiColorEditFlags.AlphaPreview | ImGuiColorEditFlags.AlphaBar);
-        ImGui.SameLine();
-        if (ImUi.IconButton(FontAwesomeIcon.Undo, "##BtnResetUIColor", Language.common_action_reset))
+        DrawColorRow(Language.setting_appearance_played_song_color, ref cfg.playedSongColor, Style.Colors.Cyan,
+            ImGuiColorEditFlags.NoAlpha);
+    }
+
+    // The swatch opens the picker; the reset button shows while the color is not the default.
+    private void DrawColorRow(string label, ref Vector4 color, Vector4 defaultColor, ImGuiColorEditFlags flags)
+    {
+        var resetWidth = ImUi.GetIconButtonWidth(FontAwesomeIcon.Undo) + ImGui.GetStyle().ItemInnerSpacing.X;
+        using var row = ImUi.SettingRow(label, width: resetWidth + ImGui.GetFrameHeight());
+        var start = ImGui.GetCursorPos();
+
+        if (color != defaultColor && ImUi.IconButton(FontAwesomeIcon.Undo, "##reset", Language.common_action_reset))
         {
-            cfg.themeColor = Style.Colors.Lavender;
+            color = defaultColor;
             IpcProvider.SyncAllSettings();
         }
 
-        ImGui.Spacing();
-        ImGui.Text(Language.setting_appearance_played_song_color);
-        ImGui.Spacing();
-        ImGui.ColorEdit4("##PlayedSongColor", ref cfg.playedSongColor,
-            ImGuiColorEditFlags.NoAlpha | ImGuiColorEditFlags.NoLabel);
-        ImGui.SameLine();
-        if (ImUi.IconButton(FontAwesomeIcon.Undo, "##BtnResetHighlightColor", Language.common_action_reset))
-        {
-            cfg.playedSongColor = Style.Colors.Cyan;
-            IpcProvider.SyncAllSettings();
-        }
+        ImGui.SetCursorPos(start + new Vector2(resetWidth, 0));
+        ImGui.ColorEdit4("##color", ref color, flags | ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.NoLabel);
     }
 
     private void DrawWindowOptions(Configuration cfg)
     {
         bool allowMovement = cfg.AllowMovement;
-        if (ImGui.Checkbox(Language.setting_appearance_window_movement, ref allowMovement))
+        if (ImUi.SettingToggle(Language.setting_appearance_window_movement, ref allowMovement))
         {
             cfg.AllowMovement = allowMovement;
             Windows.Get<MainWindow>().UpdateWindowConfig();
         }
 
         bool allowResize = cfg.AllowResize;
-        if (ImGui.Checkbox(Language.setting_appearance_window_resize, ref allowResize))
+        if (ImUi.SettingToggle(Language.setting_appearance_window_resize, ref allowResize))
         {
             cfg.AllowResize = allowResize;
             Windows.Get<MainWindow>().UpdateWindowConfig();

@@ -56,12 +56,13 @@ internal sealed partial class SongRequestsWindow
         var options = Options;
         using (ImRaii.Disabled(!options.Enabled))
         {
-            DrawRequestsOnlyCheckbox("SongRequestsSettingsOnly");
+            var requestsOnly = options.RequestsOnly;
+            if (ImUi.SettingToggle("Play only requests", ref requestsOnly, RequestsOnlyHelp))
+                _requests.UpdateOptions(o => o.RequestsOnly = requestsOnly);
 
             var paused = options.QueuePaused;
-            if (ImGui.Checkbox("Pause the queue (play requests by hand)##SongRequestsSettingsPaused", ref paused))
+            if (ImUi.SettingToggle("Pause the queue (play requests by hand)", ref paused, QueuePauseHelp))
                 _requests.UpdateOptions(o => o.QueuePaused = paused);
-            ImUi.HelpMarker(QueuePauseHelp);
         }
     }
 
@@ -73,68 +74,55 @@ internal sealed partial class SongRequestsWindow
         ImUi.TextMuted("Songs you add in game ignore these limits.");
         ImGuiHelpers.ScaledDummy(0, 2);
 
-        var width = 120 * ImGuiHelpers.GlobalScale;
-
         IntRule("Requests per person", "Pending requests one browser can hold.",
-            options.MaxPendingPerRequester, 1, 50, width, (o, v) => o.MaxPendingPerRequester = v);
+            options.MaxPendingPerRequester, 1, 50, DefaultOptions.MaxPendingPerRequester, (o, v) => o.MaxPendingPerRequester = v);
 
         IntRule("Requests per network", "Pending requests one IP address can hold. 0 = no limit.",
-            options.MaxPendingPerAddress, 0, 200, width, (o, v) => o.MaxPendingPerAddress = v);
+            options.MaxPendingPerAddress, 0, 200, DefaultOptions.MaxPendingPerAddress, (o, v) => o.MaxPendingPerAddress = v);
 
         IntRule("Queue size", "Total pending requests.",
-            options.MaxQueueSize, 1, 500, width, (o, v) => o.MaxQueueSize = v);
+            options.MaxQueueSize, 1, 500, DefaultOptions.MaxQueueSize, (o, v) => o.MaxQueueSize = v);
 
         IntRule("Wait between requests (s)", "How long one person waits before the next request. 0 = no wait.",
-            options.RequestCooldownSeconds, 0, 3600, width, (o, v) => o.RequestCooldownSeconds = v);
+            options.RequestCooldownSeconds, 0, 3600, DefaultOptions.RequestCooldownSeconds, (o, v) => o.RequestCooldownSeconds = v);
 
         IntRule("Replay cooldown (min)", "A song that just played can't be requested again for this long. 0 = off.",
-            options.SongCooldownMinutes, 0, 24 * 60, width, (o, v) => o.SongCooldownMinutes = v);
+            options.SongCooldownMinutes, 0, 24 * 60, DefaultOptions.SongCooldownMinutes, (o, v) => o.SongCooldownMinutes = v);
 
         var maxMinutes = options.MaxSongDurationSeconds / 60f;
-        ImGui.SetNextItemWidth(width);
-        if (ImGui.InputFloat("Longest song (min)##SongRequestsMaxSong", ref maxMinutes, 0.5f, 1f, "%.1f"))
+        if (ImUi.SettingFloat("Longest song (min)", ref maxMinutes, 0f, 360f, DefaultOptions.MaxSongDurationSeconds / 60f, 0.5f, "%.1f",
+                "Songs longer than this can't be requested. 0 = no limit."))
         {
-            var seconds = (int)Math.Round(Math.Clamp(maxMinutes, 0f, 360f) * 60f);
+            var seconds = (int)Math.Round(maxMinutes * 60f);
             _requests.UpdateOptions(o => o.MaxSongDurationSeconds = seconds);
         }
 
-        ImUi.HelpMarker("Songs longer than this can't be requested. 0 = no limit.");
-
-        ImGuiHelpers.ScaledDummy(0, 4);
-
         var allowCancel = options.AllowCancelOwnRequests;
-        if (ImGui.Checkbox("Let people cancel their own requests##SongRequestsAllowCancel", ref allowCancel))
+        if (ImUi.SettingToggle("Let people cancel their own requests", ref allowCancel))
             _requests.UpdateOptions(o => o.AllowCancelOwnRequests = allowCancel);
 
         var allowReorder = options.AllowReorderOwnRequests;
-        if (ImGui.Checkbox("Let people reorder their own requests##SongRequestsAllowReorder", ref allowReorder))
+        if (ImUi.SettingToggle("Let people reorder their own requests", ref allowReorder,
+                "They choose which of their songs comes first, only among their own places in the queue: nobody passes anyone else."))
             _requests.UpdateOptions(o => o.AllowReorderOwnRequests = allowReorder);
-        ImUi.HelpMarker("They choose which of their songs comes first, only among their own places in the queue: nobody passes anyone else.");
-
-        ImGuiHelpers.ScaledDummy(0, 4);
 
         var voting = options.AllowVoting;
-        if (ImGui.Checkbox("Let people vote for the next request##SongRequestsAllowVoting", ref voting))
+        if (ImUi.SettingToggle("Let people vote for the next request", ref voting,
+                "One vote per person. The most voted request goes first once it has enough votes; votes reset when a request starts."))
             _requests.UpdateOptions(o => o.AllowVoting = voting);
-        ImUi.HelpMarker("One vote per person. The most voted request goes first once it has enough votes; votes reset when a request starts.");
 
-        using (ImRaii.Disabled(!voting))
+        using (ImUi.SettingDependents(voting))
         {
             IntRule("Votes to play next", "Votes a request needs before it jumps ahead of the queue order.",
-                options.VotesToPlayNext, 2, 50, width, (o, v) => o.VotesToPlayNext = v);
+                options.VotesToPlayNext, 2, 50, DefaultOptions.VotesToPlayNext, (o, v) => o.VotesToPlayNext = v);
         }
     }
 
-    private void IntRule(string label, string help, int value, int min, int max, float width,
-        Action<SongRequestOptions, int> apply)
-    {
-        ImGui.SetNextItemWidth(width);
-        if (ImGui.InputInt($"{label}##SongRequestsRule{label}", ref value, 1, 10))
-        {
-            var clamped = Math.Clamp(value, min, max);
-            _requests.UpdateOptions(o => apply(o, clamped));
-        }
+    private static readonly SongRequestOptions DefaultOptions = new();
 
-        ImUi.HelpMarker(help);
+    private void IntRule(string label, string help, int value, int min, int max, int defaultValue, Action<SongRequestOptions, int> apply)
+    {
+        if (ImUi.SettingInt(label, ref value, min, max, defaultValue, help: help))
+            _requests.UpdateOptions(o => apply(o, value));
     }
 }

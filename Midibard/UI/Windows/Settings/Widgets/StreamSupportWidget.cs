@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using Dalamud.Interface.Utility.Raii;
 
 using MidiBard.Ipc;
 using MidiBard.Resources;
@@ -13,6 +12,8 @@ namespace MidiBard;
 
 internal sealed class StreamSupportWidget : Widget
 {
+    private string? _editedFileName;
+
     private Configuration Config { get; }
     private IpcProvider IpcProvider { get; }
     private FileDialogService FileDialogService { get; }
@@ -30,39 +31,39 @@ internal sealed class StreamSupportWidget : Widget
 
         using (ImUi.Card("Now Playing", FontAwesomeIcon.FileAlt))
         {
-            if (ImGui.Checkbox(Language.setting_pref_stream_wite_song_name_to_file, ref cfg.EnableNowPlayingFileOutput))
+            if (ImUi.SettingToggle(Language.setting_pref_stream_wite_song_name_to_file, ref cfg.EnableNowPlayingFileOutput))
                 IpcProvider.SyncAllSettings();
 
-            ImGui.Text(Language.common_output_folder_label);
+            using var options = ImUi.SettingDependents(cfg.EnableNowPlayingFileOutput);
+
             var folder = Path.GetDirectoryName(cfg.NowPlayingFilePath) ?? "";
-            using (ImRaii.Disabled())
-                ImGui.InputText("##NowPlayingFolderPath", ref folder, 512, ImGuiInputTextFlags.ReadOnly);
-
-            ImGui.SameLine();
-            if (ImUi.IconButton(FontAwesomeIcon.Folder, "##BtnPickNowPlayingFolder", Language.common_action_change_folder))
-                _ = PickFolderAsync();
-
-            ImGui.SameLine();
-            if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##BtnOpenNowPlayingFolder", Language.common_action_open_folder))
-                WindowsApi.OpenFolder(Path.GetDirectoryName(cfg.NowPlayingFilePath));
-
-            ImGui.Text(Language.common_file_name_label);
-            var fileName = Path.GetFileName(cfg.NowPlayingFilePath);
-            ImGui.InputText("##NowPlayingFileName", ref fileName, 256);
-            if (ImGui.IsItemDeactivatedAfterEdit())
+            using (ImUi.SettingRow(Language.common_output_folder_label, width: ImUi.GetIconButtonsWidth(FontAwesomeIcon.Folder, FontAwesomeIcon.FolderOpen)))
             {
-                var valid = string.IsNullOrWhiteSpace(fileName)
+                if (ImUi.IconButton(FontAwesomeIcon.Folder, "##BtnPickNowPlayingFolder", Language.common_action_change_folder))
+                    _ = PickFolderAsync();
+
+                ImGui.SameLine();
+                if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##BtnOpenNowPlayingFolder", Language.common_action_open_folder))
+                    WindowsApi.OpenFolder(folder);
+            }
+            ImUi.SettingPath(folder);
+
+            var fileName = _editedFileName ?? Path.GetFileName(cfg.NowPlayingFilePath);
+            if (ImUi.SettingTextWide(Language.common_file_name_label, ref fileName, 256,
+                    action: new ImUiSettingAction(FontAwesomeIcon.File, Language.common_action_open_file, () => WindowsApi.OpenFile(cfg.NowPlayingFilePath))))
+                _editedFileName = fileName;
+            // the file is renamed once the edit is done
+            if (_editedFileName is { } edited && !ImUi.SettingFieldActive)
+            {
+                _editedFileName = null;
+                var valid = string.IsNullOrWhiteSpace(edited)
                     ? "midibard-now-playing.txt"
-                    : !fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
-                        ? fileName.TrimEnd('.') + ".txt"
-                        : fileName;
+                    : !edited.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+                        ? edited.TrimEnd('.') + ".txt"
+                        : edited;
                 cfg.NowPlayingFilePath = Path.Combine(folder, valid);
                 IpcProvider.SyncAllSettings();
             }
-
-            ImGui.SameLine();
-            if (ImUi.IconButton(FontAwesomeIcon.File, "##BtnOpenNowPlayingFile", Language.common_action_open_file))
-                WindowsApi.OpenFile(cfg.NowPlayingFilePath);
         }
     }
 

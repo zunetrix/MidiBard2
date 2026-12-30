@@ -34,15 +34,13 @@ internal sealed class InterfaceSettingsWidget : Widget
 
         using (ImUi.Card("Main Window", FontAwesomeIcon.WindowMaximize))
         {
-            if (ImGui.Checkbox(Language.setting_interface_show_now_playing, ref cfg.showNowPlayingInfo))
+            if (ImUi.SettingToggle(Language.setting_interface_show_now_playing, ref cfg.showNowPlayingInfo))
                 IpcProvider.SyncAllSettings();
-            ImUi.ToolTip(Language.setting_interface_show_now_playing);
 
-            if (ImGui.Checkbox(Language.setting_interface_hide_player_info, ref cfg.hidePlayerInformationFromUi))
+            if (ImUi.SettingToggle(Language.setting_interface_hide_player_info, ref cfg.hidePlayerInformationFromUi))
                 IpcProvider.SyncAllSettings();
-            ImUi.ToolTip(Language.setting_interface_hide_player_info);
 
-            if (ImGui.Checkbox(Language.setting_general_show_server_bar_icon, ref cfg.ShowServerBarIcon))
+            if (ImUi.SettingToggle(Language.setting_general_show_server_bar_icon, ref cfg.ShowServerBarIcon))
             {
                 IpcProvider.SyncAllSettings();
                 ServerBarProvider.Update();
@@ -53,16 +51,10 @@ internal sealed class InterfaceSettingsWidget : Widget
 
         using (ImUi.Card("Lists", FontAwesomeIcon.ListOl))
         {
+            ImUi.SettingInt(Language.setting_perf_playlist_rows, ref cfg.PlaylistMaxVisibleRows, 1, 20, 15,
+                help: Language.setting_perf_playlist_rows_tooltip);
 
-            ImGui.Text(Language.setting_perf_playlist_rows);
-            ImGui.SetNextItemWidth(ImGui.GetFrameHeight() * 4f);
-            if (ImUi.InputIntWithReset("##PlaylistMaxRows", ref cfg.PlaylistMaxVisibleRows, 1, () => 15))
-                cfg.PlaylistMaxVisibleRows = Math.Clamp(cfg.PlaylistMaxVisibleRows, 1, 20);
-            ImUi.ToolTip(Language.setting_perf_playlist_rows_tooltip);
-
-            ImGui.Spacing();
-            ImGui.Text("Playlist song name");
-            ImUi.HelpMarker("""
+            if (ImUi.SettingTextWide("Playlist song name", ref cfg.PlaylistDisplayTemplate, 500, "File name (e.g. {SongName} - {Artist})", """
             How songs are named in the main window playlist, from the song's database fields.
             Leave empty to show the file name. The search matches the file name and this name.
             A song whose template gives an empty text shows its file name.
@@ -85,9 +77,7 @@ internal sealed class InterfaceSettingsWidget : Widget
                 Template:  [[{Artist} - ]]{SongName}
                 Display:   Queen - Bohemian Rhapsody
                 No artist: Bohemian Rhapsody
-            """);
-            ImGui.SetNextItemWidth(-1);
-            if (ImGui.InputTextWithHint("##PlaylistDisplayTemplate", "File name (e.g. {SongName} - {Artist})", ref cfg.PlaylistDisplayTemplate, 500))
+            """))
                 IpcProvider.SyncAllSettings();
         }
 

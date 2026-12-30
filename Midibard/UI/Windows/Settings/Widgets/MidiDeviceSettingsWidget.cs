@@ -35,35 +35,28 @@ internal sealed class MidiDeviceSettingsWidget : Widget
         bool useMidi = cfg.UseMidiInputDevice;
         using (ImUi.Card("MIDI Input", FontAwesomeIcon.Plug))
         {
-            if (ImGui.Checkbox(Language.setting_perf_enable_midi_device, ref useMidi))
+            if (ImUi.SettingToggle(Language.setting_perf_enable_midi_device, ref useMidi, Language.setting_perf_enable_midi_device_tooltip))
             {
                 cfg.UseMidiInputDevice = useMidi;
                 // The OnConfigurationChanged event will trigger the InputDeviceManager to start/stop the thread
                 Config.SaveInBackground();
                 IpcProvider.SyncAllSettings();
             }
-            ImUi.HelpMarker(Language.setting_perf_enable_midi_device_tooltip);
-
-            ImGui.Spacing();
 
             // Manual scan
-            using (ImRaii.Disabled(!useMidi))
+            using (ImUi.SettingDependents(useMidi))
+            using (ImUi.SettingRow(Language.setting_midi_device_scan_devices, width: ImUi.GetIconButtonWidth(FontAwesomeIcon.Sync)))
             {
                 if (ImUi.IconButtonStyled(FontAwesomeIcon.Sync, ImUiTone.Success, "##MidiScanBtn", Language.setting_midi_device_scan_devices))
-                {
                     mgr.TriggerManualScan();
-                }
-
-                ImGui.SameLine();
-                ImGui.Text(Language.setting_midi_device_scan_devices);
             }
 
             // Same shortcut as the music control panel of the main window
-            if (ImUi.IconButtonStyled(FontAwesomeIcon.Random, ImUiTone.Primary, "##MidiOpenLiveInput", "Live input: play the device on several clients"))
-                Windows.Toggle<LiveInputWindow>();
-
-            ImGui.SameLine();
-            ImGui.Text("Live input");
+            using (ImUi.SettingRow("Live input", "Play the device on several clients", ImUi.GetIconButtonWidth(FontAwesomeIcon.Random)))
+            {
+                if (ImUi.IconButtonStyled(FontAwesomeIcon.Random, ImUiTone.Primary, "##MidiOpenLiveInput", "Live input: play the device on several clients"))
+                    Windows.Toggle<LiveInputWindow>();
+            }
         }
 
         ImGui.Spacing();
@@ -83,8 +76,7 @@ internal sealed class MidiDeviceSettingsWidget : Widget
                     _selectedDeviceIndex = currentIdx;
 
                 var previewLabel = current is null ? "None" : currentName;
-                ImGui.Text(Language.setting_midi_devices_title);
-                ImGui.SetNextItemWidth(-1);
+                using (ImUi.SettingRow(Language.setting_midi_devices_title))
                 using (var combo = ImRaii.Combo("##MidiDeviceCombo", previewLabel))
                 {
                     if (combo)

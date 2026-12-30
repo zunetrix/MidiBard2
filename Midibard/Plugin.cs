@@ -55,6 +55,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         _pluginInterface = pluginInterface;
         pluginInterface.Create<DalamudApi>();
         ZuneCommonServices.Initialize(pluginInterface);
+        ImUi.SettingResetTooltip = () => Language.common_action_reset;
         Chat.PrintPrefix = "[MidiBard]";
         ImUi.GuardHint = key => key == ImUiGuardKey.Ctrl ? Language.common_tooltip_confirm : ImUi.DefaultGuardHint(key);
         InstrumentHelper.Initialize();

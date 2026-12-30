@@ -80,6 +80,8 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
         ImGui.Spacing();
         DrawTransport(session);
         ImGui.Spacing();
+        DrawOptions(session);
+        ImGui.Spacing();
         using (ImUi.Card("Tracks##SoloTracks", FontAwesomeIcon.Music))
             DrawTracks(session);
         ImGui.Spacing();
@@ -200,53 +202,6 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
             if (ImUi.ButtonStyled("Unequip all##SoloUnequipAll", ImUiTone.Default))
                 _solo.UnequipAll();
             ImUi.ToolTip("Every client puts its instrument away. The song stays where it is.");
-
-            var settings = session.Settings;
-            var correct = settings.Correct;
-            if (ImGui.Checkbox("Correct delays##SoloCorrect", ref correct))
-                _solo.SetOptions(settings with { Correct = correct });
-            ImUi.ToolTip("The game delays each bard by a different amount, drawn again after every rest of about 3 s.\n" +
-                         "The clients measure it and each bard makes up for its own. It takes about 1 s after the bard's first note.\n\n" +
-                         "Off: the bards only start together. Useful to compare.");
-
-            var compensate = settings.Compensate;
-            ImGui.SameLine();
-            if (ImGui.Checkbox("Instrument attack##SoloCompensate", ref compensate))
-                _solo.SetOptions(settings with { Compensate = compensate });
-            ImUi.ToolTip("Some instruments sound later than others after the key is pressed: the fast ones wait, as in an ensemble.\n" +
-                         "Uses the compensation settings of the ensemble.");
-
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted("Lead-in:");
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(110 * ImGuiHelpers.GlobalScale);
-            using (var combo = ImRaii.Combo("##SoloLeadIn", LeadInNames[(int)settings.LeadIn]))
-            {
-                for (var i = 0; combo.Success && i < LeadInNames.Length; i++)
-                {
-                    if (ImGui.Selectable(LeadInNames[i], i == (int)settings.LeadIn))
-                        _solo.SetOptions(settings with { LeadIn = (SoloLeadInKind)i });
-                }
-            }
-            ImUi.ToolTip("Notes every bard plays about 2 s before the song, for everyone around to hear.\n" +
-                         "The delays are measured on the first one, so the song starts already corrected.\n" +
-                         "Off: the first second of the song may sound apart.");
-
-            ImGui.SameLine();
-            var switchMs = _switchMs ?? settings.SwitchMs;
-            ImGui.SetNextItemWidth(110 * ImGuiHelpers.GlobalScale);
-            if (ImGui.InputInt("ms to change the instrument##SoloSwitchMs", ref switchMs, 100, 500))
-                _switchMs = Math.Clamp(switchMs, 500, 5000);
-            // Each change makes every client load the song again: only the final value counts
-            if (_switchMs is { } picked && !ImGui.IsItemActive())
-            {
-                _switchMs = null;
-                if (picked != settings.SwitchMs)
-                    _solo.SetOptions(settings with { SwitchMs = picked });
-            }
-            ImUi.ToolTip("Time each change needs between two notes of a bard with several instruments.\n" +
-                         "Lower: fewer notes left out where the gap is short, but the first ones after it may be lost.\n" +
-                         "The Bards table shows how long the last change really took.");
         }
 
         var position = TimeSpan.FromMilliseconds(Math.Max(0, _solo.PositionMs));
@@ -269,6 +224,50 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
         ImUi.TextMuted("Listen from a client that is not playing: a bard hears its own notes almost 2 s before the others'.");
     }
 
+    private void DrawOptions(SoloSession session)
+    {
+        using var card = ImUi.CollapsibleCard("Options###SoloOptions", FontAwesomeIcon.Cog);
+        if (!card.Open)
+            return;
+        using var disabled = ImRaii.Disabled(!_solo.IsHost || !_solo.CanEdit);
+
+        var settings = session.Settings;
+        var correct = settings.Correct;
+        if (ImUi.SettingToggle("Correct delays", ref correct,
+                "The game delays each bard by a different amount, drawn again after every rest of about 3 s.\n" +
+                "The clients measure it and each bard makes up for its own. It takes about 1 s after the bard's first note.\n\n" +
+                "Off: the bards only start together. Useful to compare."))
+            _solo.SetOptions(settings with { Correct = correct });
+
+        var compensate = settings.Compensate;
+        if (ImUi.SettingToggle("Instrument attack", ref compensate,
+                "Some instruments sound later than others after the key is pressed: the fast ones wait, as in an ensemble.\n" +
+                "Uses the compensation settings of the ensemble."))
+            _solo.SetOptions(settings with { Compensate = compensate });
+
+        var leadIn = (int)settings.LeadIn;
+        if (ImUi.SettingCombo("Lead-in", ref leadIn, LeadInNames,
+                "Notes every bard plays about 2 s before the song, for everyone around to hear.\n" +
+                "The delays are measured on the first one, so the song starts already corrected.\n" +
+                "Off: the first second of the song may sound apart."))
+            _solo.SetOptions(settings with { LeadIn = (SoloLeadInKind)leadIn });
+
+        var switchMs = _switchMs ?? settings.SwitchMs;
+        if (ImUi.SettingInt("Time to change the instrument (ms)", ref switchMs, 500, 5000, DefaultSettings.SwitchMs, 100,
+                "Time each change needs between two notes of a bard with several instruments.\n" +
+                "Lower: fewer notes left out where the gap is short, but the first ones after it may be lost.\n" +
+                "The Bards table shows how long the last change really took."))
+            _switchMs = switchMs;
+        // Each change makes every client load the song again: only the final value counts
+        if (_switchMs is { } picked && !ImUi.SettingFieldActive)
+        {
+            _switchMs = null;
+            if (picked != settings.SwitchMs)
+                _solo.SetOptions(settings with { SwitchMs = picked });
+        }
+    }
+
+    private static readonly SoloSongSettings DefaultSettings = new();
     private TimeSpan? _seekTo;
     private int? _switchMs;
     private static readonly string[] LeadInNames = ["Off", "Single note", "Riff"];

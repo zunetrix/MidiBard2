@@ -76,6 +76,8 @@ internal partial class MainWindow
     /// </summary>
     internal void DrawMusicControlPanel()
     {
+        using var fieldsWidth = ImUi.SettingFieldsWidth(MusicControlWidth);
+
         if (LyricsPlayer.LyricsLoaded())
         {
             using (ImUi.Card(Language.main_music_card_lyrics, FontAwesomeIcon.AlignLeft))
@@ -106,61 +108,38 @@ internal partial class MainWindow
 
     private void DrawPlaybackControls()
     {
-        ImGui.SetNextItemWidth(MusicControlWidth);
-        if (ImGui.InputFloat($"{Language.setting_perf_play_speed}##MusicPlaySpeed", ref Config.PlaySpeed, 0.1f, 0.5f,
-                _session.Current?.GetBpmLabel(), ImGuiInputTextFlags.AutoSelectAll))
-            SetPlaySpeed(Config.PlaySpeed.Clamp(0.1f, 10f));
-        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-            SetPlaySpeed(DefaultPlaySpeed);
-        ImUi.ToolTip(Language.setting_perf_play_speed_tooltip);
-        if (ResetButton("##MusicPlaySpeedReset", Math.Abs(Config.PlaySpeed - DefaultPlaySpeed) > 0.001f))
-            SetPlaySpeed(DefaultPlaySpeed);
+        if (ImUi.SettingFloat(Language.setting_perf_play_speed, ref Config.PlaySpeed, 0.1f, 10f, DefaultPlaySpeed, 0.1f,
+                _session.Current?.GetBpmLabel() ?? "%.2f", Language.setting_perf_play_speed_tooltip))
+            SetPlaySpeed(Config.PlaySpeed);
 
-        ImGui.SetNextItemWidth(MusicControlWidth);
-        if (ImGui.InputInt($"{Language.setting_perf_transpose}##MusicTranspose", ref Config.TransposeGlobal, 12))
+        if (ImUi.SettingInt(Language.setting_perf_transpose, ref Config.TransposeGlobal, int.MinValue, int.MaxValue, 0, 12,
+                Language.setting_perf_transpose_tooltip))
             ApplyTransposeGlobal(Config.TransposeGlobal);
-        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-            ApplyTransposeGlobal(0);
-        ImUi.ToolTip(Language.setting_perf_transpose_tooltip);
-        if (ResetButton("##MusicTransposeReset", Config.TransposeGlobal != 0))
-            ApplyTransposeGlobal(0);
 
-        ImGui.SetNextItemWidth(MusicControlWidth);
-        if (ImGui.InputFloat($"{Language.setting_perf_delay_between_songs}##MusicSongGap", ref Config.SecondsBetweenTracks, 0.5f, 0.5f,
-                $"{Config.SecondsBetweenTracks:f2} s", ImGuiInputTextFlags.AutoSelectAll))
-            SetSecondsBetweenTracks(Math.Max(0, Config.SecondsBetweenTracks));
-        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-            SetSecondsBetweenTracks(DefaultSecondsBetweenTracks);
-        ImUi.ToolTip(Language.setting_perf_song_delay_tooltip);
-        if (ResetButton("##MusicSongGapReset", Math.Abs(Config.SecondsBetweenTracks - DefaultSecondsBetweenTracks) > 0.001f))
-            SetSecondsBetweenTracks(DefaultSecondsBetweenTracks);
+        if (ImUi.SettingFloat(Language.setting_perf_delay_between_songs, ref Config.SecondsBetweenTracks, 0f, float.MaxValue,
+                DefaultSecondsBetweenTracks, 0.5f, "%.2f s", Language.setting_perf_song_delay_tooltip))
+            IpcProvider.SyncAllSettings();
 
         EnsureToneModeCacheValid();
-        ImGui.SetNextItemWidth(MusicControlWidth);
-        if (ImUi.EnumCombo($"{Language.setting_perf_tone_mode}##MusicToneMode", ref Config.GuitarToneMode,
-                labelsOverride: s_toneModeLabels, toolTips: s_toneModeToolTips))
+        if (ImUi.SettingEnum(Language.setting_perf_tone_mode, ref Config.GuitarToneMode, s_toneModeLabels,
+                Language.setting_perf_tone_mode_tooltip, toolTips: s_toneModeToolTips))
             IpcProvider.SyncAllSettings();
-        ImUi.ToolTip(Language.setting_perf_tone_mode_tooltip);
     }
 
     private void DrawInstrumentControls()
     {
         DefaultInstrumentSelector.Draw(Config, IpcProvider);
 
-        if (ImGui.Checkbox($"{Language.setting_perf_auto_switch_instrument_trackname}##MusicTrackNameSwitch", ref Config.bmpTrackNames))
+        if (ImUi.SettingToggle(Language.setting_perf_auto_switch_instrument_trackname, ref Config.bmpTrackNames,
+                Language.setting_perf_auto_switch_instrument_trackname_tooltip,
+                action: new ImUiSettingAction(FontAwesomeIcon.Tags, Language.track_names_open, () => PerformanceSettingsWidget.RevealTrackNames(Windows))))
             IpcProvider.SyncAllSettings();
-        ImUi.ToolTip(Language.setting_perf_auto_switch_instrument_trackname_tooltip);
 
-        ImGui.SameLine();
-        if (ImUi.IconButtonStyled(FontAwesomeIcon.InfoCircle, ImUiTone.Info, "##MusicTrackNames", Language.track_names_open))
-            PerformanceSettingsWidget.RevealTrackNames(Windows);
-
-        ImGui.SetNextItemWidth(MusicControlWidth);
-        if (ImUi.EnumCombo($"{Language.setting_perf_solo_switch}##MusicSoloSwitch", ref Config.SoloInstrumentSwitch,
-                labelsOverride: [Language.perf_tone_mode_off, Language.perf_solo_switch_by_track, Language.perf_solo_switch_by_program],
+        if (ImUi.SettingEnum(Language.setting_perf_solo_switch, ref Config.SoloInstrumentSwitch,
+                [Language.perf_tone_mode_off, Language.perf_solo_switch_by_track, Language.perf_solo_switch_by_program],
+                Language.setting_perf_solo_switch_tooltip,
                 toolTips: [Language.perf_solo_switch_off_tooltip, Language.perf_solo_switch_by_track_tooltip, Language.perf_solo_switch_by_program_tooltip]))
             IpcProvider.SyncAllSettings();
-        ImUi.ToolTip(Language.setting_perf_solo_switch_tooltip);
 
         if (_soloInstruments.WaitsForStop)
             ImUi.TextMuted(Language.perf_solo_switch_moving);
@@ -170,34 +149,27 @@ internal partial class MainWindow
 
     private void DrawNoteControls()
     {
-        if (ImGui.Checkbox($"{Language.setting_perf_auto_adapt_notes}##MusicAdaptNotes", ref Config.AdaptNotesOOR))
+        if (ImUi.SettingToggle(Language.setting_perf_auto_adapt_notes, ref Config.AdaptNotesOOR, Language.setting_perf_auto_adapt_notes_tooltip))
             IpcProvider.SyncAllSettings();
-        ImUi.ToolTip(Language.setting_perf_auto_adapt_notes_tooltip);
 
-        if (ImGui.Checkbox($"{Language.setting_perf_auto_align_midi}##MusicAlignMidi", ref Config.AlignMidi))
+        if (ImUi.SettingToggle(Language.setting_perf_auto_align_midi, ref Config.AlignMidi, Language.setting_perf_auto_align_midi_tooltip))
             IpcProvider.SyncAllSettings();
-        ImUi.ToolTip(Language.setting_perf_auto_align_midi_tooltip);
 
-        if (!Config.AlignMidi)
-            return;
-
-        using var indent = ImRaii.PushIndent();
-        ImGui.SetNextItemWidth(MusicControlWidth);
-        if (ImGui.InputDouble($"{Language.setting_perf_align_offset}##MusicAlignOffset", ref Config.AlignMidiStartOffset, 0.1f, 0.1f,
-                $"{Config.AlignMidiStartOffset:f2} s", ImGuiInputTextFlags.AutoSelectAll))
-            SetAlignOffset(Math.Clamp(Config.AlignMidiStartOffset, 0, 10));
-        if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-            SetAlignOffset(0);
-        ImUi.ToolTip(Language.setting_perf_align_offset_tooltip);
-        if (ResetButton("##MusicAlignOffsetReset", Config.AlignMidiStartOffset != 0))
-            SetAlignOffset(0);
+        using var options = ImUi.SettingDependents(Config.AlignMidi);
+        var alignOffset = (float)Config.AlignMidiStartOffset;
+        if (ImUi.SettingFloat(Language.setting_perf_align_offset, ref alignOffset, 0f, 10f, 0f, 0.1f, "%.2f s", Language.setting_perf_align_offset_tooltip))
+        {
+            Config.AlignMidiStartOffset = alignOffset;
+            IpcProvider.SyncAllSettings();
+        }
     }
 
     private void DrawMidiInputDevice()
     {
         var inputDevices = InputDeviceManager.Devices;
-        ImGui.SetNextItemWidth(MusicControlWidth);
-        using (var combo = ImRaii.Combo($"{Language.setting_perf_midi_input}##MusicMidiInput",
+        using var row = ImUi.SettingRow(Language.setting_perf_midi_input, Language.setting_perf_midi_input_tooltip);
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - ImUi.GetIconButtonWidth(FontAwesomeIcon.Random) - ImGui.GetStyle().ItemSpacing.X);
+        using (var combo = ImRaii.Combo("##MusicMidiInput",
                    InputDeviceManager.CurrentInputDevice.DeviceName()))
         {
             if (combo)
@@ -215,7 +187,6 @@ internal partial class MainWindow
         }
         if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
             InputDeviceManager.SetDevice(null);
-        ImUi.ToolTip(Language.setting_perf_midi_input_tooltip);
 
         ImGui.SameLine();
         if (ImUi.IconButton(FontAwesomeIcon.Random, "##MusicLiveInput", "Live input: play the device on several clients"))
@@ -226,31 +197,10 @@ internal partial class MainWindow
             Windows.Toggle<SoloSyncWindow>();
     }
 
-    // The undo button after a control, only while its value is not the default.
-    private static bool ResetButton(string id, bool changed)
-    {
-        if (!changed)
-            return false;
-        ImGui.SameLine();
-        return ImUi.IconButton(FontAwesomeIcon.Undo, id, Language.common_action_reset);
-    }
-
     private void SetPlaySpeed(float speed)
     {
         Config.PlaySpeed = speed;
         _session.Current?.SetSpeed(speed);
-    }
-
-    private void SetSecondsBetweenTracks(float seconds)
-    {
-        Config.SecondsBetweenTracks = seconds;
-        IpcProvider.SyncAllSettings();
-    }
-
-    private void SetAlignOffset(double seconds)
-    {
-        Config.AlignMidiStartOffset = seconds;
-        IpcProvider.SyncAllSettings();
     }
 
     private void ApplyTransposeGlobal(int value)
@@ -261,15 +211,17 @@ internal partial class MainWindow
 
     private void LRCDeltaTime()
     {
-        if (ImGui.Button("-50ms"))
+        const string earlier = "-50ms", later = "+50ms";
+        var style = ImGui.GetStyle();
+        var width = ImGui.CalcTextSize(earlier).X + ImGui.CalcTextSize(later).X + style.FramePadding.X * 4 + style.ItemSpacing.X;
+
+        using var row = ImUi.SettingRow(
+            $"{string.Format(Language.lyrics_sync_label, LyricsPlayer.SyncMs.ToString("+0;-0;0"))}###LyricsSync", Language.lyrics_sync_tooltip, width);
+        if (ImGui.Button(earlier))
             LyricsPlayer.SyncMs -= 50;
 
         ImGui.SameLine();
-        if (ImGui.Button("+50ms"))
+        if (ImGui.Button(later))
             LyricsPlayer.SyncMs += 50;
-
-        ImGui.SameLine();
-        ImGui.Text(string.Format(Language.lyrics_sync_label, LyricsPlayer.SyncMs.ToString("+0;-0;0")));
-        ImUi.ToolTip(Language.lyrics_sync_tooltip);
     }
 }

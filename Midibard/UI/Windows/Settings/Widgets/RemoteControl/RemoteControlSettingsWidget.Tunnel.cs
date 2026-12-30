@@ -11,23 +11,19 @@ internal sealed partial class RemoteControlSettingsWidget
     // Tunnel on/off lives in the Server section, next to the server toggle it depends on.
     private void DrawTunnelToggle(Configuration cfg)
     {
-
         using (ImRaii.Disabled(!cfg.RemoteControlEnabled))
         {
             var tunnelEnabled = cfg.TunnelEnabled;
-            if (ImGui.Checkbox(Language.setting_tunnel_enable_on_client + "##TunnelEnabled", ref tunnelEnabled))
+            if (ImUi.SettingToggle(Language.setting_tunnel_enable_on_client + "##TunnelEnabled", ref tunnelEnabled,
+                    $"{Language.setting_tunnel_enable_tooltip}\n\n{RemoteControlCommands.TunnelUsage}"))
             {
                 cfg.TunnelEnabled = tunnelEnabled;
                 RemoteControl.RefreshTunnel();
             }
         }
-        ImUi.HelpMarker($"{Language.setting_tunnel_enable_tooltip}\n\n{RemoteControlCommands.TunnelUsage}");
 
         if (!cfg.RemoteControlEnabled)
-        {
-            ImGui.SameLine();
             ImGui.TextDisabled(EnableServerFirstHint);
-        }
     }
 
     // Tunnel command: set once, so it sits in its own collapsed section.

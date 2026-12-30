@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -70,11 +71,10 @@ internal sealed class PerformanceSettingsWidget : Widget
 
         using (ImUi.Card("Instruments", FontAwesomeIcon.Music))
         {
-            ImGui.Checkbox(Language.setting_perf_auto_switch_instrument_filename, ref cfg.autoSwitchInstrumentBySongName);
-            ImUi.ToolTip(Language.setting_perf_auto_switch_instrument_filename_tooltip);
-
-            ImGui.Checkbox(Language.setting_perf_auto_transpose_filename, ref cfg.autoTransposeBySongName);
-            ImUi.ToolTip(Language.setting_perf_auto_transpose_filename_tooltip);
+            ImUi.SettingToggle(Language.setting_perf_auto_switch_instrument_filename, ref cfg.autoSwitchInstrumentBySongName,
+                Language.setting_perf_auto_switch_instrument_filename_tooltip);
+            ImUi.SettingToggle(Language.setting_perf_auto_transpose_filename, ref cfg.autoTransposeBySongName,
+                Language.setting_perf_auto_transpose_filename_tooltip);
         }
 
         ImGui.Spacing();
@@ -96,8 +96,7 @@ internal sealed class PerformanceSettingsWidget : Widget
 
         using (ImUi.Card("MIDI Processing", FontAwesomeIcon.FileAudio))
         {
-            ImGui.Text(Language.setting_perf_anti_note_stack);
-            if (ImUi.EnumCombo("##AntiStackNote", ref cfg.AntiStackType, labelsOverride: _antiStackNoteLabels))
+            if (ImUi.SettingEnum(Language.setting_perf_anti_note_stack, ref cfg.AntiStackType, _antiStackNoteLabels))
                 IpcProvider.SyncAllSettings();
         }
 
@@ -382,45 +381,41 @@ internal sealed class PerformanceSettingsWidget : Widget
     // them itself; with the keyboard closed the scale is read from and written to the game's saved window settings.
     private void DrawKeyboardScale()
     {
-        ImGui.Text(Language.setting_perf_keyboard_scale);
-
         var available = Playlib.TryGetKeyboardScale(out var scale);
+        var inner = ImGui.GetStyle().ItemInnerSpacing.X;
+        var resetWidth = ImUi.GetIconButtonWidth(FontAwesomeIcon.Undo) + inner;
+        var plusWidth = ImUi.GetIconButtonWidth(FontAwesomeIcon.Plus) + inner;
         using (ImRaii.Disabled(!available))
+        using (ImUi.SettingRow(Language.setting_perf_keyboard_scale,
+                   available ? Language.setting_perf_keyboard_scale_tooltip : Language.setting_perf_keyboard_scale_unavailable,
+                   ImUi.SettingControlWidth + resetWidth))
         {
+            var start = ImGui.GetCursorPos();
+            if (available && MathF.Abs(scale - Playlib.DefaultKeyboardScale) > 0.001f
+                && ImUi.IconButton(FontAwesomeIcon.Undo, "##ResetKeyboardScale", Language.setting_perf_keyboard_scale_reset))
+                Playlib.SetKeyboardScale(Playlib.DefaultKeyboardScale);
+
+            ImGui.SetCursorPos(start + new Vector2(resetWidth, 0));
             if (ImUi.IconButton(FontAwesomeIcon.Minus, "##KeyboardScaleDown", string.Format(Language.setting_perf_keyboard_scale_down, KeyboardScaleStep)))
                 StepKeyboardScale(scale, -KeyboardScaleStep);
 
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
+            ImGui.SameLine(0, inner);
+            ImGui.SetNextItemWidth(MathF.Max(1f, ImGui.GetContentRegionAvail().X - plusWidth));
             if (ImGui.SliderFloat("##KeyboardScale", ref scale, Playlib.MinKeyboardScale, Playlib.MaxKeyboardScale, "%.2f"))
                 Playlib.SetKeyboardScale(scale);
             if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
                 Playlib.SetKeyboardScale(Playlib.DefaultKeyboardScale);
-            ImUi.ToolTip(available ? Language.setting_perf_keyboard_scale_tooltip : Language.setting_perf_keyboard_scale_unavailable);
 
-            ImGui.SameLine();
+            ImGui.SameLine(0, inner);
             if (ImUi.IconButton(FontAwesomeIcon.Plus, "##KeyboardScaleUp", string.Format(Language.setting_perf_keyboard_scale_up, KeyboardScaleStep)))
                 StepKeyboardScale(scale, KeyboardScaleStep);
-
-            ImGui.SameLine();
-            if (ImUi.IconButton(FontAwesomeIcon.Undo, "##ResetKeyboardScale", Language.setting_perf_keyboard_scale_reset))
-                Playlib.SetKeyboardScale(Playlib.DefaultKeyboardScale);
-        }
-
-        if (!available)
-        {
-            ImGui.SameLine();
-            ImUi.HelpMarker(Language.setting_perf_keyboard_scale_unavailable);
         }
 
         var modeAvailable = Playlib.TryGetKeyboardWideMode(out var wide);
-        if (modeAvailable)
-        {
-            if (ImGui.Checkbox(Language.setting_perf_keyboard_wide, ref wide))
-                Playlib.SetKeyboardWideMode(wide);
-            ImUi.ToolTip(Language.setting_perf_keyboard_wide_tooltip);
-        }
+        if (modeAvailable && ImUi.SettingToggle(Language.setting_perf_keyboard_wide, ref wide, Language.setting_perf_keyboard_wide_tooltip))
+            Playlib.SetKeyboardWideMode(wide);
 
+        ImGui.Spacing();
         using (ImRaii.Disabled(!available && !modeAvailable))
         {
             if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.SyncAlt, Language.setting_perf_keyboard_apply_all))

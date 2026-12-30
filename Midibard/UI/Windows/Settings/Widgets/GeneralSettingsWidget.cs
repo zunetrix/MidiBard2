@@ -2,7 +2,6 @@
 
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using Dalamud.Interface.Utility;
 
 using MidiBard.Ipc;
 using MidiBard.Resources;
@@ -44,23 +43,22 @@ internal sealed class GeneralSettingsWidget : Widget
 
         using (ImUi.Card("Plugin Window", FontAwesomeIcon.WindowMaximize))
         {
-            if (ImGui.Checkbox(Language.setting_general_auto_open_startup, ref cfg.OpenOnStartup))
+            if (ImUi.SettingToggle(Language.setting_general_auto_open_startup, ref cfg.OpenOnStartup))
                 IpcProvider.SyncAllSettings();
 
-            if (ImGui.Checkbox(Language.setting_general_auto_open_performing, ref cfg.AutoOpenPlayerWhenPerforming))
+            if (ImUi.SettingToggle(Language.setting_general_auto_open_performing, ref cfg.AutoOpenPlayerWhenPerforming))
                 IpcProvider.SyncAllSettings();
 
-            if (ImGui.Checkbox(Language.setting_general_auto_close_performing, ref cfg.AutoClosePlayerWhenPerforming))
+            if (ImUi.SettingToggle(Language.setting_general_auto_close_performing, ref cfg.AutoClosePlayerWhenPerforming))
                 IpcProvider.SyncAllSettings();
         }
 
         ImGui.Spacing();
 
-        using (ImUi.Card(Language.setting_general_language_label, FontAwesomeIcon.Language))
+        using (ImUi.Card("##LanguageCard"))
         {
             int uiLangIndex = GetLangIndex(cfg.UiLanguage);
-            ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
-            if (ImGui.Combo("##settingUiLang", ref uiLangIndex, UiLangLabels, UiLangLabels.Length))
+            if (ImUi.SettingCombo(Language.setting_general_language_label, ref uiLangIndex, UiLangLabels))
             {
                 cfg.UiLanguage = UiLanguages[uiLangIndex].Code;
                 Plugin.OnLanguageChange(cfg.UiLanguage);

@@ -23,6 +23,7 @@ internal sealed partial class RemoteControlSettingsWidget : Widget
     // Cached snapshot of active sessions
     private List<ActiveClient> _cachedSessions = [];
     private RemoteControlServer? _subscribedServer;
+    private int? _editedPort;
 
     private Configuration Config { get; }
     private IpcProvider IpcProvider { get; }
@@ -68,7 +69,8 @@ internal sealed partial class RemoteControlSettingsWidget : Widget
 
 
         var remoteEnabled = cfg.RemoteControlEnabled;
-        if (ImGui.Checkbox(Language.setting_remote_enable_on_client + "##RemoteControlEnabled", ref remoteEnabled))
+        if (ImUi.SettingToggle(Language.setting_remote_enable_on_client + "##RemoteControlEnabled", ref remoteEnabled,
+                $"{Language.setting_remote_enable_tooltip}\n\n{RemoteControlCommands.RemoteUsage}"))
         {
             cfg.RemoteControlEnabled = remoteEnabled;
             RemoteControl.RefreshServer();
@@ -76,20 +78,21 @@ internal sealed partial class RemoteControlSettingsWidget : Widget
             if (!remoteEnabled)
                 RemoteControl.RefreshTunnel();
         }
-        ImUi.HelpMarker($"{Language.setting_remote_enable_tooltip}\n\n{RemoteControlCommands.RemoteUsage}");
 
-        ImGui.AlignTextToFramePadding();
-        ImGui.Text(Language.setting_remote_port_label);
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(120);
-        var remotePort = cfg.RemoteControlPort;
-        ImGui.InputInt("##RemoteControlPort", ref remotePort);
-        if (ImGui.IsItemDeactivatedAfterEdit())
+        var remotePort = _editedPort ?? cfg.RemoteControlPort;
+        if (ImUi.SettingInt(Language.setting_remote_port_label, ref remotePort, 1, 65535, 3333))
+            _editedPort = remotePort;
+        // the server restarts once, when the edit is done
+        if (_editedPort is { } port && !ImUi.SettingFieldActive)
         {
-            cfg.RemoteControlPort = Math.Clamp(remotePort, 1, 65535);
-            IpcProvider.SyncAllSettings();
-            RemoteControl.RefreshServer();
-            RemoteControl.RefreshTunnel();
+            _editedPort = null;
+            if (port != cfg.RemoteControlPort)
+            {
+                cfg.RemoteControlPort = port;
+                IpcProvider.SyncAllSettings();
+                RemoteControl.RefreshServer();
+                RemoteControl.RefreshTunnel();
+            }
         }
 
         if (RemoteControlUi.TokenField(Language.setting_remote_token_label, cfg.RemoteControlToken, text: UiText))

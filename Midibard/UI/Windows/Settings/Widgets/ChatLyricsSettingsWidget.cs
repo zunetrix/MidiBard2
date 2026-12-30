@@ -1,9 +1,6 @@
-﻿using System;
-
-using Dalamud.Bindings.ImGui;
+﻿using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.ImGuiNotification;
-using Dalamud.Interface.Utility;
 
 using MidiBard.Ipc;
 using MidiBard.Resources;
@@ -34,59 +31,22 @@ internal sealed class ChatLyricsSettingsWidget : Widget
         using var card = ImUi.CollapsibleCard(Language.setting_chat_post_song_header, FontAwesomeIcon.Share);
         if (card.Open)
         {
-
-            if (ImGui.Checkbox(Language.setting_chat_auto_send_song_name, ref Config.PostSong.Enabled))
+            if (ImUi.SettingToggle(Language.setting_chat_auto_send_song_name, ref Config.PostSong.Enabled))
                 IpcProvider.SyncAllSettings();
-            ImUi.ToolTip("Check this if you want to auto send song name to chat on play");
 
-            ImGui.Spacing();
+            if (ImUi.SettingFloat(Language.setting_perf_post_song_delay, ref Config.PostSong.DelayBeforeSend, 0f, 30f, 0f, 1f, "%.2f s"))
+                IpcProvider.SyncAllSettings();
 
-            ImGui.Text(Language.setting_perf_post_song_delay);
-            if (ImGui.InputFloat("##PostSongDelayBeforeSend", ref Config.PostSong.DelayBeforeSend, 1.0f, 1.0f,
-                    $" {Config.PostSong.DelayBeforeSend:f2}s", ImGuiInputTextFlags.AutoSelectAll))
+            using (ImUi.SettingRow(Language.setting_chat_song_name_chat_target))
             {
-                Config.PostSong.DelayBeforeSend = Math.Clamp(Config.PostSong.DelayBeforeSend, 0f, 30f);
-                IpcProvider.SyncAllSettings();
-            }
-            if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
-            {
-                Config.PostSong.DelayBeforeSend = 0;
-                IpcProvider.SyncAllSettings();
+                if (OutputChannelCombo.Draw("##PostSongChatTarget", ref Config.PostSong.ChatTarget))
+                    IpcProvider.SyncAllSettings();
             }
 
-            ImGui.Spacing();
-
-            ImGui.Text(Language.setting_chat_song_name_chat_target);
-            if (OutputChannelCombo.Draw("##PostSongChatTarget", ref Config.PostSong.ChatTarget))
+            if (ImUi.SettingEnum(Language.setting_perf_post_song_mode, ref Config.PostSong.Mode,
+                    [Language.setting_perf_post_song_mode_db_template, Language.setting_perf_post_song_mode_file_name],
+                    toolTips: [Language.setting_perf_post_song_mode_db_template_tooltip, Language.setting_perf_post_song_mode_file_name_tooltip]))
                 IpcProvider.SyncAllSettings();
-
-            ImGui.Spacing();
-            ImGui.Separator();
-            ImGui.Spacing();
-
-            ImGui.Text(Language.setting_perf_post_song_mode);
-            ImGui.SameLine();
-
-            int modeInt = (int)Config.PostSong.Mode;
-            if (ImGui.RadioButton($"{Language.setting_perf_post_song_mode_db_template}##PostSongMode0", ref modeInt, 0))
-            {
-                Config.PostSong.Mode = PostSongMode.DatabaseTemplate;
-                IpcProvider.SyncAllSettings();
-            }
-            ImUi.ToolTip(Language.setting_perf_post_song_mode_db_template_tooltip);
-
-            ImGui.SameLine();
-
-            if (ImGui.RadioButton($"{Language.setting_perf_post_song_mode_file_name}##PostSongMode1", ref modeInt, 1))
-            {
-                Config.PostSong.Mode = PostSongMode.FilepathRegex;
-                IpcProvider.SyncAllSettings();
-            }
-            ImUi.ToolTip(Language.setting_perf_post_song_mode_file_name_tooltip);
-
-            ImGui.Spacing();
-            ImGui.Separator();
-            ImGui.Spacing();
 
             if (Config.PostSong.Mode == PostSongMode.DatabaseTemplate)
                 DrawPostSongTemplateMode();
@@ -94,134 +54,109 @@ internal sealed class ChatLyricsSettingsWidget : Widget
                 DrawPostSongRegexMode();
 
             ImGui.Spacing();
-            ImGui.Spacing();
-            ImGui.Text(Language.setting_chat_sanitize_song_name);
-            ImGui.Spacing();
+            ImUi.SectionLabel(Language.setting_chat_sanitize_song_name);
 
-            ImGui.Text(Language.common_label_find);
-            ImGui.SetNextItemWidth(250 * ImGuiHelpers.GlobalScale);
-            if (ImGui.InputTextWithHint("##chatLyricsPostSongFindRegex", "", ref Config.PostSong.FindRegex, 1000))
+            if (ImUi.SettingTextWide(Language.common_label_find, ref Config.PostSong.FindRegex, 1000, help: """
+                    Enter expression to replace unwanted characters
+
+                    Example file name:
+                        Taylor_Swift - Shake_It_Off
+
+                    Find all underscore:
+                        _
+                    """))
                 IpcProvider.SyncAllSettings();
-            ImUi.HelpMarker("""
-            Enter expression to replace unwanted characters
 
-            Example file name:
-                Taylor_Swift - Shake_It_Off
+            if (ImUi.SettingTextWide(Language.common_label_replace_by, ref Config.PostSong.Replacement, 1000, help: """
+                    Example:
+                        Replace all found characters by another one like blank space
 
-            Find all underscore:
-                _
-            """);
-
-            ImGui.Text(Language.common_label_replace_by);
-            ImGui.SetNextItemWidth(250 * ImGuiHelpers.GlobalScale);
-            if (ImGui.InputTextWithHint("##chatLyricsPostSongReplacement", "", ref Config.PostSong.Replacement, 1000))
+                    Result in:
+                        Taylor Swift - Shake It Off
+                    """))
                 IpcProvider.SyncAllSettings();
-            ImUi.HelpMarker("""
-            Example:
-                Replace all found characters by another one like blank space
-
-            Result in:
-                Taylor Swift - Shake It Off
-            """);
-
-            ImGui.Spacing();
         }
     }
 
     private void DrawPostSongTemplateMode()
     {
-        ImGui.Text(Language.common_template_label);
-        ImGui.SetNextItemWidth(520 * ImGuiHelpers.GlobalScale);
-        if (ImGui.InputTextWithHint("##chatLyricsPostSongTemplate", "{SongName}", ref Config.PostSong.Template, 1000))
+        if (ImUi.SettingTextWide(Language.common_template_label, ref Config.PostSong.Template, 1000, "{SongName}", """
+            Build the chat message from a template using {Token} placeholders filled
+            from the song's database fields.
+
+            Available tokens:
+                {SongName}   - song name
+                {Artist}     - artist
+                {Year}       - release year
+                {Duration}   - duration (m:ss)
+                {Comments}   - comments
+                {Tag[0]}     - first tag
+                {Tag[1]}     - second tag  (and so on)
+                {Requester}  - who requested the song (song requests)
+
+            Optional part: text in [[ ]] is sent only when every token inside it
+            has a value (no artist, not a requested song...).
+
+            Examples:
+                Template:  ♪ {SongName} - {Artist} ♪
+                Display:   ♪ Bohemian Rhapsody - Queen ♪
+
+                Template:  ♪ [[{Artist} - ]]{SongName} ♪[[ requested by {Requester}]]
+                Request:   ♪ Queen - Bohemian Rhapsody ♪ requested by Aaa
+                Playlist:  ♪ Queen - Bohemian Rhapsody ♪
+                No artist: ♪ Bohemian Rhapsody ♪
+            """))
             IpcProvider.SyncAllSettings();
-        ImUi.HelpMarker("""
-        Build the chat message from a template using {Token} placeholders filled
-        from the song's database fields.
-
-        Available tokens:
-            {SongName}   - song name
-            {Artist}     - artist
-            {Year}       - release year
-            {Duration}   - duration (m:ss)
-            {Comments}   - comments
-            {Tag[0]}     - first tag
-            {Tag[1]}     - second tag  (and so on)
-            {Requester}  - who requested the song (song requests)
-
-        Optional part: text in [[ ]] is sent only when every token inside it
-        has a value (no artist, not a requested song...).
-
-        Examples:
-            Template:  ♪ {SongName} - {Artist} ♪
-            Display:   ♪ Bohemian Rhapsody - Queen ♪
-
-            Template:  ♪ [[{Artist} - ]]{SongName} ♪[[ requested by {Requester}]]
-            Request:   ♪ Queen - Bohemian Rhapsody ♪ requested by Aaa
-            Playlist:  ♪ Queen - Bohemian Rhapsody ♪
-            No artist: ♪ Bohemian Rhapsody ♪
-        """);
     }
 
     private void DrawPostSongRegexMode()
     {
-        ImGui.Text(Language.setting_chat_regex_output_format);
         ImGui.Spacing();
+        ImUi.SectionLabel(Language.setting_chat_regex_output_format);
 
-        ImGui.BeginGroup();
-        ImGui.Text(Language.setting_chat_capture_regex);
-        ImGui.SetNextItemWidth(250 * ImGuiHelpers.GlobalScale);
-        if (ImGui.InputTextWithHint("##chatLyricsPostSongCaptureRegex", "", ref Config.PostSong.CaptureRegex, 1000))
+        if (ImUi.SettingTextWide(Language.setting_chat_capture_regex, ref Config.PostSong.CaptureRegex, 1000, help: """
+            Use this to capture information from file name to post into chat
+
+                Example file naming pattern:
+                    Artist - Song Name.mid
+                    Taylor Swift - Shake It Off.mid
+                Regex:
+                    ^(.*?) - (.*?)
+
+                This captures 2 groups:
+                $1 => artist name (Taylor Swift)
+                $2 => song name (Shake It Off)
+
+            All files must follow same pattern to it work, if you have variations you need add these variations to the expression to it work properly
+                Example:
+                    Taylor Swift - Shake It Off (trio).mid
+                    Taylor Swift - Shake It Off (duo).mid
+                    Taylor Swift - Shake It Off (quartet).mid
+
+                Regex need to be adjusted to:
+                    ^(.*?) - (.*?)(?:\(.*)?$
+
+            This will capture artist and song name and ignore anything after first parentesis (
+
+            The easiest way to build this expression is to ask an AI, send your song naming pattern with examples and ask it to generate a regex to capture the parts you want.
+            """))
             IpcProvider.SyncAllSettings();
-        ImUi.HelpMarker("""
-        Use this to capture information from file name to post into chat
 
-            Example file naming pattern:
-                Artist - Song Name.mid
-                Taylor Swift - Shake It Off.mid
-            Regex:
-                ^(.*?) - (.*?)
+        if (ImUi.SettingTextWide(Language.setting_chat_output_format, ref Config.PostSong.OutputFormat, 1000, "♪ Artist: $1 - Song: $2 ♪", """
+            Define the output format for the captured information from the file name.
+            Captured parts are represented by $1 $2 $3 etc and this is where song info will be placed and you may insert any text between it
 
-            This captures 2 groups:
-            $1 => artist name (Taylor Swift)
-            $2 => song name (Shake It Off)
+            Examples:
+                Format:  $1 - $2
+                Display: Artist - Song Name
 
-        All files must follow same pattern to it work, if you have variations you need add these variations to the expression to it work properly
-            Example:
-                Taylor Swift - Shake It Off (trio).mid
-                Taylor Swift - Shake It Off (duo).mid
-                Taylor Swift - Shake It Off (quartet).mid
+                Format:  Now playing: ♪ $1 - $2 ♪
+                Display: Now playing: ♪ Artist - Song Name ♪
 
-            Regex need to be adjusted to:
-                ^(.*?) - (.*?)(?:\(.*)?$
-
-        This will capture artist and song name and ignore anything after first parentesis (
-
-        The easiest way to build this expression is to ask an AI, send your song naming pattern with examples and ask it to generate a regex to capture the parts you want.
-        """);
-        ImGui.EndGroup();
-
-        ImGui.SameLine();
-
-        ImGui.BeginGroup();
-        ImGui.Text(Language.setting_chat_output_format);
-        ImGui.SetNextItemWidth(250 * ImGuiHelpers.GlobalScale);
-        if (ImGui.InputTextWithHint("##chatLyricsPostSongOutputFormat", "♪ Artist: $1 - Song: $2 ♪", ref Config.PostSong.OutputFormat, 1000))
+                Format:  $2
+                Display: Song Name
+            """))
             IpcProvider.SyncAllSettings();
-        ImUi.HelpMarker("""
-        Define the output format for the captured information from the file name.
-        Captured parts are represented by $1 $2 $3 etc and this is where song info will be placed and you may insert any text between it
-
-        Examples:
-            Format:  $1 - $2
-            Display: Artist - Song Name
-
-            Format:  Now playing: ♪ $1 - $2 ♪
-            Display: Now playing: ♪ Artist - Song Name ♪
-
-            Format:  $2
-            Display: Song Name
-        """);
-        ImGui.EndGroup();
 
         ImGui.Spacing();
 
@@ -267,26 +202,22 @@ internal sealed class ChatLyricsSettingsWidget : Widget
         using var card = ImUi.CollapsibleCard(Language.setting_chat_lyrics_header, FontAwesomeIcon.Microphone);
         if (card.Open)
         {
-
-            if (ImGui.Checkbox(Language.setting_chat_play_lyrics, ref Config.playLyrics))
+            if (ImUi.SettingToggle(Language.setting_chat_play_lyrics, ref Config.playLyrics, Language.setting_chat_lyrics_display_tooltip))
                 IpcProvider.SyncAllSettings();
-            ImUi.HelpMarker(Language.setting_chat_lyrics_display_tooltip);
 
-            ImGui.SameLine();
+            using (ImUi.SettingRow(Language.setting_chat_lyrics_chat_target))
+            {
+                if (OutputChannelCombo.Draw("##chatLyricsLyricsChatTarget", ref Config.LyricsChatTarget))
+                    IpcProvider.SyncAllSettings();
+            }
+
+            ImGui.Spacing();
             if (ImGui.Button(Language.setting_chat_export_lrc_template))
             {
                 Lyrics.ExportLrcTemplate(Config.defaultPerformerFolder + $@"\LyricsTemplateExample.lrc");
                 WindowsApi.OpenFolder(Config.defaultPerformerFolder);
                 DalamudApi.ShowNotification("Lrc template exported", NotificationType.Success, 5000);
             }
-
-            ImGui.Spacing();
-            ImGui.Spacing();
-
-            ImGui.Text(Language.setting_chat_lyrics_chat_target);
-            if (OutputChannelCombo.Draw("##chatLyricsLyricsChatTarget", ref Config.LyricsChatTarget))
-                IpcProvider.SyncAllSettings();
-
         }
     }
 }

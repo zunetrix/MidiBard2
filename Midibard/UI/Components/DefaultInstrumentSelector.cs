@@ -1,5 +1,4 @@
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
 using MidiBard.Ipc;
@@ -9,30 +8,23 @@ using MidiBard.Util;
 namespace MidiBard;
 
 /// <summary>
-/// The default instrument (for tracks whose name names none) and its Force option, on one line. Shared by the
-/// Settings window and the music controls of the main window, so both look and work the same.
+/// The default instrument (for tracks whose name names none) and its Force option, as setting rows.
 /// </summary>
 internal static class DefaultInstrumentSelector
 {
-    /// <summary>Draws the label, the combo and the Force checkbox. Changes are synced to the other clients.</summary>
-    /// <param name="comboWidth">Width of the combo in unscaled pixels.</param>
-    public static void Draw(Configuration config, IpcProvider ipc, float comboWidth = 180)
+    /// <summary>Draws the combo row and the Force row. Changes are synced to the other clients.</summary>
+    public static void Draw(Configuration config, IpcProvider ipc)
     {
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(Language.setting_perf_default_instrument);
-        ImUi.ToolTip(Language.setting_perf_default_instrument_tooltip);
-        ImGui.SameLine();
-
-        ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * comboWidth);
-        if (DrawCombo(ref config.DefaultInstrumentId))
-            ipc.SyncAllSettings();
-
-        ImGui.SameLine();
-        using (ImRaii.Disabled(config.DefaultInstrumentId == 0))
+        using (ImUi.SettingRow(Language.setting_perf_default_instrument, Language.setting_perf_default_instrument_tooltip))
         {
-            if (ImGui.Checkbox(Language.setting_perf_force_default_instrument, ref config.ForceDefaultInstrument))
+            if (DrawCombo(ref config.DefaultInstrumentId))
                 ipc.SyncAllSettings();
-            ImUi.ToolTip(Language.setting_perf_force_default_instrument_tooltip);
+        }
+
+        using (ImUi.SettingDependents(config.DefaultInstrumentId != 0))
+        {
+            if (ImUi.SettingToggle(Language.setting_perf_force_default_instrument, ref config.ForceDefaultInstrument, Language.setting_perf_force_default_instrument_tooltip))
+                ipc.SyncAllSettings();
         }
     }
 

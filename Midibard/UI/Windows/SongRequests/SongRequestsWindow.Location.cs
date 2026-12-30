@@ -28,66 +28,64 @@ internal sealed partial class SongRequestsWindow
         ImUi.TextMuted("Tells viewers where to come and watch.");
 
         var show = _requests.ShowLocationOnPage;
-        if (ImGui.Checkbox("Show on the request page##SongRequestLocationShow", ref show))
+        if (ImUi.SettingToggle("Show on the request page", ref show,
+                "Not saved: it turns off when the plugin reloads (game restart included), " +
+                "so a location from an earlier performance is never shown by mistake. The text below is kept."))
             _requests.SetShowLocationOnPage(show);
-        ImUi.HelpMarker("Not saved: it turns off when the plugin reloads (game restart included), " +
-                        "so a location from an earlier performance is never shown by mistake. The text below is kept.");
 
-        var buttonWidth = ImGui.GetFrameHeight();
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
         var location = options.PerformanceLocation ?? string.Empty;
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - buttonWidth - spacing);
-        if (ImGui.InputTextWithHint("##SongRequestLocation", "e.g. Gilgamesh · Mist, Ward 5, Plot 12",
-                ref location, SongRequestOptions.MaxLocationLength))
-            options.PerformanceLocation = location;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            CommitLocationOptions(cfg);
-
-        ImGui.SameLine();
-        using (ImRaii.Disabled(!loggedIn))
+        if (ImUi.SettingTextWide("Location", ref location, SongRequestOptions.MaxLocationLength, "e.g. Gilgamesh · Mist, Ward 5, Plot 12",
+                action: new ImUiSettingAction(FontAwesomeIcon.MapMarkerAlt,
+                    loggedIn ? "Fill with your current location (uses the format below)" : "Log in to read your location",
+                    () => FillLocation(cfg), Enabled: loggedIn)))
         {
-            if (ImUi.IconButton(FontAwesomeIcon.MapMarkerAlt, "##SongRequestLocationFill",
-                    loggedIn ? "Fill with your current location (uses the format below)" : "Log in to read your location"))
-            {
-                var current = GameLocationReader.GetCurrent();
-                if (current != null)
-                {
-                    options.PerformanceLocation = current.Format(options.LocationTemplate);
-                    CommitLocationOptions(cfg);
-                }
-            }
+            options.PerformanceLocation = location;
+            _locationEdited = true;
+        }
+        if (_locationEdited && !ImUi.SettingFieldActive)
+        {
+            _locationEdited = false;
+            CommitLocationOptions(cfg);
         }
 
-        ImGuiHelpers.ScaledDummy(0, 4);
-        ImGui.TextUnformatted("Location format");
         DrawLocationTemplate(cfg, loggedIn);
+    }
+
+    // saved once the edit of the field is done
+    private bool _locationEdited;
+    private bool _locationTemplateEdited;
+
+    private void FillLocation(Configuration cfg)
+    {
+        if (GameLocationReader.GetCurrent() is not { } current || cfg.SongRequests is not { } options)
+            return;
+        options.PerformanceLocation = current.Format(options.LocationTemplate);
+        CommitLocationOptions(cfg);
     }
 
     private void DrawLocationTemplate(Configuration cfg, bool loggedIn)
     {
+        // read here: the row above may have replaced the options object
         var options = cfg.SongRequests!;
         var template = options.LocationTemplate;
-        var buttonWidth = ImGui.GetFrameHeight();
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
 
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - buttonWidth * 2 - spacing * 2);
-        if (ImGui.InputTextWithHint("##SongRequestLocationTemplate", GameLocation.DefaultTemplate,
-                ref template, SongRequestOptions.MaxLocationTemplateLength))
-            options.LocationTemplate = template;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            CommitLocationOptions(cfg);
-
-        ImGui.SameLine();
-        using (ImRaii.Disabled(options.LocationTemplate == GameLocation.DefaultTemplate))
+        if (ImUi.SettingTextWide("Location format", ref template, SongRequestOptions.MaxLocationTemplateLength, GameLocation.DefaultTemplate,
+                LocationTokensHelp,
+                new ImUiSettingAction(FontAwesomeIcon.Undo, "Reset to the default format", () =>
+                {
+                    options.LocationTemplate = GameLocation.DefaultTemplate;
+                    _locationTemplateEdited = true;
+                }, Enabled: options.LocationTemplate != GameLocation.DefaultTemplate)))
         {
-            if (ImUi.IconButton(FontAwesomeIcon.Undo, "##SongRequestLocationTemplateReset", "Reset to the default format"))
-            {
-                options.LocationTemplate = GameLocation.DefaultTemplate;
-                CommitLocationOptions(cfg);
-            }
+            options.LocationTemplate = template;
+            _locationTemplateEdited = true;
         }
-
-        ImUi.HelpMarker(LocationTokensHelp);
+        if (_locationTemplateEdited && !ImUi.SettingFieldActive)
+        {
+            _locationTemplateEdited = false;
+            CommitLocationOptions(cfg);
+            options = cfg.SongRequests!;
+        }
 
         // Live preview with the current location, so the format can be tuned before filling the field.
         var preview = loggedIn ? GameLocationReader.GetCurrent()?.Format(options.LocationTemplate) : null;

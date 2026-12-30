@@ -76,6 +76,17 @@ public sealed class ImGuiComponentsDebug : Widget
     private float _spinnerRadius = 12f;
     private float _spinnerThickness = 3f;
 
+    // Setting rows state
+    private bool _settingToggle = true;
+    private bool _settingToggleLong;
+    private bool _settingShowMore = true;
+    private float _settingSpeed = 1f;
+    private float _settingDelay = 4f;
+    private int _settingCount = 8;
+    private DemoEnum _settingEnum = DemoEnum.OptionAlpha;
+    private string _settingName = string.Empty;
+    private string _settingTemplate = "{SongName} - {Artist}";
+
     public ImGuiComponentsDebug()
     {
     }
@@ -89,6 +100,9 @@ public sealed class ImGuiComponentsDebug : Widget
         _modalEditor.Draw();
 
         DrawChatLinkDemo();
+        ImGui.Spacing();
+
+        DrawSettingRowsDemo();
         ImGui.Spacing();
 
         DrawGroupPanelDemo();
@@ -125,6 +139,44 @@ public sealed class ImGuiComponentsDebug : Widget
                 .AddText("Chat link demo: ")
                 .AddLink(_demoLink, "Click me"));
         }
+    }
+
+    // --- Setting rows ---
+    private void DrawSettingRowsDemo()
+    {
+        if (!ImGui.CollapsingHeader("Setting rows (ImUi.Setting*)", ImGuiTreeNodeFlags.DefaultOpen))
+            return;
+
+        using var card = ImUi.Card("Setting rows", FontAwesomeIcon.Cog);
+
+        ImUi.SettingToggle("Toggle", ref _settingToggle, "The whole row is clickable.");
+        using (ImUi.SettingDependents(_settingToggle))
+        {
+            ImUi.SettingDrag("Depends on the toggle", ref _settingDelay, 0.1f, 0f, 10f, 4f, "%.1fs", "Disabled while the toggle is off.",
+                new ImUiSettingAction(FontAwesomeIcon.SlidersH, "Action button", () => _settingDelay = 1f));
+        }
+        ImUi.SettingToggle("A long label that wraps to a second line when the window is too narrow to show it beside the switch",
+            ref _settingToggleLong, "The info icon stays next to the text.");
+        ImUi.SettingToggle("Shows more options", ref _settingShowMore, "The rows below only show while this is on.",
+            action: new ImUiSettingAction(FontAwesomeIcon.Tags, "Action button of a toggle", () => _settingCount = 1));
+        using (var options = ImUi.SettingDependents(_settingShowMore, hideWhenOff: true))
+        {
+            if (options.Visible)
+            {
+                ImUi.SettingFloat("Decimal number", ref _settingSpeed, 0.1f, 10f, 1f, 0.1f);
+                ImUi.SettingText("Another option", ref _settingName, 64, "Name");
+            }
+        }
+        ImUi.SettingInt("Number", ref _settingCount, 1, 32, 8);
+        ImUi.SettingEnum("Enum", ref _settingEnum);
+        ImUi.SettingText("Short text", ref _settingName, 64, "Name");
+        using (ImUi.SettingRow("Custom controls", width: ImUi.GetIconButtonsWidth(FontAwesomeIcon.FolderOpen, FontAwesomeIcon.Trash)))
+        {
+            ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##open");
+            ImGui.SameLine();
+            ImUi.IconButton(FontAwesomeIcon.Trash, "##trash");
+        }
+        ImUi.SettingTextWide("Long text", ref _settingTemplate, 500, help: "The field takes the full width, below the label.");
     }
 
     // --- 1. ImUi.GroupPanel ---

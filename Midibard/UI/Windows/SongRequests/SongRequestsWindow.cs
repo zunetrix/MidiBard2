@@ -246,8 +246,10 @@ internal sealed partial class SongRequestsWindow : ThemedWindow
         var requestsOnly = Options.RequestsOnly;
         if (ImGui.Checkbox($"Play only requests##{id}", ref requestsOnly))
             _requests.UpdateOptions(o => o.RequestsOnly = requestsOnly);
-        ImUi.ToolTip("When the queue is empty or paused, stop after each song instead of continuing the playlist.");
+        ImUi.ToolTip(RequestsOnlyHelp);
     }
+
+    private const string RequestsOnlyHelp = "When the queue is empty or paused, stop after each song instead of continuing the playlist.";
 
     // A queue restored from the last session: it stays on hold until the performer keeps it or starts a new one.
     private void DrawRestoredNotice(SongRequestAdminStateResponse state)

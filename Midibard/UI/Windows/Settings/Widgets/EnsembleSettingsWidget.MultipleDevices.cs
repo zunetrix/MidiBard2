@@ -25,9 +25,8 @@ internal sealed partial class EnsembleSettingsWidget
         var cfg = Config;
         using (ImUi.Card($"{Language.ensemble_settings_card_pmd}###EnsemblePmdCard", FontAwesomeIcon.NetworkWired))
         {
-            if (ImGui.Checkbox($"{Language.setting_ensemble_play_on_multiple_devices}##playOnMultipleDevices", ref cfg.playOnMultipleDevices))
+            if (ImUi.SettingToggle(Language.setting_ensemble_play_on_multiple_devices, ref cfg.playOnMultipleDevices, Language.setting_ensemble_play_on_multiple_devices_help))
                 PartyChat.SendPlayOnMultipleDevices(cfg.playOnMultipleDevices);
-            ImUi.HelpMarker(Language.setting_ensemble_play_on_multiple_devices_help);
 
             if (!cfg.playOnMultipleDevices)
                 return;

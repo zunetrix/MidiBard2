@@ -1197,65 +1197,40 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
 
     private void DrawOptions()
     {
-        ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 160);
-        if (ImGui.SliderInt("Sync buffer (ms)##LiveBuffer", ref _config.LiveBufferMs, 0, 200))
+        if (ImUi.SettingSlider("Sync buffer (ms)", ref _config.LiveBufferMs, 0, 200, 20, "%d", """
+                Live ensemble: how long after the Host every client
+                plays a note. It hides the delay between the clients.
+                Raise it when the debug section shows late events.
+
+                Not used in solo: notes play on arrival.
+                """))
             Save();
-        ImUi.HelpMarker("""
-        Live ensemble: how long after the Host every client
-        plays a note. It hides the delay between the clients.
-        Raise it when the debug section shows late events.
 
-        Not used in solo: notes play on arrival.
-        """);
+        if (ImUi.SettingToggle("Restart the ensemble when it ends", ref _config.LiveAutoRestart, """
+                The game ends an ensemble after ~3 s of silence.
+                The party leader then begins a new ready check and
+                every client starts again after the countdown.
 
-        if (ImGui.Checkbox("Restart the ensemble when it ends##LiveRestart", ref _config.LiveAutoRestart))
+                Notes played before zero are not sent to the game.
+                """))
             Save();
-        ImUi.HelpMarker("""
-        The game ends an ensemble after ~3 s of silence.
-        The party leader then begins a new ready check and
-        every client starts again after the countdown.
-
-        Notes played before zero are not sent to the game.
-        """);
 
         var showPartBars = _config.LiveShowPartBars;
-        if (ImGui.Checkbox("Show the part bars over the keyboard##LivePartBars", ref showPartBars))
+        if (ImUi.SettingToggle("Show the part bars over the keyboard", ref showPartBars, """
+                One bar per enabled part, over the notes it plays.
+                When hidden, held keys keep the color of their part.
+                """))
             SaveLayout(ref _config.LiveShowPartBars, showPartBars);
-        ImUi.HelpMarker("""
-        One bar per enabled part, over the notes it plays.
-        When hidden, held keys keep the color of their part.
-        """);
 
         var showKeyLabels = _config.LiveShowComputerKeyLabels;
-        if (ImGui.Checkbox("Show the computer keys on the piano##LiveComputerKeyLabels", ref showKeyLabels))
+        if (ImUi.SettingToggle("Show the computer keys on the piano", ref showKeyLabels, """
+                With the computer keyboard on, each piano key shows
+                the computer key that plays it at the current octave.
+                """))
             SaveLayout(ref _config.LiveShowComputerKeyLabels, showKeyLabels);
-        ImUi.HelpMarker("""
-        With the computer keyboard on, each piano key shows
-        the computer key that plays it at the current octave.
-        """);
     }
 
     private static readonly LiveChordSettings DefaultChords = new();
-
-    // A slider with its help; right click, or the button shown when the value is not the default, resets it
-    private static bool ChordSlider(string label, ref int value, int defaultValue, int min, int max, string help)
-    {
-        ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 160);
-        var changed = ImGui.SliderInt(label, ref value, min, max, "%d", ImGuiSliderFlags.AlwaysClamp);
-        var reset = ImGui.IsItemClicked(ImGuiMouseButton.Right);
-        ImUi.ToolTip($"Right click: reset to {defaultValue}");
-        ImUi.HelpMarker(help);
-
-        if (value != defaultValue)
-        {
-            ImGui.SameLine();
-            reset |= ImUi.IconButton(FontAwesomeIcon.Undo, $"##Reset{label}", $"Reset to {defaultValue}");
-        }
-
-        if (!reset || value == defaultValue) return changed;
-        value = defaultValue;
-        return true;
-    }
 
     // Kept in the preset; a running session on this client takes them at once
     private void DrawChordOptions(LiveRoutingPreset preset)
@@ -1264,9 +1239,9 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         var defaults = DefaultChords;
         var changed = false;
 
-        ImGui.TextDisabled("Chords (parts on Arpeggio or Split, this preset)");
+        ImUi.SectionLabel("Chords (parts on Arpeggio or Split, this preset)");
 
-        changed |= ChordSlider("Chord detection (ms)##LiveChordGap", ref chords.GapMs, defaults.GapMs, 5, 100, """
+        changed |= ImUi.SettingSlider("Chord detection (ms)", ref chords.GapMs, 5, 100, defaults.GapMs, "%d", """
             Keys pressed at most this far apart are one chord.
             Every note waits this long, so more adds delay.
 
@@ -1275,14 +1250,14 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
             The debug section shows how the last keys were read.
             """);
 
-        changed |= ChordSlider("Longest chord (ms)##LiveChordMax", ref chords.MaxMs, defaults.MaxMs, 5, 200, """
+        changed |= ImUi.SettingSlider("Longest chord (ms)", ref chords.MaxMs, 5, 200, defaults.MaxMs, "%d", """
             A chord takes no more keys this long after its first,
             so a fast run does not become one long chord.
 
             Never less than the chord detection time.
             """);
 
-        changed |= ChordSlider("Arpeggio notes##LiveChordArpeggio", ref chords.ArpeggioMaxNotes, defaults.ArpeggioMaxNotes, 1, 8, """
+        changed |= ImUi.SettingSlider("Arpeggio notes", ref chords.ArpeggioMaxNotes, 1, 8, defaults.ArpeggioMaxNotes, "%d", """
             The most notes played of one chord.
             The highest and lowest are kept; the others are
             dropped from the middle.
@@ -1290,7 +1265,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
             More notes take longer to reach the highest one.
             """);
 
-        changed |= ChordSlider("Split legato (semitones)##LiveChordLegato", ref chords.LegatoSemitones, defaults.LegatoSemitones, 0, 24, """
+        changed |= ImUi.SettingSlider("Split legato (semitones)", ref chords.LegatoSemitones, 0, 24, defaults.LegatoSemitones, "%d", """
             A single note this close to a held one stays on the
             same part, so a melody does not jump between parts.
 

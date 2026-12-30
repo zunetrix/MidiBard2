@@ -337,7 +337,7 @@ internal sealed unsafe class SoloSyncMonitor : IFrameworkTickable, IDisposable
             if (_recording is { Count: < MaxRecordedEvents })
                 _recording.Add(e);
 
-            // a session or a recording also runs the hooks: the list is only for Show events
+            // a session or a recording also runs the hooks: the list is only for the debug window
             if (!live || !_observing)
                 return;
             _live.Enqueue(e);

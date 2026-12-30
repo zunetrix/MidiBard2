@@ -80,22 +80,21 @@ internal sealed partial class EnsembleSettingsWidget : Widget
         DrawDefaultPlaylistOptions();
     }
 
+    private void SyncSettingsNow()
+    {
+        IpcProvider.SyncAllSettings();
+        DalamudApi.ShowNotification(Language.ensemble_settings_settings_synced, NotificationType.Info, 5000);
+    }
+
     /// <summary>Keeping the clients together: settings sync, heartbeat sync.</summary>
     private void DrawSyncCard()
     {
         var cfg = Config;
         using (ImUi.Card($"{Language.ensemble_settings_card_sync}###EnsembleSyncCard", FontAwesomeIcon.Sync))
         {
-            using (ImUi.SettingRow(Language.main_btn_sync_settings, width: ImUi.GetIconButtonWidth(FontAwesomeIcon.ExchangeAlt)))
-            {
-                if (ImUi.IconButtonStyled(FontAwesomeIcon.ExchangeAlt, ImUiTone.Success, "##BtnSyncSettings", Language.main_btn_sync_settings))
-                {
-                    IpcProvider.SyncAllSettings();
-                    DalamudApi.ShowNotification(Language.ensemble_settings_settings_synced, NotificationType.Info, 5000);
-                }
-            }
-
-            if (ImUi.SettingToggle(Language.setting_ensemble_sync_clients, ref cfg.SyncClients, Language.setting_ensemble_sync_clients_tooltip))
+            // with the sync off nothing is sent, so the button is off too
+            var syncNow = new ImUiSettingAction(FontAwesomeIcon.ExchangeAlt, Language.main_btn_sync_settings, SyncSettingsNow, ImUiTone.Success, cfg.SyncClients);
+            if (ImUi.SettingToggle(Language.setting_ensemble_sync_clients, ref cfg.SyncClients, Language.setting_ensemble_sync_clients_tooltip, action: syncNow))
                 IpcProvider.SyncAllSettings();
 
             if (ImUi.SettingToggle(Language.setting_general_save_config_after_sync, ref cfg.SaveConfigAfterSync, Language.setting_general_save_config_after_sync_tooltip))

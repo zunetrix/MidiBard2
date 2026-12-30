@@ -35,9 +35,10 @@ internal sealed partial class NetworkDebugWidget
 
     private void DrawSoloTab()
     {
+        DrawSoloMonitorRow();
+        ImGui.Separator();
         DrawSoloTest();
         ImGui.Separator();
-        DrawSoloMonitorRow();
 
         if (SoloMonitor.Problem is { } problem)
             ImGui.TextColored(SoloWarningColor, problem);
@@ -105,9 +106,9 @@ internal sealed partial class NetworkDebugWidget
     private void DrawSoloMonitorRow()
     {
         var observing = SoloMonitor.Observing;
-        if (ImGui.Checkbox("Show events##SoloObserve", ref observing))
+        if (ImGui.Checkbox("Monitor Solo Events##SoloObserve", ref observing))
             SoloMonitor.Observing = observing;
-        ImUi.ToolTip("Keys pressed by MidiBard, solo packets sent and received, and instrument sounds started.");
+        ImUi.ToolTip("Keys pressed by MidiBard, solo packets sent and received, and instrument sounds started.\nOff: nothing is added to the list. Solo Sync, the test and the recordings work either way.");
 
         ImGui.SameLine();
         ImGui.Checkbox("Auto-scroll##SoloAutoScroll", ref _soloAutoScroll);
@@ -157,7 +158,7 @@ internal sealed partial class NetworkDebugWidget
             ImGui.TextColored(SoloWarningColor, $"Recording{(SoloTest.IsRecordingAll ? " all clients" : "")}: {SoloMonitor.RecordedCount} events");
         }
 
-        if (SoloMonitor.Grid.GetBoundaryMs((long)SyncClock.NowMs) is { } boundary)
+        if (SoloMonitor.Observing && SoloMonitor.Grid.GetBoundaryMs((long)SyncClock.NowMs) is { } boundary)
         {
             ImGui.SameLine();
             ImGui.TextDisabled($"Slot phase {SoloGridTracker.SlotPhase(boundary, 0)} ms, send session {SoloMonitor.Grid.SessionId}");
@@ -179,7 +180,7 @@ internal sealed partial class NetworkDebugWidget
         var events = SoloMonitor.GetLiveEvents();
         if (events.Count == 0)
         {
-            ImGui.TextDisabled(SoloMonitor.Observing ? "Waiting for solo notes..." : "Turn on Show events to see the notes as they happen.");
+            ImGui.TextDisabled(SoloMonitor.Observing ? "Waiting for solo notes..." : "Enable monitoring to see the notes as they happen.");
             return;
         }
 

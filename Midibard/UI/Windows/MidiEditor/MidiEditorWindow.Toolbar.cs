@@ -99,7 +99,7 @@ internal partial class MidiEditorWindow
 
         ImGui.AlignTextToFramePadding();
         using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Yellow))
-            ImGui.TextUnformatted($"{bbt.Bars + 1} : {bbt.Beats + 1}");
+            ImGui.Text($"{bbt.Bars + 1} : {bbt.Beats + 1}");
         ImUi.ToolTip(MidiEditorOperationHelp.PlayheadPosition);
 
         ImGui.SameLine();
@@ -117,7 +117,7 @@ internal partial class MidiEditorWindow
     private void DrawGridButtons()
     {
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted("Grid");
+        ImGui.Text("Grid");
         ImGui.SameLine();
 
         PianoRollCanvas.GridCombo(_previewState, MidiEditorOperationHelp.GridDivision);
@@ -140,7 +140,7 @@ internal partial class MidiEditorWindow
     {
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted("Note");
+        ImGui.Text("Note");
         ImGui.SameLine();
 
         ImGui.SetNextItemWidth(ImGui.CalcTextSize("1/64 T.").X + ImGui.GetFrameHeight() + ImGui.GetStyle().FramePadding.X * 2f);

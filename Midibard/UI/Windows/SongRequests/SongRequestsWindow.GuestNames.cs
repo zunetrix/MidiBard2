@@ -39,7 +39,7 @@ internal sealed partial class SongRequestsWindow
 
         using (ImRaii.Group())
         {
-            ImGui.TextUnformatted("Adjectives (one per line)");
+            ImGui.Text("Adjectives (one per line)");
             ImGui.InputTextMultiline("##SongRequestsGuestAdjectives", ref _guestAdjectivesText, GuestWordsTextLength, boxSize);
             if (ImGui.IsItemDeactivatedAfterEdit())
                 CommitGuestWords();
@@ -48,7 +48,7 @@ internal sealed partial class SongRequestsWindow
         ImGui.SameLine();
         using (ImRaii.Group())
         {
-            ImGui.TextUnformatted("Nouns (one per line)");
+            ImGui.Text("Nouns (one per line)");
             ImGui.InputTextMultiline("##SongRequestsGuestNouns", ref _guestNounsText, GuestWordsTextLength, boxSize);
             if (ImGui.IsItemDeactivatedAfterEdit())
                 CommitGuestWords();

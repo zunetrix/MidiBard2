@@ -45,7 +45,7 @@ internal partial class MidiEditorWindow
 
         ImGui.TextDisabled("INSPECTOR");
         ImGui.SameLine();
-        ImGui.TextUnformatted($"{GetCachedTrackDisplayNumber(index)} {track.DisplayName}");
+        ImGui.Text($"{GetCachedTrackDisplayNumber(index)} {track.DisplayName}");
         ImGui.Separator();
 
         if (track.IsConductorTrack)
@@ -75,7 +75,7 @@ internal partial class MidiEditorWindow
             if (string.IsNullOrWhiteSpace(instrumentName))
                 ImGui.TextDisabled(MidiEditorOperationHelp.TrackUnknownInstrument);
             else
-                ImGui.TextUnformatted(instrumentName);
+                ImGui.Text(instrumentName);
         }
 
         // Octave suffix
@@ -88,7 +88,7 @@ internal partial class MidiEditorWindow
         }
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(octave == 0 ? " 0" : octave.ToString("+0;-0"));
+        ImGui.Text(octave == 0 ? " 0" : octave.ToString("+0;-0"));
         ImGui.SameLine();
         using (ImRaii.Disabled(octave >= MidiEditorTrackNaming.MaxOctave))
         {
@@ -165,7 +165,7 @@ internal partial class MidiEditorWindow
         if (GetTrackAnalysis(track) is { } analysis)
         {
             InspectorLabel("Notes", null);
-            ImGui.TextUnformatted(analysis.NoteCount.ToString());
+            ImGui.Text(analysis.NoteCount.ToString());
             if (analysis is { LowestNote: { } lo, HighestNote: { } hi })
             {
                 ImGui.SameLine();
@@ -176,13 +176,13 @@ internal partial class MidiEditorWindow
             if (analysis.HasOutOfRangeNotes)
             {
                 using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Orange))
-                    ImGui.TextUnformatted($"{analysis.OutOfRangeAboveCount} above C6, {analysis.OutOfRangeBelowCount} below C3");
+                    ImGui.Text($"{analysis.OutOfRangeAboveCount} above C6, {analysis.OutOfRangeBelowCount} below C3");
                 ImUi.ToolTip(MidiEditorOperationHelp.OutOfRangeNotes(analysis.OutOfRangeAboveCount, analysis.OutOfRangeBelowCount));
             }
             else if (analysis.HasNotes)
             {
                 using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Green))
-                    ImGui.TextUnformatted("All in C3-C6");
+                    ImGui.Text("All in C3-C6");
             }
             else
             {
@@ -190,7 +190,7 @@ internal partial class MidiEditorWindow
             }
 
             InspectorLabel("Chords", null);
-            ImGui.TextUnformatted($"up to {analysis.MaxSimultaneousNotes} at once");
+            ImGui.Text($"up to {analysis.MaxSimultaneousNotes} at once");
         }
 
         // Display options

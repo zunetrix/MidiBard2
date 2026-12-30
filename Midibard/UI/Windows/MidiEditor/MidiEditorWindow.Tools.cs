@@ -285,7 +285,7 @@ internal partial class MidiEditorWindow
     private void DrawToolSelectors()
     {
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted("Mouse");
+        ImGui.Text("Mouse");
         ImGui.SameLine();
         DrawToolCombo("##leftTool", FontAwesomeIcon.MousePointer, MidiEditorOperationHelp.LeftTool, ref _leftTool,
             MidiEditorToolMapping.LeftTools, includePencilOptions: true);

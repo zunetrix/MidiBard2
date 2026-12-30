@@ -285,7 +285,7 @@ internal class TagsWindow : ThemedWindow, IDisposable
 
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(tag.Name);
+        ImGui.Text(tag.Name);
 
         ImGui.TableNextColumn();
         var count = SongCount(tag);
@@ -305,7 +305,7 @@ internal class TagsWindow : ThemedWindow, IDisposable
         if (tag.CreatedAt is { } created)
         {
             // stored as UTC, read back as local time (LiteDbContext)
-            ImGui.TextUnformatted(created.ToString("yyyy-MM-dd"));
+            ImGui.Text(created.ToString("yyyy-MM-dd"));
             ImUi.ToolTip(created.ToString("yyyy-MM-dd HH:mm"));
         }
         else

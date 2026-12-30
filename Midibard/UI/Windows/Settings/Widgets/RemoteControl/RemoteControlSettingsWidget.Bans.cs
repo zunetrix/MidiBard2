@@ -66,18 +66,18 @@ internal sealed partial class RemoteControlSettingsWidget
             ImGui.TableNextRow();
 
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(ban.Label);
+            ImGui.Text(ban.Label);
             if (ban.RequesterId != null)
                 ImUi.ToolTip($"Also banned by browser (tag #{SongRequestQueue.RequesterTag(ban.RequesterId)})");
 
             ImGui.TableNextColumn();
             if (ban.Address != null)
-                ImGui.TextUnformatted(ban.Address);
+                ImGui.Text(ban.Address);
             else
                 ImGui.TextDisabled("(browser only)");
 
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(ban.BannedAtUtc.ToLocalTime().ToString("g"));
+            ImGui.Text(ban.BannedAtUtc.ToLocalTime().ToString("g"));
 
             ImGui.TableNextColumn();
             if (ImUi.IconButtonStyled(FontAwesomeIcon.Undo, ImUiTone.Success, "##unban", "Unban"))

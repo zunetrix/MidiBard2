@@ -109,7 +109,7 @@ internal partial class MidiEditorWindow
 
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted("Tracks");
+        ImGui.Text("Tracks");
         ImGui.SameLine();
         if (ImUi.IconButton(FontAwesomeIcon.Plus, "##addBlankTrack", MidiEditorOperationHelp.TrackAddBlank))
             AddBlankTrackAfterSelection();
@@ -241,7 +241,7 @@ internal partial class MidiEditorWindow
         // number
         ImGui.AlignTextToFramePadding();
         using (ImRaii.PushColor(ImGuiCol.Text, Style.Components.TextDisabled))
-            ImGui.TextUnformatted(GetCachedTrackDisplayNumber(index));
+            ImGui.Text(GetCachedTrackDisplayNumber(index));
         ImGui.SameLine();
 
         // instrument icon (opens the instrument picker)
@@ -280,7 +280,7 @@ internal partial class MidiEditorWindow
             {
                 var clipMin = ImGui.GetCursorScreenPos();
                 ImGui.PushClipRect(clipMin, clipMin + new Vector2(nameWidth, rowHeight), true);
-                ImGui.TextUnformatted(track.DisplayName);
+                ImGui.Text(track.DisplayName);
                 ImGui.PopClipRect();
             }
         }

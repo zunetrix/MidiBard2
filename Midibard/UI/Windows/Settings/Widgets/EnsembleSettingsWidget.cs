@@ -356,7 +356,7 @@ internal sealed partial class EnsembleSettingsWidget : Widget
 
                 ImGui.TableNextColumn();
                 ImGui.AlignTextToFramePadding();
-                ImGui.TextUnformatted(names.GetValueOrDefault(cid, string.Format(Language.ensemble_settings_unknown_cid, cid)));
+                ImGui.Text(names.GetValueOrDefault(cid, string.Format(Language.ensemble_settings_unknown_cid, cid)));
 
                 ImGui.TableNextColumn();
                 var text = _editingPerformerCid == cid ? _editingPerformerTracks : DefaultPerformerEditing.FormatTracks(mapping[cid]);

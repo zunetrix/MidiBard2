@@ -206,7 +206,7 @@ internal sealed class PerformanceSettingsWidget : Widget
 
         var name = InstrumentHelper.GetTrackName(instrumentId);
         var octaves = TrackNameParser.GetTranspose(_testTrackName) / 12;
-        ImGui.TextUnformatted(octaves == 0
+        ImGui.Text(octaves == 0
             ? name
             : $"{name}  ({string.Format(Language.name_ref_test_octave, octaves.ToString("+0;-0"))})");
     }
@@ -248,7 +248,7 @@ internal sealed class PerformanceSettingsWidget : Widget
             var fixedName = GetFixedName(instrument);
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted(fixedName);
+            ImGui.Text(fixedName);
 
             ImGui.TableNextColumn();
             DrawAliasChips(rowId);

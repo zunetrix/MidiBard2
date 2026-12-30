@@ -132,7 +132,7 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
 
             ImGui.SameLine();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted(Path.GetFileNameWithoutExtension(session.FilePath));
+            ImGui.Text(Path.GetFileNameWithoutExtension(session.FilePath));
             if (follower)
             {
                 ImGui.SameLine();
@@ -218,7 +218,7 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
         }
         else
         {
-            ImGui.TextUnformatted(ImUi.FormatPlaybackTime(position));
+            ImGui.Text(ImUi.FormatPlaybackTime(position));
         }
 
         ImUi.TextMuted("Listen from a client that is not playing: a bard hears its own notes almost 2 s before the others'.");
@@ -305,11 +305,11 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
 
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted((track.Index + 1).ToString());
+            ImGui.Text((track.Index + 1).ToString());
 
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted(info?.Name ?? $"Track {track.Index + 1}");
+            ImGui.Text(info?.Name ?? $"Track {track.Index + 1}");
             if (info != null)
                 ImUi.ToolTip($"{info.Name}: {info.NoteCount} notes");
 
@@ -362,7 +362,7 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
         {
             var status = _solo.Bards.GetValueOrDefault(cid);
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(NameOf(cid));
+            ImGui.Text(NameOf(cid));
 
             ImGui.TableNextColumn();
             var (text, color) = status switch
@@ -394,13 +394,13 @@ internal sealed partial class SoloSyncWindow : ThemedWindow
 
             ImGui.TableNextColumn();
             if (status?.CorrectionMs is { } ms)
-                ImGui.TextUnformatted($"{ms:+0;-0;0} ms");
+                ImGui.Text($"{ms:+0;-0;0} ms");
             else
                 ImUi.TextMuted("-");
             ImUi.ToolTip("How much this bard waits (+) or goes ahead (-) to sound with the others. Measured again after each long rest.");
 
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted((status?.Skipped ?? 0).ToString());
+            ImGui.Text((status?.Skipped ?? 0).ToString());
             ImUi.ToolTip("Notes left out since the song started or was moved, because their time had already passed\nor the instrument was not ready.");
         }
     }

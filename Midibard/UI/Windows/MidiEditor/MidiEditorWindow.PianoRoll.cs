@@ -252,7 +252,7 @@ internal partial class MidiEditorWindow
         var regions = _previewState.VoiceLimitRegions;
 
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted($"Voice Limit ({regions.Count})");
+        ImGui.Text($"Voice Limit ({regions.Count})");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(80 * ImGuiHelpers.GlobalScale);
         int maxVoices = _previewState.MaxVoiceLimit;

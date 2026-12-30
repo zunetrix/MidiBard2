@@ -51,7 +51,7 @@ internal sealed partial class SongRequestsWindow
 
         ImUi.TextIcon(nowPlaying.State == "playing" ? FontAwesomeIcon.Play : FontAwesomeIcon.Pause, ImUi.MutedTextColor);
         ImGui.SameLine();
-        ImGui.TextUnformatted(nowPlaying.Name);
+        ImGui.Text(nowPlaying.Name);
         if (!string.IsNullOrWhiteSpace(nowPlaying.Artist))
         {
             ImGui.SameLine();
@@ -79,7 +79,7 @@ internal sealed partial class SongRequestsWindow
         DrawQueueOrderControls();
 
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted($"{queue.Count} in queue");
+        ImGui.Text($"{queue.Count} in queue");
         ImGui.SameLine();
         ImUi.TextMuted($"· {FormatDuration(totalMs)} queued · {people} {(people == 1 ? "person" : "people")}");
 
@@ -120,7 +120,7 @@ internal sealed partial class SongRequestsWindow
         var options = Options;
 
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted("Order");
+        ImGui.Text("Order");
         ImGui.SameLine();
         var order = options.QueueOrder;
         ImGui.SetNextItemWidth(170 * ImGuiHelpers.GlobalScale);
@@ -189,14 +189,14 @@ internal sealed partial class SongRequestsWindow
             }
             else
             {
-                ImGui.TextUnformatted($"{item.Position:000}");
+                ImGui.Text($"{item.Position:000}");
             }
 
             ImGui.TableNextColumn();
             DrawQueueSong(item, index, queue.Count);
 
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(item.RequestedBy);
+            ImGui.Text(item.RequestedBy);
             var inGame = item.ClientAddress == SongRequestQueue.PerformerAddress;
             ImUi.ToolTip(inGame
                 ? "Added in game"
@@ -209,7 +209,7 @@ internal sealed partial class SongRequestsWindow
             {
                 ImGui.TableNextColumn();
                 if (item.Votes > 0)
-                    ImGui.TextUnformatted(item.Votes.ToString(CultureInfo.InvariantCulture));
+                    ImGui.Text(item.Votes.ToString(CultureInfo.InvariantCulture));
                 else
                     ImUi.TextMuted("-");
             }
@@ -220,7 +220,7 @@ internal sealed partial class SongRequestsWindow
             else if (Options.QueueOrder == SongRequestQueueOrder.Random && !item.Pinned)
                 ImUi.TextMuted("random");
             else
-                ImGui.TextUnformatted(FormatStartsIn(item.StartsInMs));
+                ImGui.Text(FormatStartsIn(item.StartsInMs));
             ImUi.ToolTip("Estimate: what is left of the current song, the songs before it and the gap between songs.");
 
             ImGui.TableNextColumn();
@@ -275,7 +275,7 @@ internal sealed partial class SongRequestsWindow
 
         var end = ImGui.GetCursorPos();
         ImGui.SetCursorPos(start);
-        ImGui.TextUnformatted(item.Name);
+        ImGui.Text(item.Name);
         if (!string.IsNullOrWhiteSpace(item.Artist))
         {
             ImGui.SameLine();

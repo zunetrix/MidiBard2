@@ -139,7 +139,7 @@ internal sealed partial class TrackListPanel
         var info = infos[trackIndex];
         ImUi.ToolTip(() =>
         {
-            ImGui.TextUnformatted($"{trackIndex + 1:00} {info.TrackName}");
+            ImGui.Text($"{trackIndex + 1:00} {info.TrackName}");
             ImGui.Separator();
             ImUi.InfoTable("##trackDetails",
                 (Language.tracklist_info_notes, info.NoteCount.ToString()),

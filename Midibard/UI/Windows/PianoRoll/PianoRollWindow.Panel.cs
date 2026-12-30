@@ -58,7 +58,7 @@ internal partial class PianoRollWindow
         }
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted($"Tracks ({State.Tracks.Length})");
+        ImGui.Text($"Tracks ({State.Tracks.Length})");
         ImGui.Separator();
     }
 

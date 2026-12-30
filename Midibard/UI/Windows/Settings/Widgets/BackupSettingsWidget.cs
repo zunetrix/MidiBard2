@@ -199,7 +199,7 @@ internal sealed class BackupSettingsWidget : Widget
                 ImUi.ToolTip(backup.Name);
 
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(KindLabel(backup.Kind));
+            ImGui.Text(KindLabel(backup.Kind));
 
             ImGui.TableNextColumn();
             ImGui.TextDisabled(FormatFileSize(backup.Length));
@@ -225,7 +225,7 @@ internal sealed class BackupSettingsWidget : Widget
         ImGuiHelpers.ScaledDummy(0, 2);
         ImGui.TextDisabled(Language.backup_current_db + ":");
         ImGui.SameLine();
-        ImGui.TextUnformatted(_currentSummary is { } current ? FormatSummary(current, null) : "-");
+        ImGui.Text(_currentSummary is { } current ? FormatSummary(current, null) : "-");
 
         if (_selectedPath == null)
         {
@@ -240,7 +240,7 @@ internal sealed class BackupSettingsWidget : Widget
         else if (_selectedError != null)
             ImGui.TextColored(Style.Colors.RedVivid, _selectedError);
         else if (_selectedSummary is { } summary)
-            ImGui.TextUnformatted(FormatSummary(summary, _currentSummary));
+            ImGui.Text(FormatSummary(summary, _currentSummary));
 
         ImGui.TextDisabled(Path.GetFileName(_selectedPath));
     }
@@ -258,7 +258,7 @@ internal sealed class BackupSettingsWidget : Widget
             ? _pendingRestorePath
             : Path.GetFileName(_pendingRestorePath));
         if (_pendingRestoreSummary is { } summary)
-            ImGui.TextUnformatted(FormatSummary(summary, _currentSummary));
+            ImGui.Text(FormatSummary(summary, _currentSummary));
 
         ImGui.Spacing();
         ImGui.TextWrapped(Language.backup_restore_undo_hint);

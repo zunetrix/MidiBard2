@@ -104,7 +104,7 @@ internal partial class LyricsEditorWindow
             if (child)
             {
                 ImGui.AlignTextToFramePadding();
-                ImGui.TextUnformatted(text);
+                ImGui.Text(text);
                 ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetWindowContentRegionMax().X - ImGui.GetFrameHeight() * 4));
                 using (ImRaii.Disabled(index < 0 || !_session.IsRunning))
                 {
@@ -121,7 +121,7 @@ internal partial class LyricsEditorWindow
         using var popup = ImRaii.Popup(PastePopupId);
         if (!popup) return;
 
-        ImGui.TextUnformatted(Language.lyrics_editor_paste_help);
+        ImGui.Text(Language.lyrics_editor_paste_help);
         ImGui.InputTextMultiline("##pasteText", ref _pasteText, 20000, new Vector2(-1, ImGui.GetTextLineHeight() * 12));
 
         var newLines = _pasteText.Replace("\r", "").Split('\n')

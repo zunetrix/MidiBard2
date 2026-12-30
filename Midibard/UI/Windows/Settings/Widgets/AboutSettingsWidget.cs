@@ -18,7 +18,7 @@ internal sealed class AboutSettingsWidget : Widget
     {
         using (ImUi.Card(Plugin.Name, FontAwesomeIcon.InfoCircle))
         {
-            ImGui.TextUnformatted($"Version {Plugin.Version}");
+            ImGui.Text($"Version {Plugin.Version}");
             ImGui.SameLine();
             if (ImUi.IconButton(FontAwesomeIcon.Bullhorn, "##ShowChangelogBtn", $"What's new ({PluginCommandManager.Root} changelog)"))
                 _windows.Toggle<ChangelogWindow>();

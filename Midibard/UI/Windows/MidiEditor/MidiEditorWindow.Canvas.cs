@@ -360,7 +360,7 @@ internal partial class MidiEditorWindow
                 : Style.Components.Text;
             ImGui.AlignTextToFramePadding();
             using (ImRaii.PushColor(ImGuiCol.Text, color))
-                ImGui.TextUnformatted($"{GetCachedTrackDisplayNumber(_selectedTrackIndex)} {track.DisplayName}");
+                ImGui.Text($"{GetCachedTrackDisplayNumber(_selectedTrackIndex)} {track.DisplayName}");
 
             if (GetTrackAnalysis(track) is { } analysis)
             {
@@ -370,7 +370,7 @@ internal partial class MidiEditorWindow
                 {
                     ImGui.SameLine();
                     using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Orange))
-                        ImGui.TextUnformatted($"{analysis.OutOfRangeAboveCount + analysis.OutOfRangeBelowCount} outside C3-C6");
+                        ImGui.Text($"{analysis.OutOfRangeAboveCount + analysis.OutOfRangeBelowCount} outside C3-C6");
                     ImUi.ToolTip(MidiEditorOperationHelp.OutOfRangeNotes(analysis.OutOfRangeAboveCount, analysis.OutOfRangeBelowCount));
                 }
             }

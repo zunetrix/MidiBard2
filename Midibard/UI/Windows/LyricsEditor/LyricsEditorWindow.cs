@@ -169,7 +169,7 @@ internal partial class LyricsEditorWindow : ThemedWindow, IDisposable
             _lyricsPlayer.SyncMs -= 50;
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(syncText);
+        ImGui.Text(syncText);
         ImUi.ToolTip(Language.lyrics_editor_sync_tooltip);
         ImGui.SameLine();
         if (ImUi.IconButton(FontAwesomeIcon.Plus, "##lrcSyncPlus", Language.lyrics_editor_sync_earlier))
@@ -183,7 +183,7 @@ internal partial class LyricsEditorWindow : ThemedWindow, IDisposable
         {
             ImUi.TextIcon(FontAwesomeIcon.Music, _config.themeColor);
             ImGui.SameLine();
-            ImGui.TextUnformatted(_lyricsPlayer.CurrentLyrics.HasLyric() || _lyrics.HasLyric() ? Language.lyrics_editor_status_loaded : Language.lyrics_editor_status_new);
+            ImGui.Text(_lyricsPlayer.CurrentLyrics.HasLyric() || _lyrics.HasLyric() ? Language.lyrics_editor_status_loaded : Language.lyrics_editor_status_new);
             if (!_config.playLyrics)
             {
                 ImGui.SameLine();
@@ -218,7 +218,7 @@ internal partial class LyricsEditorWindow : ThemedWindow, IDisposable
         // one field per line: label above, input full width
         foreach (var (tag, label, hint) in KnownTags)
         {
-            ImGui.TextUnformatted(label);
+            ImGui.Text(label);
             var value = _lyrics.LrcMetadata.GetValueOrDefault(tag) ?? "";
             ImGui.SetNextItemWidth(-1);
             TrackTextEdit(ImGui.InputTextWithHint($"##tag_{tag}", hint, ref value, 256), () =>
@@ -228,7 +228,7 @@ internal partial class LyricsEditorWindow : ThemedWindow, IDisposable
             });
         }
 
-        ImGui.TextUnformatted(Language.lyrics_editor_offset);
+        ImGui.Text(Language.lyrics_editor_offset);
         ImUi.ToolTip(Language.lyrics_editor_offset_tooltip);
         var offset = (int)_lyrics.GetOffset();
         ImGui.SetNextItemWidth(-1);
@@ -259,7 +259,7 @@ internal partial class LyricsEditorWindow : ThemedWindow, IDisposable
             using var id = ImRaii.PushId(tag);
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted(tag);
+            ImGui.Text(tag);
             ImGui.TableNextColumn();
             var editValue = value;
             ImGui.SetNextItemWidth(-1);
@@ -475,7 +475,7 @@ internal partial class LyricsEditorWindow : ThemedWindow, IDisposable
         using var popup = ImRaii.PopupModal(UnsavedPopupId, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings);
         if (!popup) return;
 
-        ImGui.TextUnformatted(_lyrics.FilePath is { } p
+        ImGui.Text(_lyrics.FilePath is { } p
             ? string.Format(Language.lyrics_editor_unsaved_file, Path.GetFileName(p))
             : Language.lyrics_editor_unsaved);
         ImGuiHelpers.ScaledDummy(4);

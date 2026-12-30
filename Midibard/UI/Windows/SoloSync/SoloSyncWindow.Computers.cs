@@ -98,10 +98,10 @@ internal sealed partial class SoloSyncWindow
                 foreach (var remote in remotes)
                 {
                     ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(remote.Member.Name);
+                    ImGui.Text(remote.Member.Name);
                     ImGui.TableNextColumn();
                     if (remote.Ready)
-                        ImGui.TextUnformatted($"{remote.RoundTripMs:0} ms");
+                        ImGui.Text($"{remote.RoundTripMs:0} ms");
                     else
                         ImGui.TextColored(Style.Colors.Yellow, "Comparing the clocks...");
                     ImUi.ToolTip("Round trip through the tunnel. Notes do not travel through it: a slow one does not delay them.\n" +
@@ -132,7 +132,7 @@ internal sealed partial class SoloSyncWindow
 
     private void DrawConnect()
     {
-        ImGui.TextUnformatted("Or connect to a host of another computer:");
+        ImGui.Text("Or connect to a host of another computer:");
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 90 * ImGuiHelpers.GlobalScale);
         ImGui.InputTextWithHint("##SoloInvite", "Paste the invite here", ref _invite, 300, ImGuiInputTextFlags.Password);
         ImGui.SameLine();

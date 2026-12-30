@@ -154,13 +154,13 @@ internal sealed partial class RemoteControlSettingsWidget : Widget
         {
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(session.Address);
+            ImGui.Text(session.Address);
 
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(session.UserAgent);
+            ImGui.Text(session.UserAgent);
 
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(RemoteControlUi.FormatIdle(session.LastActive));
+            ImGui.Text(RemoteControlUi.FormatIdle(session.LastActive));
 
             ImGui.TableNextColumn();
             DrawClientBanButton(session);

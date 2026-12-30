@@ -128,7 +128,7 @@ internal sealed partial class EnsembleSettingsWidget
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(command);
+        ImGui.Text(command);
         ImUi.ToolTip(description);
         ImGui.TableNextColumn();
     }

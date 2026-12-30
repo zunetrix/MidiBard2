@@ -223,14 +223,14 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
     private void DrawSource()
     {
         var device = InputDeviceManager.CurrentInputDevice;
-        ImGui.TextUnformatted("MIDI device:");
+        ImGui.Text("MIDI device:");
         ImGui.SameLine();
         if (device != null && _devices.IsListeningForEvents)
             ImGui.TextColored(Style.Colors.Green, device.DeviceName());
         else
             ImGui.TextColored(Style.Colors.Gray, _config.UseMidiInputDevice ? "none connected (choose one in the main window or the settings)" : "MIDI input is off in the settings");
 
-        ImGui.TextUnformatted("MIDI file:");
+        ImGui.Text("MIDI file:");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 320);
         ImGui.InputText("##LiveFilePath", ref _filePath, 1024, ImGuiInputTextFlags.ReadOnly);
@@ -260,7 +260,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         Channels and timing are kept.
         """);
 
-        ImGui.TextUnformatted("Virtual keyboard channel:");
+        ImGui.Text("Virtual keyboard channel:");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 90);
         var channel = _virtualChannel + 1;
@@ -383,7 +383,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         {
             var rowY = ImGui.GetCursorPosY();
             ImGui.SetCursorPosY(rowY + (cell.Y - ImGui.GetTextLineHeight()) * 0.5f);
-            ImGui.TextUnformatted(octave == 0 ? "Octave" : $"+{octave}");
+            ImGui.Text(octave == 0 ? "Octave" : $"+{octave}");
             var notesInRow = octave == octaves ? LiveComputerKeyboard.MaxSemitone - octave * 12 + 1 : 12;
             for (var note = 0; note < notesInRow; note++)
             {
@@ -517,7 +517,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
 
     private void DrawPresetBar(ref LiveRoutingPreset preset)
     {
-        ImGui.TextUnformatted("Preset:");
+        ImGui.Text("Preset:");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(ImGuiHelpers.GlobalScale * 200);
         if (_renaming)
@@ -588,7 +588,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         }
 
         ImGui.SameLine(0, ImGuiHelpers.GlobalScale * 24);
-        ImGui.TextUnformatted("Mode:");
+        ImGui.Text("Mode:");
         ImGui.SameLine();
         var mode = (int)preset.DefaultMode;
         if (ImGui.RadioButton("Solo##LiveModeSolo", ref mode, (int)LiveMode.Solo))
@@ -1281,9 +1281,9 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
     private void DrawDebug()
     {
         var stats = _live.Stats;
-        ImGui.TextUnformatted($"Received {stats.Received}   Played {stats.Played}   Not for this client {stats.Filtered}   Before ensemble start {stats.Gated}   Late {stats.Late}");
+        ImGui.Text($"Received {stats.Received}   Played {stats.Played}   Not for this client {stats.Filtered}   Before ensemble start {stats.Gated}   Late {stats.Late}");
         if (stats.Latency() is { } latency)
-            ImGui.TextUnformatted($"Host → this client: p50 {latency.P50:0.0} ms   p99 {latency.P99:0.0} ms   max {latency.Max:0.0} ms");
+            ImGui.Text($"Host → this client: p50 {latency.P50:0.0} ms   p99 {latency.P99:0.0} ms   max {latency.Max:0.0} ms");
         else
             ImGui.TextColored(Style.Colors.Gray, "Host → this client: no event from another client yet (open this window on a receiving client)");
         if (ImGui.Button("Reset##LiveStatsReset"))
@@ -1294,7 +1294,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
         foreach (var decision in _live.ChordDecisions().Reverse())
         {
             var since = decision.SincePreviousMs is { } ms ? $"{ms:0} ms after the previous key" : "first key";
-            ImGui.TextUnformatted(decision.Pressed > 1
+            ImGui.Text(decision.Pressed > 1
                 ? $"Chord: {decision.Pressed} keys in {decision.SpreadMs:0} ms, {decision.Played} played, {since}"
                 : $"Single note: {since}");
         }

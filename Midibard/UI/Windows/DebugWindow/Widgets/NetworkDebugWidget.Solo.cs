@@ -53,7 +53,7 @@ internal sealed partial class NetworkDebugWidget
         if (SoloTest.Current is { } plan)
         {
             var now = SyncClock.NowMs;
-            ImGui.TextUnformatted(now < plan.StartAtMs
+            ImGui.Text(now < plan.StartAtMs
                 ? $"Test starts in {(plan.StartAtMs - now) / 1000:0.0} s"
                 : $"Test running, {Math.Max(0, plan.EndAtMs - now) / 1000:0} s left");
             ImGui.SameLine();
@@ -171,7 +171,7 @@ internal sealed partial class NetworkDebugWidget
 
         using var child = ImRaii.Child("##SoloReportText", new Vector2(-1, 260 * ImGuiHelpers.GlobalScale), true, ImGuiWindowFlags.HorizontalScrollbar);
         if (child)
-            ImGui.TextUnformatted(SoloTest.Report);
+            ImGui.Text(SoloTest.Report);
     }
 
     private void DrawSoloEvents()
@@ -202,24 +202,24 @@ internal sealed partial class NetworkDebugWidget
         {
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted((e.TimeMs % 1_000_000).ToString("0.0", CultureInfo.InvariantCulture));
+            ImGui.Text((e.TimeMs % 1_000_000).ToString("0.0", CultureInfo.InvariantCulture));
 
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(e.Kind.ToString());
+            ImGui.Text(e.Kind.ToString());
 
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(e.Kind == SoloEventKind.Sound ? $"{e.X:0.0}, {e.Z:0.0}" : ResolveSourceName(e.Source));
+            ImGui.Text(e.Kind == SoloEventKind.Sound ? $"{e.X:0.0}, {e.Z:0.0}" : ResolveSourceName(e.Source));
 
             ImGui.TableNextColumn();
             if (lastTimes.TryGetValue((e.Kind, e.Source), out var last))
-                ImGui.TextUnformatted((e.TimeMs - last).ToString("0.0", CultureInfo.InvariantCulture));
+                ImGui.Text((e.TimeMs - last).ToString("0.0", CultureInfo.InvariantCulture));
             lastTimes[(e.Kind, e.Source)] = e.TimeMs;
 
             ImGui.TableNextColumn();
             if (e.Notes.Length > 0)
                 DrawNoteBar(e.Notes, e.Tones);
             else
-                ImGui.TextUnformatted(e.Kind switch
+                ImGui.Text(e.Kind switch
                 {
                     SoloEventKind.Sound => $"{e.Text.Split('/').Last()}  note {e.Key}",
                     SoloEventKind.Probe => e.Text,

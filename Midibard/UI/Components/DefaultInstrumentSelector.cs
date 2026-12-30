@@ -64,7 +64,7 @@ internal static class DefaultInstrumentSelector
             else DalamudApi.TextureProvider.DrawIcon(instruments[i].IconId, iconSize);
             ImGui.SameLine();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted(GetName(i));
+            ImGui.Text(GetName(i));
         }
 
         return changed;

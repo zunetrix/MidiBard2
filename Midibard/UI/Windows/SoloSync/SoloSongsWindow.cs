@@ -200,9 +200,9 @@ internal sealed class SoloSongsWindow : ThemedWindow
         foreach (var transfer in transfers.OrderBy(t => t.State != SoloSongState.Failed))
         {
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(Path.GetFileNameWithoutExtension(transfer.FileName));
+            ImGui.Text(Path.GetFileNameWithoutExtension(transfer.FileName));
             ImGui.TableNextColumn();
-            ImGui.TextUnformatted(transfer.To);
+            ImGui.Text(transfer.To);
             ImGui.TableNextColumn();
             var (text, color) = transfer.State switch
             {

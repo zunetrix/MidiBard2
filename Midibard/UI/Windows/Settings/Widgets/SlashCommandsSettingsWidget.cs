@@ -100,7 +100,7 @@ internal sealed class SlashCommandsSettingsWidget : Widget
 
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(path);
+        ImGui.Text(path);
         if (usage != path)
             ImUi.ToolTip(usage);
 

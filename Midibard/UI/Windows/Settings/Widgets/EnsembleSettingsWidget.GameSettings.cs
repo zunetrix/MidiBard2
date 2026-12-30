@@ -79,13 +79,13 @@ internal sealed partial class EnsembleSettingsWidget
             ImGui.AlignTextToFramePadding();
             if (cid == selfCid)
             {
-                ImGui.TextUnformatted(name);
+                ImGui.Text(name);
                 ImGui.SameLine();
                 ImUi.TextMuted(Language.ensemble_settings_game_this_character);
             }
             else
             {
-                ImGui.TextUnformatted(name);
+                ImGui.Text(name);
             }
 
             foreach (var setting in GameSettingColumns)

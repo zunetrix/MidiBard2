@@ -547,7 +547,7 @@ internal class SongEditWindow : ThemedWindow, IDisposable
         ImUi.TextIcon(_edit.IsValid ? FontAwesomeIcon.CheckCircle : FontAwesomeIcon.ExclamationTriangle,
             _edit.IsValid ? ImUi.ToneColor(ImUiTone.Success) : ImUi.ToneColor(ImUiTone.Danger));
         ImGui.SameLine();
-        ImGui.TextUnformatted(string.IsNullOrEmpty(fileName) ? "-" : fileName);
+        ImGui.Text(string.IsNullOrEmpty(fileName) ? "-" : fileName);
         ImUi.ToolTip(_edit.FilePath);
         ImUi.TextMuted(Path.GetDirectoryName(_edit.FilePath) ?? string.Empty);
         ImUi.ToolTip(_edit.FilePath);
@@ -603,7 +603,7 @@ internal class SongEditWindow : ThemedWindow, IDisposable
         ImGui.TableNextColumn();
         ImUi.TextMuted(label);
         ImGui.TableNextColumn();
-        ImGui.TextUnformatted(value);
+        ImGui.Text(value);
     }
 
     private static string FormatDate(DateTime date) =>
@@ -614,7 +614,7 @@ internal class SongEditWindow : ThemedWindow, IDisposable
         using var popup = ImRaii.Popup(ResyncPopupId);
         if (!popup) return;
 
-        ImGui.TextUnformatted(Language.song_edit_resync);
+        ImGui.Text(Language.song_edit_resync);
         ImGui.Separator();
 
         ImGui.TextColored(Style.Colors.GrassGreen, Language.songs_popup_sync_always_updated);

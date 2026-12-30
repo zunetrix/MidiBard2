@@ -71,11 +71,11 @@ internal sealed partial class SongRequestsWindow
 
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted(cooldown.Name);
+            ImGui.Text(cooldown.Name);
 
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted(FormatDuration((long)remaining.TotalMilliseconds));
+            ImGui.Text(FormatDuration((long)remaining.TotalMilliseconds));
 
             ImGui.TableNextColumn();
             if (ImUi.IconButton(FontAwesomeIcon.Undo, "##reset", "Reset: the song can be requested again now"))

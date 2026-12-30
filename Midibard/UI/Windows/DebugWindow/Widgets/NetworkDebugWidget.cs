@@ -247,7 +247,7 @@ internal sealed partial class NetworkDebugWidget : Widget
             ImGui.Spacing();
             ImGui.TextColored(new Vector4(0.3f, 1f, 0.3f, 1f), "✓ Exported:");
             ImGui.SameLine();
-            ImGui.TextUnformatted(_lastExportedPath);
+            ImGui.Text(_lastExportedPath);
 
             ImGui.SameLine();
             if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##NetRecordOpenFolder", "Open containing folder"))

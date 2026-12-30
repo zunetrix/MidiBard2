@@ -73,7 +73,7 @@ internal partial class PianoRollWindow
 
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted($"{State.TimelinePos.FormatSecondsToTime()} / {_maxTime.FormatSecondsToTime()}");
+        ImGui.Text($"{State.TimelinePos.FormatSecondsToTime()} / {_maxTime.FormatSecondsToTime()}");
         if (_session.Current.GetCurrentTime(TimeSpanType.Midi) is { } time && _tempoMap != null)
         {
             var signature = _tempoMap.GetTimeSignatureAtTime(time);
@@ -85,7 +85,7 @@ internal partial class PianoRollWindow
         {
             ImGui.SameLine();
             using (ImRaii.PushColor(ImGuiCol.Text, Style.Colors.Orange))
-                ImGui.TextUnformatted($"{_shownNotes.OutOfRange} outside C3-C6");
+                ImGui.Text($"{_shownNotes.OutOfRange} outside C3-C6");
             ImUi.ToolTip("Notes of the shown tracks that the game has no key for. Right-click a track to see them moved into the range.");
         }
 

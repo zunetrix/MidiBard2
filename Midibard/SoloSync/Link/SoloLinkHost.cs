@@ -238,7 +238,7 @@ internal sealed class SoloLinkHost : IDisposable
         var member = hello.Member with { Name = Trim(hello.Member.Name) };
         var problem = hello.Version != SoloHello.CurrentVersion ? "The host has another version of MidiBard: update both."
             : member.Cid == 0 || member.MachineId.Length is 0 or > 64 ? "Log in first."
-            : member.MachineId == _machineId ? "This client is on the host's computer: it takes part without connecting."
+            : member.MachineId == _machineId ? "This client is on the host's computer: it takes part without connecting. If it is another computer, both have the same name: change one."
             : null;
 
         Connection? replaced = null;

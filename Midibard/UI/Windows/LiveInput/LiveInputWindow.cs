@@ -77,7 +77,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
     private IReadOnlyList<LiveComputerKey> ComputerKeys => _config.LiveComputerKeys ?? LiveComputerKeyboard.DefaultKeys;
 
     public LiveInputWindow(Configuration config, LiveInputService live, InputDeviceManager devices, PeerNetwork peers, EnsembleTiming timing, FileDialogService fileDialog)
-        : base($"{Plugin.Name} Live Input###LiveInputWindow")
+        : base($"{Plugin.Name} Live Perform###LiveInputWindow")
     {
         _config = config;
         _live = live;
@@ -483,7 +483,7 @@ internal sealed class LiveInputWindow : ThemedWindow, IDisposable
     private void OpenFileDialog()
     {
         _fileDialog.FileDialogManager.OpenFileDialog(
-            title: "Live input: MIDI file",
+            title: "Live Perform: MIDI file",
             filters: "MIDI{.mid,.midi}",
             selectionCountMax: 1,
             callback: (result, paths) =>

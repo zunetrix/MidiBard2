@@ -323,8 +323,8 @@ Bitte überprüfen Sie das Protokoll auf weitere Fehlerinformationen.</value>
     <data name="window_playlist" xml:space="preserve">
     <value>MidiBard-Wiedergabeliste</value>
   </data>
-    <data name="main_btn_playlist_menu" xml:space="preserve">
-    <value>Wiedergabelistenauswahl anzeigen</value>
+    <data name="main_btn_more_options" xml:space="preserve">
+    <value>Weitere Optionen</value>
   </data>
     <data name="window_ensemble" xml:space="preserve">
     <value>MidiBard lokale Ensemble-Kontrolle</value>
@@ -894,7 +894,7 @@ You need to install either the Cloudflare Tunnel or ngrok client for this to wor
         <value>Instrument während des Songs wechseln (Solo)</value>
     </data>
     <data name="setting_perf_solo_switch_tooltip" xml:space="preserve">
-        <value>Wenn du allein spielst, wird das Instrument in den Pausen des Songs gewechselt, ohne ihn anzuhalten. Noten ohne genug Zeit für einen Wechsel werden ausgelassen: Die Zuhörer brauchen etwa 3 Sekunden zwischen zwei Instrumenten. Gilt nicht für Ensembles, Live-Eingabe und Solo Sync.</value>
+        <value>Wenn du allein spielst, wird das Instrument in den Pausen des Songs gewechselt, ohne ihn anzuhalten. Noten ohne genug Zeit für einen Wechsel werden ausgelassen: Die Zuhörer brauchen etwa 3 Sekunden zwischen zwei Instrumenten. Gilt nicht für Ensembles, Live Perform und Solo Sync.</value>
     </data>
     <data name="perf_solo_switch_by_track" xml:space="preserve">
         <value>Nach Track</value>
@@ -929,5 +929,12 @@ Rechtsklick: {1}</value>
     </data>
     <data name="tracklist_instrument_programs" xml:space="preserve">
         <value>Nach Program Change: {0}</value>
+    </data>
+    <data name="main_status_solo_sync" xml:space="preserve">
+        <value>Solo Sync ist aktiv: kein Ensemble, keine normale Wiedergabe</value>
+    </data>
+    <data name="main_status_solo_sync_tooltip" xml:space="preserve">
+        <value>Solange dieser Client in einer Solo-Sync-Sitzung ist, bestimmt Solo Sync den Song und das Instrument.
+Klicke, um das Fenster zu öffnen, und verlasse die Sitzung vor einem Ensemble.</value>
     </data>
 </root>

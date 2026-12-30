@@ -19,7 +19,7 @@ internal sealed partial class LiveCommands : ISubcommandGroup
     {
         r.Add("live", ctx => Live(ctx))
             .WithUsage($"{Root} live [on|off|solo|ensemble|start|stop|equip|unequip|panic|preset <name>]")
-            .Describe("Live input: no argument toggles its window; on starts the selected preset in its mode (equips); start / stop begin or stop the ensemble");
+            .Describe("Live Perform: no argument toggles its window; on starts the selected preset in its mode (equips); start / stop begin or stop the ensemble");
     }
 
     private void Live(CommandContext ctx)
@@ -55,7 +55,7 @@ internal sealed partial class LiveCommands : ISubcommandGroup
                 if (_live.SelectedPreset() is { } preset)
                     _live.EquipAll(preset);
                 else
-                    ctx.Error("No live preset: create one in the Live Input window.");
+                    ctx.Error("No live preset: create one in the Live Perform window.");
                 break;
             case "unequip":
                 _live.UnequipAll();
@@ -79,7 +79,7 @@ internal sealed partial class LiveCommands : ISubcommandGroup
     {
         if (_live.SelectedPreset() is not { } preset)
         {
-            ctx.Error("No live preset: create one in the Live Input window.");
+            ctx.Error("No live preset: create one in the Live Perform window.");
             return;
         }
         _live.Start(preset, mode ?? preset.DefaultMode);

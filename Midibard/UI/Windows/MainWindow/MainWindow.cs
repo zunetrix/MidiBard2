@@ -14,6 +14,7 @@ using MidiBard.Extensions.DryWetMidi;
 using MidiBard.Ipc;
 using MidiBard.Managers;
 using MidiBard.Resources;
+using MidiBard.SoloSync;
 using MidiBard.Structs;
 using MidiBard.Util.Lyrics;
 
@@ -53,12 +54,14 @@ internal partial class MainWindow : ThemedWindow
 
     private readonly SoloInstrumentPlans _soloPlans;
     private readonly SoloInstrumentService _soloInstruments;
+    private readonly SoloSyncState _soloSync;
 
-    public MainWindow(Configuration config, SeasonalAnimator seasonal, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, InputDeviceManager inputDeviceManager, InstrumentSwitcher instrumentSwitcher, LyricsPlayer lyricsPlayer, DatabaseAccessor database, SongImportHelper importHelper, TransitionWaits waits, PlaybackSession session, EnsembleTiming timing, PlaylistNavigator navigator, SongFlowCoordinator songFlow, TrackListPanel trackList, RemoteControl.SongRequestService songRequests, SoloInstrumentPlans soloPlans, SoloInstrumentService soloInstruments) : base($"{Plugin.Name} {Version}###MainWindow")
+    public MainWindow(Configuration config, SeasonalAnimator seasonal, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, InputDeviceManager inputDeviceManager, InstrumentSwitcher instrumentSwitcher, LyricsPlayer lyricsPlayer, DatabaseAccessor database, SongImportHelper importHelper, TransitionWaits waits, PlaybackSession session, EnsembleTiming timing, PlaylistNavigator navigator, SongFlowCoordinator songFlow, TrackListPanel trackList, RemoteControl.SongRequestService songRequests, SoloInstrumentPlans soloPlans, SoloInstrumentService soloInstruments, SoloSyncState soloSync) : base($"{Plugin.Name} {Version}###MainWindow")
     {
         _database = database;
         _soloPlans = soloPlans;
         _soloInstruments = soloInstruments;
+        _soloSync = soloSync;
         _waits = waits;
         Config = config;
         _seasonal = seasonal;
@@ -132,6 +135,14 @@ internal partial class MainWindow : ThemedWindow
         if (InputDeviceManager.IsListeningForEvents)
         {
             ImUi.DrawColoredBanner(Language.main_status_listening_midi_device + InputDeviceManager.CurrentInputDevice.DeviceName(), Style.Colors.Violet);
+        }
+
+        if (_soloSync.IsActive)
+        {
+            ImUi.DrawColoredBanner(Language.main_status_solo_sync, Style.Colors.Orange);
+            if (ImGui.IsItemClicked())
+                Windows.Open<SoloSyncWindow>();
+            ImUi.ToolTip(Language.main_status_solo_sync_tooltip);
         }
 
         DrawCurrentPlaylist();

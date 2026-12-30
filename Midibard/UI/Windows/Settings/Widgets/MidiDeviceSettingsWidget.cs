@@ -52,9 +52,9 @@ internal sealed class MidiDeviceSettingsWidget : Widget
             }
 
             // Same shortcut as the music control panel of the main window
-            using (ImUi.SettingRow("Live input", "Play the device on several clients", ImUi.GetIconButtonWidth(FontAwesomeIcon.Random)))
+            using (ImUi.SettingRow("Live Perform", "Play the device on several clients", ImUi.GetIconButtonWidth(FontAwesomeIcon.Random)))
             {
-                if (ImUi.IconButtonStyled(FontAwesomeIcon.Random, ImUiTone.Primary, "##MidiOpenLiveInput", "Live input: play the device on several clients"))
+                if (ImUi.IconButtonStyled(FontAwesomeIcon.Random, ImUiTone.Primary, "##MidiOpenLiveInput", "Live Perform: play the device on several clients"))
                     Windows.Toggle<LiveInputWindow>();
             }
         }

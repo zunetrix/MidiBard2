@@ -99,7 +99,7 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
         if (_run != null || _monitor.IsRecording)
             return "A test or a recording is already running.";
         if (IsBusy)
-            return "Stop the song, the ensemble, the live input or the solo sync session first.";
+            return "Stop the song, the ensemble, Live Perform or the solo sync session first.";
         if (mode == SoloTestMode.Anchor && AgentPerformanceMode.IsInPerformanceMode)
             return "Start this test on the client that only listens: it measures the others.";
 

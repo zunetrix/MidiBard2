@@ -99,7 +99,7 @@ internal partial class MainWindow
             ImGui.SameLine();
             if (ImUi.IconButton(FontAwesomeIcon.EllipsisH,
                 "##PlaylistMoreContextMenuBtn",
-                Language.main_btn_playlist_menu,
+                Language.main_btn_more_options,
                 size: Style.Dimensions.ButtonLarge)
             )
             {
@@ -166,6 +166,22 @@ internal partial class MainWindow
         }
 
         ImUi.ToolTip("Use Temporary Playlist Mode to try out songs without adding them to your song collection");
+
+        ImGui.Separator();
+
+        if (ImGui.MenuItem("Solo Sync"))
+        {
+            Windows.Toggle<SoloSyncWindow>();
+        }
+
+        ImUi.ToolTip("Many clients play one song solo, in sync");
+
+        if (ImGui.MenuItem("Live Perform"))
+        {
+            Windows.Toggle<LiveInputWindow>();
+        }
+
+        ImUi.ToolTip("Play a MIDI device live on one or several clients");
 
         ImGui.Separator();
 

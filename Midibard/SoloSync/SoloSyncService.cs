@@ -519,7 +519,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
 
     private string? GetBusyReason()
         => _timing.IsRunning ? "an ensemble is running"
-            : _live.IsActive ? "the live input is on"
+            : _live.IsActive ? "Live Perform is on"
             : _playback.IsRunning ? "a song is playing"
             : null;
 

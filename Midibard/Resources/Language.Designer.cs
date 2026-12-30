@@ -321,11 +321,11 @@ internal class Language
         }
     }
 
-    internal static string main_btn_playlist_menu
+    internal static string main_btn_more_options
     {
         get
         {
-            return ResourceManager.GetString("main_btn_playlist_menu", resourceCulture);
+            return ResourceManager.GetString("main_btn_more_options", resourceCulture);
         }
     }
 
@@ -5064,6 +5064,20 @@ internal class Language
         get
         {
             return ResourceManager.GetString("tracklist_instrument_programs", resourceCulture);
+        }
+    }
+    internal static string main_status_solo_sync
+    {
+        get
+        {
+            return ResourceManager.GetString("main_status_solo_sync", resourceCulture);
+        }
+    }
+    internal static string main_status_solo_sync_tooltip
+    {
+        get
+        {
+            return ResourceManager.GetString("main_status_solo_sync_tooltip", resourceCulture);
         }
     }
 }

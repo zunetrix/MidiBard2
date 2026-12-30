@@ -189,12 +189,8 @@ internal partial class MainWindow
             InputDeviceManager.SetDevice(null);
 
         ImGui.SameLine();
-        if (ImUi.IconButton(FontAwesomeIcon.Random, "##MusicLiveInput", "Live input: play the device on several clients"))
+        if (ImUi.IconButton(FontAwesomeIcon.Random, "##MusicLiveInput", "Live Perform: play the device on several clients"))
             Windows.Toggle<LiveInputWindow>();
-
-        ImGui.SameLine();
-        if (ImUi.IconButton(FontAwesomeIcon.Users, "##MusicSoloSync", "Solo Sync: many clients play one song solo, in sync"))
-            Windows.Toggle<SoloSyncWindow>();
     }
 
     private void SetPlaySpeed(float speed)

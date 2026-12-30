@@ -122,9 +122,14 @@ internal sealed partial class NetworkDebugWidget
             if (!SoloMonitor.IsRecording)
             {
                 if (ImUi.IconButton(FontAwesomeIcon.Circle, "##SoloRecord", "Record this client only"))
-                    SoloMonitor.StartRecording();
+                    SoloTest.Record(everyClient: false);
+                ImGui.SameLine();
+                if (ImGui.Button("Record all##SoloRecordAll"))
+                    SoloTest.Record(everyClient: true);
+                ImUi.ToolTip("Every local client records what it plays, sends and hears, one file each in the same folder.\nStop it on this client. Client sync must be on.");
             }
-            else if (ImUi.IconButton(FontAwesomeIcon.Stop, "##SoloRecordStop", "Stop and save the recording"))
+            else if (ImUi.IconButton(FontAwesomeIcon.Stop, "##SoloRecordStop",
+                         SoloTest.IsRecordingAll ? "Stop and save the recording of every client" : "Stop and save the recording of this client"))
             {
                 SoloTest.StopAndSave();
             }
@@ -149,7 +154,7 @@ internal sealed partial class NetworkDebugWidget
         if (SoloMonitor.IsRecording)
         {
             ImGui.SameLine();
-            ImGui.TextColored(SoloWarningColor, $"Recording: {SoloMonitor.RecordedCount} events");
+            ImGui.TextColored(SoloWarningColor, $"Recording{(SoloTest.IsRecordingAll ? " all clients" : "")}: {SoloMonitor.RecordedCount} events");
         }
 
         if (SoloMonitor.Grid.GetBoundaryMs((long)SyncClock.NowMs) is { } boundary)

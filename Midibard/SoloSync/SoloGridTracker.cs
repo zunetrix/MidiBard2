@@ -23,21 +23,29 @@ internal sealed class SoloGridTracker
     /// <summary>A gap longer than this between sends means the previous session closed.</summary>
     public const int SessionGapMs = 750;
 
+    // A session closes after this many empty packets. One opened right after it leaves less than SessionGapMs, but not at
+    // the pace of the old one; if it does keep the pace, both share the grid and nothing has to change.
+    private const int ClosingPackets = 5;
+    private const int PaceToleranceMs = 40;
+
     private readonly object _gate = new();
     private long _sessionFirstSendMs = long.MinValue;
     private long _lastSendMs = long.MinValue;
     private long _maxPhaseOffsetMs;
     private long _phaseOffsetSumMs;
     private int _sendsInSession;
+    private int _emptySends;
 
     /// <summary>Incremented every time a new send session is detected.</summary>
     public int SessionId { get; private set; }
 
-    public void ObserveSend(long sendMs)
+    /// <param name="isEmpty">The packet has no key press or release.</param>
+    public void ObserveSend(long sendMs, bool isEmpty = false)
     {
         lock (_gate)
         {
-            if (_lastSendMs == long.MinValue || sendMs - _lastSendMs > SessionGapMs)
+            if (_lastSendMs == long.MinValue || sendMs - _lastSendMs > SessionGapMs
+                || (_emptySends >= ClosingPackets && sendMs - _lastSendMs > PacketPeriodMs + PaceToleranceMs))
             {
                 SessionId++;
                 _sessionFirstSendMs = sendMs;
@@ -56,6 +64,7 @@ internal sealed class SoloGridTracker
 
             _phaseOffsetSumMs += offset;
             _sendsInSession++;
+            _emptySends = isEmpty ? _emptySends + 1 : 0;
             _lastSendMs = sendMs;
         }
     }
@@ -110,6 +119,7 @@ internal sealed class SoloGridTracker
             _maxPhaseOffsetMs = 0;
             _phaseOffsetSumMs = 0;
             _sendsInSession = 0;
+            _emptySends = 0;
         }
     }
 

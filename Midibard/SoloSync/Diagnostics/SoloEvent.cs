@@ -21,6 +21,16 @@ internal enum SoloEventKind
     Probe,
     /// <summary>This client delays its notes by <see cref="SoloEvent.Key"/> ms for the rest of the burst.</summary>
     Delay,
+    /// <summary>Solo Sync: this client said that its send session opened.</summary>
+    Opening,
+    /// <summary>Solo Sync: this client reported when the session of another one arrived.</summary>
+    Arrival,
+    /// <summary>Solo Sync: the host decided the correction of a performer.</summary>
+    Decided,
+    /// <summary>Solo Sync: this performer got its correction.</summary>
+    Anchor,
+    /// <summary>Solo Sync: the song started, stopped or changed.</summary>
+    Session,
 }
 
 /// <summary>One observation, in <see cref="SyncClock"/> time of the client that made it.</summary>

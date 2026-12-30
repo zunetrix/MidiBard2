@@ -44,6 +44,9 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     /// <summary>While playing, an instrument that could not be equipped is tried again after this.</summary>
     private const double SwitchRetryMs = 3000;
 
+    /// <summary>A performer whose session is still not measured after this asks again.</summary>
+    private const double AskAgainMs = 2000;
+
     /// <summary>A missing song is looked for again after this: the host may have sent it.</summary>
     private static readonly TimeSpan MissingSongRetry = TimeSpan.FromSeconds(2);
 
@@ -69,6 +72,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     private volatile Preparation? _preparation;
     private volatile SoloAnchor? _anchor;
     private int _openedSession;
+    private double _askAgainMs;
     private bool _rosterChanged;
 
     // An instrument change is running: no key is pressed until it ends
@@ -365,7 +369,11 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         if (message.Status is { } status)
             _bards[status.Cid] = status;
         if (message.Opening is { } opening)
+        {
             _watch.Expect(opening);
+            _anchors.Expect(opening);
+        }
+
         if (message.Arrival is { } arrival && IsHost)
             _anchors.Observe(arrival, now);
         if (message.Anchor is { } anchor)
@@ -416,6 +424,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         _state.IsActive = true;
         if (!_monitor.Tracking)
             _monitor.Tracking = true;
+        _monitor.Note(SoloEventKind.Session, -1, Text($"{session.State} zero={session.TimeZeroMs:0.0} position={session.PositionMs:0} tracks={string.Join(',', part.Select(t => t.Index + 1))} song={session.SongHash}"));
 
         if (_preparation?.Key != key)
         {
@@ -653,17 +662,29 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     private void ReportOpening(SoloSession session)
     {
         var id = _monitor.Grid.SessionId;
-        if (id == _openedSession || _monitor.LocalEntityId == 0 || _monitor.Grid.GetSessionStartMs(SyncClock.NowMs) is not { } start)
+        var now = SyncClock.NowMs;
+        if (_monitor.LocalEntityId == 0 || _monitor.Grid.GetSessionStartMs(now) is not { } start)
+            return;
+        // Asked again only while the host answers
+        if (id == _openedSession && (session.State != SoloPlayState.Playing || now < _askAgainMs || GetAlignment(session, now).SessionStartMs != null))
             return;
         _openedSession = id;
-        if (session.Settings.Correct)
-            Send(new SoloMessage { Opening = new SoloOpening { Entity = _monitor.LocalEntityId, StartMs = start } });
+        _askAgainMs = now + AskAgainMs;
+        if (!session.Settings.Correct)
+            return;
+
+        var opening = new SoloOpening { Entity = _monitor.LocalEntityId, StartMs = start };
+        _anchors.Expect(opening);
+        Send(new SoloMessage { Opening = opening });
+        _monitor.Note(SoloEventKind.Opening, -1, Text($"start={start:0.0}"));
     }
 
     private void ReportArrivals(SoloSession session, double now)
     {
-        foreach (var arrival in _watch.Collect(now, isListener: session.GetPart(OwnCid).Count == 0))
+        foreach (var measured in _watch.Collect(now, isListener: session.GetPart(OwnCid).Count == 0))
         {
+            var arrival = measured with { Reporter = _monitor.LocalEntityId };
+            _monitor.Note(SoloEventKind.Arrival, -1, Text($"of={arrival.Entity:X} start={arrival.StartMs:0.0} arrival={arrival.ArrivalMs:0.0} listener={arrival.FromListener}"));
             if (IsHost)
                 _anchors.Observe(arrival, now);
             else
@@ -682,15 +703,24 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         foreach (var anchor in _anchors.Decide(now, listeners, online.Intersect(performers).Count()))
         {
             Send(new SoloMessage { Anchor = anchor });
+            _monitor.Note(SoloEventKind.Decided, -1, Text(anchor));
             ApplyAnchor(anchor);
         }
     }
 
     private void ApplyAnchor(SoloAnchor anchor)
     {
-        if (anchor.Entity == _monitor.LocalEntityId)
-            _anchor = anchor;
+        if (anchor.Entity != _monitor.LocalEntityId)
+            return;
+        _anchor = anchor;
+        _monitor.Note(SoloEventKind.Anchor, -1, Text(anchor));
     }
+
+    // Details for the recordings
+    private static string Text(FormattableString text) => FormattableString.Invariant(text);
+
+    private static string Text(SoloAnchor anchor)
+        => Text($"of={anchor.Entity:X} start={anchor.StartMs:0.0} arrival={anchor.ArrivalMs:0.0} reference={anchor.ReferenceMs:0.0}");
 
     private void SendStatus(SoloSession session)
     {

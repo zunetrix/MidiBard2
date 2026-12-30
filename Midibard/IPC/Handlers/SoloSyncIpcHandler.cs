@@ -49,6 +49,13 @@ internal sealed partial class SoloSyncIpcHandler : IIpcHandler
             _runner.ApplyRemote(plan);
     }
 
+    [IpcHandle(IpcMessageType.SoloSyncRecord)]
+    private void HandleSoloRecord(IpcMessage message)
+    {
+        var folder = message.StringData[0];
+        DalamudApi.Framework.RunOnFrameworkThread(() => _runner.ApplyRemoteRecord(folder));
+    }
+
     [IpcHandle(IpcMessageType.SoloSyncTestDelays)]
     private void HandleSoloTestDelays(IpcMessage message)
     {

@@ -36,6 +36,13 @@ internal partial class IpcProvider
         BroadCast(message);
     }
 
+    /// <summary>The other local clients record what they see into this folder; empty = stop and save.</summary>
+    public void SoloRecord(string folder)
+    {
+        var message = IpcMessage.Create(IpcMessageType.SoloSyncRecord, folder).Serialize();
+        BroadCast(message);
+    }
+
     /// <summary>Tells the performers of the test how long to wait in this burst.</summary>
     public void SoloTestDelays(SoloTestDelays delays)
     {

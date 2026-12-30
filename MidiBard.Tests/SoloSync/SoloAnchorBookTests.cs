@@ -6,8 +6,8 @@ public class SoloAnchorBookTests
 {
     private readonly SoloAnchorBook _book = new();
 
-    private void Arrive(uint entity, double start, double arrival, double now, bool listener = false)
-        => _book.Observe(new SoloArrival { Entity = entity, StartMs = start, ArrivalMs = arrival, FromListener = listener }, now);
+    private void Arrive(uint entity, double start, double arrival, double now, bool listener = false, uint reporter = 100)
+        => _book.Observe(new SoloArrival { Entity = entity, StartMs = start, ArrivalMs = arrival, FromListener = listener, Reporter = reporter }, now);
 
     [Fact]
     public void TheListenerDecidesOverThePerformers()
@@ -26,8 +26,8 @@ public class SoloAnchorBookTests
     public void ASilentListenerIsNotWaitedForForever()
     {
         _book.Start(0, _ => false);
-        foreach (var arrival in new[] { 930, 745, 750 })
-            Arrive(1, 0, arrival, 760);
+        foreach (var (arrival, reporter) in new[] { (930, 2u), (745, 3u), (750, 4u) })
+            Arrive(1, 0, arrival, 760, reporter: reporter);
 
         _book.Decide(1000, 1, 8).ShouldBeEmpty();
         _book.Decide(1011, 1, 8).ShouldHaveSingleItem().ArrivalMs.ShouldBe(750);
@@ -42,6 +42,35 @@ public class SoloAnchorBookTests
         Arrive(3, 5, 800, 801, true);
 
         _book.Decide(900, 1, 3).Select(a => a.ArrivalMs).ShouldBe([749, 749, 800]);
+    }
+
+    [Fact]
+    public void ALateListenerAndASoundThatMovedChangeTheDecision()
+    {
+        _book.Start(0, _ => false);
+        Arrive(1, 0, 850, 850, reporter: 2);
+        _book.Decide(1101, 1, 8).ShouldHaveSingleItem().ArrivalMs.ShouldBe(850);
+
+        Arrive(1, 0, 740, 1110, listener: true);
+        _book.Decide(1111, 1, 8).ShouldHaveSingleItem().ArrivalMs.ShouldBe(740);
+
+        Arrive(1, 0, 1080, 5000, listener: true);
+        _book.Decide(5001, 1, 8).ShouldHaveSingleItem().ArrivalMs.ShouldBe(1080);
+        _book.Decide(5002, 1, 8).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void APerformerThatAsksAgainGetsTheSameAnchor()
+    {
+        _book.Start(0, _ => false);
+        _book.Expect(new SoloOpening { Entity = 1, StartMs = 0 });
+        Arrive(1, 0, 750, 751, listener: true);
+        var anchor = _book.Decide(752, 1, 8).ShouldHaveSingleItem();
+
+        _book.Expect(new SoloOpening { Entity = 1, StartMs = 8 });
+
+        _book.Decide(2500, 1, 8).ShouldHaveSingleItem().ShouldBe(anchor);
+        _book.Decide(2501, 1, 8).ShouldBeEmpty();
     }
 
     [Fact]
@@ -64,7 +93,7 @@ public class SoloAnchorBookTests
     public void WatchFindsTheFirstPacketAfterTheOpeningOnly()
     {
         var watch = new SoloArrivalWatch();
-        watch.Observe(1, 1200); // left over from the session before
+        watch.Observe(1, 200); // left over from the session before
         watch.Expect(new SoloOpening { Entity = 1, StartMs = 1000 });
         watch.Collect(1600, false).ShouldBeEmpty();
         watch.Observe(2, 1700);
@@ -75,5 +104,43 @@ public class SoloAnchorBookTests
         watch.Collect(2300, false).ShouldBeEmpty();
         watch.IsOpen(1, 2300).ShouldBeTrue();
         watch.IsOpen(1, 3300).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void WatchReportsAgainWhenAsked()
+    {
+        var watch = new SoloArrivalWatch();
+        var opening = new SoloOpening { Entity = 1, StartMs = 1000 };
+        watch.Expect(opening);
+        watch.Observe(1, 1780);
+        var arrival = watch.Collect(1800, true).ShouldHaveSingleItem();
+        watch.Observe(1, 2300);
+
+        watch.Expect(opening with { StartMs = 1010 });
+
+        watch.Collect(3100, true).ShouldHaveSingleItem().ShouldBe(arrival);
+    }
+
+    /// <summary>
+    /// A bard of a recorded song (2026-12-29), seconds. Its session opened at 156.6 with 0.2 s of the one before left to
+    /// play: the first notes sounded at 156.80 and 157.45, then nothing was left and the note of 157.94 sounded at 158.92.
+    /// </summary>
+    [Fact]
+    public void WatchFollowsASessionPutBehindAnotherAndThenRunDry()
+    {
+        double[] before = [151.303, 151.953, 152.386, 152.820, 153.270, 153.753, 154.253, 154.903, 155.353];
+        var watch = new SoloArrivalWatch();
+        foreach (var time in before)
+            watch.Observe(1, time * 1000);
+
+        watch.Expect(new SoloOpening { Entity = 1, StartMs = 155_700 });
+        watch.Observe(1, 156_603);
+        watch.Collect(156_610, true).ShouldHaveSingleItem().ArrivalMs.ShouldBe(155_803, 0.01); // sounds at 156.803
+
+        watch.Observe(1, 157_253);
+        watch.Collect(157_260, true).ShouldBeEmpty();
+
+        watch.Observe(1, 157_937);
+        watch.Collect(157_940, true).ShouldHaveSingleItem().ArrivalMs.ShouldBe(156_937, 0.01); // third packet at 158.937
     }
 }

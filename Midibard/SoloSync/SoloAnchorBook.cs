@@ -8,7 +8,7 @@ namespace MidiBard.SoloSync;
 /// Host side of the correction: gathers when each client got the first packet of every opened session and decides one
 /// arrival per session. A client that plays nothing hears what the audience hears, so its measure comes first; without
 /// one, the median of the performers is used. The server delivers at different instants to each client, so no value fits
-/// all of them.
+/// all of them. A session is decided again when its sound moved, or when a better report came late.
 /// </summary>
 internal sealed class SoloAnchorBook
 {
@@ -16,19 +16,28 @@ internal sealed class SoloAnchorBook
     private const double GatherMs = 250;
 
     /// <summary>Arrivals this close came in the same server batch: they are the same instant, so they round alike.</summary>
-    private const double SameBatchMs = 10;
+    public const double SameBatchMs = 10;
 
     /// <summary>Starts this close are the same session: they are about 3 s apart or more, and the clock of another computer moves a little.</summary>
-    private const double SameSessionMs = 100;
+    public const double SameSessionMs = 100;
 
     private sealed class Entry(uint entity, double startMs, double firstReportMs)
     {
         public uint Entity { get; } = entity;
         public double StartMs { get; } = startMs;
         public double FirstReportMs { get; } = firstReportMs;
-        public List<double> Listeners { get; } = [];
-        public List<double> Performers { get; } = [];
+
+        // The last report of each client
+        public Dictionary<uint, double> Listeners { get; } = [];
+        public Dictionary<uint, double> Performers { get; } = [];
+
         public double? Decided { get; set; }
+
+        /// <summary>What <see cref="Decided"/> was made from, before it was put together with its server batch.</summary>
+        public double ReportedMs { get; set; }
+
+        /// <summary>The performer did not get the anchor.</summary>
+        public bool SendAgain { get; set; }
     }
 
     // The latest session of each performer
@@ -66,24 +75,36 @@ internal sealed class SoloAnchorBook
             _entries[arrival.Entity] = entry = new Entry(arrival.Entity, arrival.StartMs, nowMs);
         }
 
-        (arrival.FromListener ? entry.Listeners : entry.Performers).Add(arrival.ArrivalMs);
+        (arrival.FromListener ? entry.Listeners : entry.Performers)[arrival.Reporter] = arrival.ArrivalMs;
     }
 
-    /// <summary>The sessions that can be decided now; each one is returned once.</summary>
+    /// <summary>A performer opened a session. When it was decided already, the performer asks for its anchor again.</summary>
+    public void Expect(SoloOpening opening)
+    {
+        if (_entries.TryGetValue(opening.Entity, out var entry) && Math.Abs(entry.StartMs - opening.StartMs) <= SameSessionMs)
+            entry.SendAgain = true;
+    }
+
+    /// <summary>The sessions that can be decided now, and those that changed or were asked for again.</summary>
     /// <param name="listeners">Clients in the session that play nothing.</param>
     /// <param name="performers">Clients that play.</param>
     public List<SoloAnchor> Decide(double nowMs, int listeners, int performers)
     {
         List<SoloAnchor> anchors = [];
-        foreach (var entry in _entries.Values.Where(e => e.Decided == null).OrderBy(e => e.StartMs))
+        foreach (var entry in _entries.Values.OrderBy(e => e.StartMs))
         {
             // Nobody gets its own packets
             var complete = listeners > 0 ? entry.Listeners.Count >= listeners : entry.Performers.Count >= performers - 1;
-            if (!complete && nowMs - entry.FirstReportMs < GatherMs)
+            if (entry.Decided == null && !complete && nowMs - entry.FirstReportMs < GatherMs)
                 continue;
 
-            var arrival = Median(entry.Listeners.Count > 0 ? entry.Listeners : entry.Performers);
-            if (_entries.Values.FirstOrDefault(e => e.Decided is { } d && Math.Abs(d - arrival) <= SameBatchMs) is { } mate)
+            var arrival = Median((entry.Listeners.Count > 0 ? entry.Listeners : entry.Performers).Values);
+            if (entry.Decided != null && !entry.SendAgain && Math.Abs(arrival - entry.ReportedMs) <= SameBatchMs)
+                continue;
+
+            entry.SendAgain = false;
+            entry.ReportedMs = arrival;
+            if (_entries.Values.FirstOrDefault(e => e != entry && e.Decided is { } d && Math.Abs(d - arrival) <= SameBatchMs) is { } mate)
                 arrival = mate.Decided!.Value;
             entry.Decided = arrival;
 
@@ -96,5 +117,5 @@ internal sealed class SoloAnchorBook
     }
 
     // A value that was measured: the average of two server batches would fit neither
-    private static double Median(List<double> values) => values.Order().ElementAt((values.Count - 1) / 2);
+    private static double Median(IReadOnlyCollection<double> values) => values.Order().ElementAt((values.Count - 1) / 2);
 }

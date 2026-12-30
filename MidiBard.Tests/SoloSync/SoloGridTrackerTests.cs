@@ -103,4 +103,31 @@ public class SoloGridTrackerTests
     [InlineData(10, 36, 24)]
     public void SlotPhaseDeltaFoldsToHalfSlot(int phase, int reference, int expected)
         => SoloGridTracker.SlotPhaseDelta(phase, reference).ShouldBe(expected);
+
+    [Fact]
+    public void ASessionOpenedRightAfterTheOneBeforeClosedIsANewOne()
+    {
+        var tracker = new SoloGridTracker();
+        for (var i = 0; i < 6; i++)
+            tracker.ObserveSend(10_000 + i * 500, isEmpty: i > 0);
+        var id = tracker.SessionId;
+
+        tracker.ObserveSend(13_160);
+
+        tracker.SessionId.ShouldBe(id + 1);
+        tracker.GetSessionStartMs(13_200).ShouldBe(12_660);
+    }
+
+    [Fact]
+    public void ALatePacketAfterAFewEmptyOnesIsTheSameSession()
+    {
+        var tracker = new SoloGridTracker();
+        for (var i = 0; i < 4; i++)
+            tracker.ObserveSend(10_000 + i * 500, isEmpty: i > 0);
+        var id = tracker.SessionId;
+
+        tracker.ObserveSend(12_160);
+
+        tracker.SessionId.ShouldBe(id);
+    }
 }

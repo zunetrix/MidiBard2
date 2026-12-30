@@ -1,61 +1,107 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace MidiBard.SoloSync;
 
 /// <summary>
-/// Finds the first packet of each session another performer opened. The performer says when it opened, so an old packet
-/// still on its way, or a late one in the middle of a session, can't be taken for the first.
+/// Follows when the sound of each performer's packets starts on this client, and reports it for every session they open.
+/// The performer says when it opened, so an old packet still on its way, or a late one in the middle of a session, can't
+/// be taken for the first.
+/// <para>
+/// The game plays the packets of a performer one after the other, 500 ms each. Only a packet that finds nothing left to
+/// play starts <see cref="BufferMs"/> after it arrived. A session opened right after another one closed is therefore put
+/// behind what is left of the old one and sounds too early, and one with little left to play can run dry and get late in
+/// the middle (measured on a whole song, 2026-12-29: 5,883 of 5,896 notes follow this).
+/// </para>
 /// </summary>
 internal sealed class SoloArrivalWatch
 {
+    /// <summary>From the arrival of a packet to its sound, when nothing is left to play.</summary>
+    public const double BufferMs = 1000;
+
     /// <summary>A first packet slower than this is not waited for (668 ms was the slowest seen).</summary>
     private const double MaxTravelMs = 1500;
 
     // Packets can be seen a little "before" they left: the start is averaged from sends up to a frame late
     private const double ToleranceMs = 20;
 
-    private const double KeepMs = 4000;
+    // Long enough to answer a performer that asks again
+    private const double KeepMs = 10_000;
     private const double OpenMs = 1000;
 
+    private sealed class Performer
+    {
+        public List<(long Number, double TimeMs, double SoundMs)> Packets { get; } = [];
+        public long Count { get; set; }
+        public double SoundEndMs { get; set; } = double.MinValue;
+
+        public SoloOpening? Opening { get; set; }
+        public long? FirstNumber { get; set; }
+        public double? ReportedMs { get; set; }
+    }
+
     private readonly object _gate = new();
-    private readonly List<(uint Source, double TimeMs)> _packets = [];
-    private readonly List<SoloOpening> _openings = [];
+    private readonly Dictionary<uint, Performer> _performers = [];
 
     /// <summary>A packet arrived. Called on the game's thread.</summary>
     public void Observe(uint source, double timeMs)
     {
         lock (_gate)
         {
-            _packets.RemoveAll(p => timeMs - p.TimeMs > KeepMs);
-            _packets.Add((source, timeMs));
+            var performer = Get(source);
+            var soundMs = timeMs > performer.SoundEndMs ? timeMs + BufferMs : performer.SoundEndMs;
+            performer.SoundEndMs = soundMs + SoloGridTracker.PacketPeriodMs;
+            performer.Packets.RemoveAll(p => timeMs - p.TimeMs > KeepMs);
+            performer.Packets.Add((performer.Count++, timeMs, soundMs));
         }
     }
 
+    /// <summary>A performer opened a session. When it says so again, it got no answer and its session is reported again.</summary>
     public void Expect(SoloOpening opening)
     {
         lock (_gate)
-            _openings.Add(opening);
+        {
+            var performer = Get(opening.Entity);
+            if (performer.Opening is { } known && Math.Abs(known.StartMs - opening.StartMs) <= SoloAnchorBook.SameSessionMs)
+            {
+                performer.ReportedMs = null;
+                return;
+            }
+
+            performer.Opening = opening;
+            performer.FirstNumber = null;
+            performer.ReportedMs = null;
+        }
     }
 
-    /// <summary>The openings whose first packet arrived; each one is returned once.</summary>
+    /// <summary>The sessions whose first packet arrived, and those whose sound moved since they were reported.</summary>
     public List<SoloArrival> Collect(double nowMs, bool isListener)
     {
         List<SoloArrival> arrivals = [];
         lock (_gate)
         {
-            foreach (var opening in _openings.ToList())
+            foreach (var performer in _performers.Values)
             {
-                var sentMs = opening.StartMs + SoloGridTracker.PacketPeriodMs;
-                var packets = _packets
-                    .Where(p => p.Source == opening.Entity && p.TimeMs >= sentMs - ToleranceMs && p.TimeMs <= sentMs + MaxTravelMs)
-                    .Select(p => p.TimeMs)
-                    .ToList();
+                if (performer.Opening is not { } opening || performer.Packets.Count == 0)
+                    continue;
 
-                if (packets.Count > 0)
-                    arrivals.Add(new SoloArrival { Entity = opening.Entity, StartMs = opening.StartMs, ArrivalMs = packets.Min(), FromListener = isListener });
-                if (packets.Count > 0 || nowMs > sentMs + MaxTravelMs)
-                    _openings.Remove(opening);
+                if (performer.FirstNumber == null)
+                {
+                    var sentMs = opening.StartMs + SoloGridTracker.PacketPeriodMs;
+                    var index = performer.Packets.FindIndex(p => p.TimeMs >= sentMs - ToleranceMs && p.TimeMs <= sentMs + MaxTravelMs);
+                    if (index < 0)
+                        continue;
+                    performer.FirstNumber = performer.Packets[index].Number;
+                }
+
+                var last = performer.Packets[^1];
+                var arrivalMs = last.SoundMs - (last.Number - performer.FirstNumber.Value) * SoloGridTracker.PacketPeriodMs - BufferMs;
+                if (performer.ReportedMs is { } reported && Math.Abs(reported - arrivalMs) <= SoloAnchorBook.SameBatchMs)
+                    continue;
+
+                performer.ReportedMs = arrivalMs;
+                arrivals.Add(new SoloArrival { Entity = opening.Entity, StartMs = opening.StartMs, ArrivalMs = arrivalMs, FromListener = isListener });
             }
         }
 
@@ -66,15 +112,19 @@ internal sealed class SoloArrivalWatch
     public bool IsOpen(uint source, double nowMs)
     {
         lock (_gate)
-            return _packets.Any(p => p.Source == source && nowMs - p.TimeMs < OpenMs);
+            return _performers.TryGetValue(source, out var performer) && performer.Packets.Any(p => nowMs - p.TimeMs < OpenMs);
     }
 
     public void Reset()
     {
         lock (_gate)
-        {
-            _packets.Clear();
-            _openings.Clear();
-        }
+            _performers.Clear();
+    }
+
+    private Performer Get(uint source)
+    {
+        if (!_performers.TryGetValue(source, out var performer))
+            _performers[source] = performer = new Performer();
+        return performer;
     }
 }

@@ -142,12 +142,20 @@ internal sealed record SoloOpening
     public double StartMs { get; init; }
 }
 
-/// <summary>When a client got the first packet of an opened session.</summary>
+/// <summary>When a client got the first packet of an opened session. Reported again when the sound of the session moves.</summary>
 internal sealed record SoloArrival
 {
     public uint Entity { get; init; }
     public double StartMs { get; init; }
+
+    /// <summary>
+    /// The arrival, or the one that fits its sound (<see cref="SoloArrivalWatch.BufferMs"/> later) when the packet was put
+    /// behind others.
+    /// </summary>
     public double ArrivalMs { get; init; }
+
+    /// <summary>The client that measured it.</summary>
+    public uint Reporter { get; init; }
 
     /// <summary>The client that measured it plays no track: it stands for the audience.</summary>
     public bool FromListener { get; init; }

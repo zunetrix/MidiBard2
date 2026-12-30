@@ -262,8 +262,8 @@ internal sealed unsafe class SoloSyncMonitor : IFrameworkTickable, IDisposable
         try
         {
             var now = SyncClock.NowMs;
-            Grid.ObserveSend((long)now);
-            AddPacket(now, SoloEventKind.Sent, _localEntityId, packet + SendNotesOffset);
+            var notes = AddPacket(now, SoloEventKind.Sent, _localEntityId, packet + SendNotesOffset);
+            Grid.ObserveSend((long)now, isEmpty: notes?.All(n => n == SoloPacket.Empty) == true);
         }
         catch (Exception e)
         {
@@ -289,18 +289,20 @@ internal sealed unsafe class SoloSyncMonitor : IFrameworkTickable, IDisposable
         return _receiveHook!.Original(sourceId, data);
     }
 
-    private void AddPacket(double now, SoloEventKind kind, uint source, nint notes)
+    private byte[]? AddPacket(double now, SoloEventKind kind, uint source, nint notes)
     {
         // SafeMemory: a wrong address after a game update gives no data instead of a crash
         if (!SafeMemory.ReadBytes(notes, SoloPacket.SlotCount * 2, out var bytes) || bytes == null)
-            return;
+            return null;
 
+        var slots = bytes[..SoloPacket.SlotCount];
         Add(new SoloEvent(now, kind)
         {
             Source = source,
-            Notes = bytes[..SoloPacket.SlotCount],
+            Notes = slots,
             Tones = bytes[SoloPacket.SlotCount..],
         });
+        return slots;
     }
 
     private SoundData* OnSound(

@@ -49,4 +49,5 @@ public enum IpcMessageType
     SoloSyncMessage,
     SoloSyncLink,
     SoloSyncSongSettings,
+    SoloSyncRecord,
 }

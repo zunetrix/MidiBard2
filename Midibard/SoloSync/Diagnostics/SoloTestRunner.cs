@@ -52,6 +52,7 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
     private readonly SoloAnchorTracker _anchors = new();
     private volatile Run? _run;
     private (string Folder, double AtMs)? _pendingReport;
+    private string? _recordFolder;
 
     private sealed class Run(SoloTestPlan plan, bool isStarter, bool plays)
     {
@@ -150,12 +151,53 @@ internal sealed class SoloTestRunner : IFrameworkTickable, IDisposable
         _monitor.Note(SoloEventKind.Delay, ms);
     }
 
-    /// <summary>Stops a recording made by hand and saves it.</summary>
+    /// <summary>Records what this client sees, or every local client, until <see cref="StopAndSave"/>.</summary>
+    public void Record(bool everyClient)
+    {
+        var folder = NewFolder();
+        if (!BeginRecord(folder) || !everyClient)
+            return;
+        IsRecordingAll = true;
+        _ipc.SoloRecord(folder);
+    }
+
+    /// <summary>This client started a recording on every local client.</summary>
+    public bool IsRecordingAll { get; private set; }
+
+    /// <summary>Another local client started (a folder) or stopped (empty) a recording on all of them.</summary>
+    public void ApplyRemoteRecord(string folder)
+    {
+        if (folder.Length == 0)
+            SaveRecord();
+        else if (!BeginRecord(folder))
+            DalamudApi.PluginLog.Warning("[SoloSync] recording ignored: a test or a recording is already running");
+    }
+
+    /// <summary>Stops a recording made by hand and saves it, one file per client in the same folder.</summary>
     public void StopAndSave()
     {
-        if (_run != null || _monitor.StopRecording() is not { } recording)
+        if (IsRecordingAll)
+            _ipc.SoloRecord("");
+        SaveRecord();
+    }
+
+    private bool BeginRecord(string folder)
+    {
+        if (_run != null || _monitor.IsRecording)
+            return false;
+        _recordFolder = folder;
+        _monitor.StartRecording();
+        return true;
+    }
+
+    private void SaveRecord()
+    {
+        IsRecordingAll = false;
+        if (_run != null || _recordFolder is not { } folder)
             return;
-        var folder = NewFolder();
+        _recordFolder = null;
+        if (_monitor.StopRecording() is not { } recording)
+            return;
         Save(recording, folder);
         ReportFolder = folder;
     }

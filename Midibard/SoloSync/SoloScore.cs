@@ -73,6 +73,15 @@ internal sealed class SoloScore
     /// <summary>End of the last note, in played time.</summary>
     public double DurationMs { get; }
 
+    /// <summary>The first note of these tracks from a position on; the position itself when there is none.</summary>
+    public double GetFirstNoteMs(IEnumerable<SoloTrack> tracks, double positionMs)
+        => tracks.Where(t => t.Cid != 0 && t.Instrument != 0 && t.Index >= 0 && t.Index < _chunks.Length)
+            .SelectMany(t => _chunks[t.Index].GetNotes())
+            .Select(n => PlayedMs(n.Time))
+            .Where(time => time >= positionMs)
+            .DefaultIfEmpty(positionMs)
+            .Min();
+
     /// <summary>What the performer with these tracks plays.</summary>
     /// <param name="part">Its tracks (<see cref="SoloSession.GetPart"/>).</param>
     /// <param name="getCompensation">Delay of a key of an instrument, in ms.</param>

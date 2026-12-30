@@ -123,7 +123,7 @@ public class SoloSyncSimulationTests
     private static List<Bard> Play(int seed, bool correct, SoloLeadInKind leadIn = SoloLeadInKind.Off, Func<int, List<SoloNote>>? notes = null, bool followSound = true)
     {
         var random = new Random(seed);
-        var bards = Enumerable.Range(0, 8).Select(i => new Bard((uint)i + 1, random, SoloLeadIn.Prepend(leadIn, (notes ?? Notes)(i), 0, 2, (_, _) => 0))).ToList();
+        var bards = Enumerable.Range(0, 8).Select(i => new Bard((uint)i + 1, random, SoloLeadIn.Prepend(leadIn, (notes ?? Notes)(i), 0, 0, 2, (_, _) => 0))).ToList();
         var book = new SoloAnchorBook();
         book.Start(SongStart, _ => false);
 

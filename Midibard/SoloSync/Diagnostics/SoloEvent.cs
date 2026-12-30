@@ -31,6 +31,8 @@ internal enum SoloEventKind
     Anchor,
     /// <summary>Solo Sync: the song started, stopped or changed.</summary>
     Session,
+    /// <summary>Solo Sync: this performer started or ended the change to the instrument <see cref="SoloEvent.Key"/> (0 = put away).</summary>
+    Instrument,
 }
 
 /// <summary>One observation, in <see cref="SyncClock"/> time of the client that made it.</summary>

@@ -37,6 +37,17 @@ public class SoloScoreTests
     }
 
     [Fact]
+    public void TheFirstNoteIsOfTheTracksSomeonePlays()
+    {
+        var score = new SoloScore(File(("Nobody", [(100, 100, 60)]), ("Piano", [(1500, 100, 60), (4000, 100, 60)])), new SoloSongSettings());
+        SoloTrack[] tracks = [new() { Index = 0, Instrument = Piano }, new() { Index = 1, Cid = 5, Instrument = Piano }];
+
+        score.GetFirstNoteMs(tracks, 0).ShouldBe(1500, 0.01);
+        score.GetFirstNoteMs(tracks, 2000).ShouldBe(4000, 0.01);
+        score.GetFirstNoteMs(tracks, 9000).ShouldBe(9000);
+    }
+
+    [Fact]
     public void SpeedChangesTimesAndLengths()
     {
         var note = Compile(File(("a", [(1000, 500, 60)])), new SoloSongSettings { Speed = 2 }).ShouldHaveSingleItem();

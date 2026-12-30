@@ -22,17 +22,21 @@ public class SoloSwitchPlannerTests
     public void AShortGapStartsTheChangeJustInTime()
     {
         // A long note is cut rather than losing one
-        var (played, switches) = Plan((0, 3000, Piano), (2000, 200, Harp));
+        var (played, switches) = Plan((0, 3000, Piano), (3000, 200, Harp));
 
         played.ShouldBe([0, 1]);
-        switches.ShouldBe([new SoloSwitch(500, Harp)]);
+        switches.ShouldBe([new SoloSwitch(SoloSwitchPlanner.HeardMs, Harp)]);
     }
+
+    [Fact]
+    public void WithRoomTheNextInstrumentIsReadyEarly()
+        => Plan((0, 200, Piano), (3300, 200, Harp)).Switches.ShouldBe([new SoloSwitch(3300 - 1500 - SoloSwitchPlanner.SpareMs, Harp)]);
 
     [Fact]
     public void WhenTheGapIsTooShortTheFewestNotesAreLost()
     {
-        // Harp enters 1 s after the piano: dropping one piano note is enough
-        Plan((0, 100, Piano), (300, 100, Piano), (1000, 100, Piano), (2050, 100, Harp), (2300, 100, Harp), (2600, 100, Harp))
+        // Dropping one piano note is enough
+        Plan((0, 100, Piano), (300, 100, Piano), (1000, 100, Piano), (3500, 100, Harp), (3700, 100, Harp), (3900, 100, Harp))
             .Played.ShouldBe([0, 1, 3, 4, 5]);
     }
 
@@ -65,7 +69,7 @@ public class SoloSwitchPlannerTests
         {
             var time = 0.0;
             var notes = Enumerable.Range(0, 11)
-                .Select(_ => (TimeMs: time += random.Next(0, 1200), LengthMs: 100.0, Instrument: (uint)random.Next(1, 4)))
+                .Select(_ => (TimeMs: time += random.Next(0, 2000), LengthMs: 100.0, Instrument: (uint)random.Next(1, 4)))
                 .ToArray();
 
             var played = SoloSwitchPlanner.Plan(notes, 1500).Played;
@@ -81,7 +85,7 @@ public class SoloSwitchPlannerTests
 
     private static bool IsPlayable((double TimeMs, double LengthMs, uint Instrument)[] notes, List<int> played)
         => played.Zip(played.Skip(1)).All(p => notes[p.First].Instrument == notes[p.Second].Instrument
-            || notes[p.Second].TimeMs - notes[p.First].TimeMs >= 1500 + SoloSwitchPlanner.MinRingMs);
+            || notes[p.Second].TimeMs - notes[p.First].TimeMs >= 1500 + SoloSwitchPlanner.HeardMs);
 
     [Fact]
     public void NoNotesNoPlan() => Plan().Played.ShouldBeEmpty();

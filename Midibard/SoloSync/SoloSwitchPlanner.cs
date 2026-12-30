@@ -15,14 +15,18 @@ internal readonly record struct SoloSwitch(double AtMs, uint Instrument);
 /// </summary>
 internal static class SoloSwitchPlanner
 {
-    /// <summary>A long note may be cut to this length when the change needs the time.</summary>
-    public const double MinRingMs = 250;
-
     /// <summary>
-    /// When there is room, the change waits this long after the last note: the others hear it almost 2 s later, and it is
-    /// not known whether putting the instrument away cuts what they did not hear yet.
+    /// The others hear a note almost 2 s after its key, and the game throws away what they did not hear yet when the
+    /// instrument is put away (measured: a note 1.25 s before it was heard, one 1.05 s before was not). A longer note is
+    /// cut when the change needs the time.
     /// </summary>
+    public const double HeardMs = 1450;
+
+    /// <summary>When there is room, the change waits this long after the end of the last note.</summary>
     public const double TailMs = 2000;
+
+    /// <summary>When there is room, the next instrument is ready this long before its first note.</summary>
+    public const double SpareMs = 300;
 
     /// <param name="notes">In time order.</param>
     /// <param name="switchMs">Time a change takes.</param>
@@ -41,7 +45,7 @@ internal static class SoloSwitchPlanner
 
         for (var i = 0; i < notes.Count; i++)
         {
-            for (; notes[reachable].TimeMs + MinRingMs + switchMs <= notes[i].TimeMs; reachable++)
+            for (; notes[reachable].TimeMs + HeardMs + switchMs <= notes[i].TimeMs; reachable++)
             {
                 var kindBefore = GetKind(notes[reachable].Instrument);
                 if (!bestEnd.TryGetValue(kindBefore, out var j) || best[reachable] >= best[j])
@@ -72,7 +76,9 @@ internal static class SoloSwitchPlanner
         {
             var (before, after) = (notes[played[i - 1]], notes[played[i]]);
             if (!CanShareInstrument(before.Instrument, after.Instrument))
-                switches.Add(new SoloSwitch(Math.Min(after.TimeMs - switchMs, before.TimeMs + before.LengthMs + TailMs), after.Instrument));
+                switches.Add(new SoloSwitch(
+                    Math.Max(before.TimeMs + HeardMs, Math.Min(after.TimeMs - switchMs - SpareMs, before.TimeMs + before.LengthMs + TailMs)),
+                    after.Instrument));
         }
 
         return (played, switches);

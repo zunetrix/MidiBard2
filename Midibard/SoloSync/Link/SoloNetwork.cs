@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 
 using Dalamud.Plugin.Services;
 
 using MidiBard.Ipc;
-using MidiBard.Playlist;
 
 using ZuneCommon.Peers;
 

@@ -82,6 +82,9 @@ internal sealed record SoloSession
     /// <summary>While playing: the lead-in of this start (<see cref="SoloSongSettings.LeadIn"/>, off after a seek).</summary>
     public SoloLeadInKind LeadIn { get; init; }
 
+    /// <summary>Where the lead-in ends: the first note from <see cref="PositionMs"/> on.</summary>
+    public double LeadInEndMs { get; init; }
+
     /// <summary>
     /// The song was stopped and the bards put their instruments away, until it plays or is prepared again. Another number
     /// at each stop, so each one does it once; 0 = they hold them.

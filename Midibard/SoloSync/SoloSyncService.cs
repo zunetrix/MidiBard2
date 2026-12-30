@@ -12,7 +12,6 @@ using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
 using MidiBard.LiveInput;
 using MidiBard.Managers;
-using MidiBard.Playlist;
 using MidiBard.SoloSync.Diagnostics;
 using MidiBard.SoloSync.Link;
 using MidiBard.Structs;
@@ -294,10 +293,13 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     private void PlayFrom(double positionMs, SoloLeadInKind leadIn)
     {
         var now = SyncClock.NowMs;
-        var timeZero = _anchors.Start(now + LeadMs + (_network.HasRemotes ? RemoteLeadMs : 0) + (_session!.PutAwayId != 0 ? EquipLeadMs : 0) + SoloLeadIn.GetDurationMs(leadIn) - positionMs, entity => entity == _monitor.LocalEntityId
+        var leadInEnd = Score?.GetFirstNoteMs(_session!.Tracks, positionMs) ?? positionMs;
+        // A silence at the start already has room for the lead-in
+        var leadInWait = Math.Max(0, SoloLeadIn.GetDurationMs(leadIn) - (leadInEnd - positionMs));
+        var timeZero = _anchors.Start(now + LeadMs + (_network.HasRemotes ? RemoteLeadMs : 0) + (_session!.PutAwayId != 0 ? EquipLeadMs : 0) + leadInWait - positionMs, entity => entity == _monitor.LocalEntityId
             ? _monitor.Grid.GetSessionStartMs(now) != null
             : _watch.IsOpen(entity, now));
-        Publish(_session! with { State = SoloPlayState.Playing, PositionMs = positionMs, TimeZeroMs = timeZero, LeadIn = leadIn, PutAwayId = 0 });
+        Publish(_session! with { State = SoloPlayState.Playing, PositionMs = positionMs, TimeZeroMs = timeZero, LeadIn = leadIn, LeadInEndMs = leadInEnd, PutAwayId = 0 });
     }
 
     private void Publish(SoloSession session)
@@ -581,9 +583,9 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
             preparation.Started = true;
             var position = GetPartPosition(session, now);
             // Who joins in later must not play the lead-in over the song
-            var inTime = now < session.TimeZeroMs + session.PositionMs - SoloLeadIn.GetDurationMs(session.LeadIn);
+            var inTime = now < session.TimeZeroMs + session.LeadInEndMs - SoloLeadIn.GetDurationMs(session.LeadIn);
             _player.Start(
-                SoloLeadIn.Prepend(inTime ? session.LeadIn : SoloLeadInKind.Off, part.Notes, position, part.InstrumentAt(position),
+                SoloLeadIn.Prepend(inTime ? session.LeadIn : SoloLeadInKind.Off, part.Notes, position, session.LeadInEndMs, part.InstrumentAt(position),
                     (instrument, key) => session.Settings.Compensate ? _timing.GetCompensation((int)instrument, key) : 0),
                 session.TimeZeroMs);
         }
@@ -606,7 +608,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         if (_preparation is not { Problem: null, Part: { } part } preparation || GetBusyReason() != null)
             return;
 
-        var instrument = part.InstrumentAt(GetPartPosition(session, now));
+        var instrument = part.InstrumentAt(GetInstrumentPosition(session, now));
         if (instrument == 0 || IsEquipped(instrument))
             return;
 
@@ -636,6 +638,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     private async Task SwitchAsync(uint instrument)
     {
         var start = SyncClock.NowMs;
+        _monitor.Note(SoloEventKind.Instrument, (int)instrument, "start");
         try
         {
             await _instruments.SwitchToAsync(instrument);
@@ -649,6 +652,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         finally
         {
             _switching = false;
+            _monitor.Note(SoloEventKind.Instrument, (int)instrument, Text($"end took={SyncClock.NowMs - start:0}"));
         }
     }
 
@@ -657,6 +661,19 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         => session.State == SoloPlayState.Playing
             ? Math.Max(session.PositionMs, now - session.TimeZeroMs - SoloTiming.GetShift(session.TimeZeroMs, GetAlignment(session, now)))
             : session.PositionMs;
+
+    /// <summary>
+    /// Where the instrument changes of this client are. A change ends the send session, and the first note after it is
+    /// played without a correction: a session that needs late keys must not make its last change late too.
+    /// </summary>
+    private double GetInstrumentPosition(SoloSession session, double now)
+    {
+        if (session.State != SoloPlayState.Playing)
+            return session.PositionMs;
+        var alignment = GetAlignment(session, now);
+        var shift = Math.Min(SoloTiming.GetShift(session.TimeZeroMs, alignment), SoloTiming.GetShift(session.TimeZeroMs, new SoloAlignment(alignment.Enabled)));
+        return Math.Max(session.PositionMs, now - session.TimeZeroMs - shift);
+    }
 
     // This client's keys opened a send session: the others have to look for its first packet
     private void ReportOpening(SoloSession session)
@@ -743,7 +760,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
             return status with { State = SoloBardState.Loading };
         status = status with { Unplayable = part.Unplayable, Switches = part.Switches.Count };
         var now = SyncClock.NowMs;
-        var instrument = part.InstrumentAt(GetPartPosition(session, now));
+        var instrument = part.InstrumentAt(GetInstrumentPosition(session, now));
         if (instrument == 0)
             return status with { State = SoloBardState.Ready };
         if (GetBusyReason() is { } busy)

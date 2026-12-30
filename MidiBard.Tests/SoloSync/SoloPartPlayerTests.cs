@@ -46,7 +46,7 @@ public class SoloPartPlayerTests
     [Fact]
     public void StartsInTheMiddleWithoutCountingTheEarlierNotes()
     {
-        _player.Start(SoloLeadIn.Prepend(SoloLeadInKind.Off, [Note(0, 100, 1), Note(500, 100, 2)], 300, 2, (_, _) => 0), 1000);
+        _player.Start(SoloLeadIn.Prepend(SoloLeadInKind.Off, [Note(0, 100, 1), Note(500, 100, 2)], 300, 300, 2, (_, _) => 0), 1000);
         Run(1300, 2000);
 
         _output.Events.Where(e => e.Down).Select(e => e.Key).ShouldBe([2]);
@@ -58,13 +58,22 @@ public class SoloPartPlayerTests
     [InlineData((int)SoloLeadInKind.Riff)]
     public void LeadInComesBeforeThePositionAndKeepsTheSessionOpen(int kind)
     {
-        var notes = SoloLeadIn.Prepend((SoloLeadInKind)kind, [Note(0, 100, 1), Note(9900, 100, 2), Note(10_000, 100, 3)], 10_000, 24, (_, _) => 70);
+        var notes = SoloLeadIn.Prepend((SoloLeadInKind)kind, [Note(0, 100, 1), Note(9900, 100, 2), Note(10_000, 100, 3)], 10_000, 10_000, 24, (_, _) => 70);
 
         notes[0].TimeMs.ShouldBe(10_070 - SoloLeadIn.GetDurationMs((SoloLeadInKind)kind));
         notes[0].Instrument.ShouldBe(24u);
         notes[^1].Key.ShouldBe(3);
         notes.ShouldNotContain(n => n.Key == 1 || n.Key == 2);
         notes.Zip(notes.Skip(1)).ShouldAllBe(p => p.Second.TimeMs - p.First.TimeMs > 0 && p.Second.TimeMs - p.First.TimeMs < 2500);
+    }
+
+    /// <summary>A song that starts with 1.5 s of silence: 2 s before position 0 the sessions closed again before the first note.</summary>
+    [Fact]
+    public void LeadInWaitsForTheFirstNoteOfASongThatStartsSilent()
+    {
+        var notes = SoloLeadIn.Prepend(SoloLeadInKind.SingleNote, [Note(1500, 100, 1)], 0, 1500, 2, (_, _) => 0);
+
+        notes.Select(n => n.TimeMs).ShouldBe([-500, 1500]);
     }
 
     [Fact]

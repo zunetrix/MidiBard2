@@ -79,7 +79,7 @@ internal sealed unsafe class SoloSyncMonitor : IFrameworkTickable, IDisposable
     /// <summary>Why something is not observed, or null.</summary>
     public string? Problem { get; private set; }
 
-    /// <summary>Shows the events in the debug window, without recording.</summary>
+    /// <summary>Keeps the last events for the debug window; turning it off leaves the ones already there.</summary>
     public bool Observing
     {
         get => _observing;
@@ -337,7 +337,8 @@ internal sealed unsafe class SoloSyncMonitor : IFrameworkTickable, IDisposable
             if (_recording is { Count: < MaxRecordedEvents })
                 _recording.Add(e);
 
-            if (!live)
+            // a session or a recording also runs the hooks: the list is only for Show events
+            if (!live || !_observing)
                 return;
             _live.Enqueue(e);
             if (_live.Count > MaxLiveEvents)

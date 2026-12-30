@@ -132,7 +132,6 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
         ShowNoteLabel = true,
         ShowLeftPanel = false,
         ShowSeconds = true,
-        PanMode = false, // the editor uses mouse tools (MidiEditorWindow.Tools.cs)
         NoteValueGrid = true, // "1/16" is a sixteenth note in any time signature
         BeatDivision = BeatSubdivision.Sixteenth,
     };
@@ -507,8 +506,8 @@ internal partial class MidiEditorWindow : ThemedWindow, IDisposable
         {
             _lastFocusedTrackIndex = index;
             LoadFocusedTrackEvents();
-            if (_pitchViewMode == EditorPitchViewMode.FitPlayableRange)
-                _pitchFitRequested = true;
+            if (_pitchFit.Mode == PianoRollPitchMode.FitPlayableRange)
+                _pitchFit.Request(PianoRollPitchMode.FitPlayableRange);
         }
     }
 

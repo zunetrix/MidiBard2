@@ -16,19 +16,6 @@ namespace MidiBard;
 
 internal partial class MidiEditorWindow
 {
-    private static readonly (BeatSubdivision Division, string Label)[] GridOptions =
-    [
-        (BeatSubdivision.Bars, "Bar"),
-        (BeatSubdivision.Beat, "Beat"),
-        (BeatSubdivision.Half, "1/2 note"),
-        (BeatSubdivision.Quarter, "1/4 note"),
-        (BeatSubdivision.Eighth, "1/8 note"),
-        (BeatSubdivision.Sixteenth, "1/16 note"),
-        (BeatSubdivision.ThirtySecond, "1/32 note"),
-        (BeatSubdivision.SixtyFourth, "1/64 note"),
-        (BeatSubdivision.OneTwentyEighth, "1/128 note"),
-    ];
-
     /// <summary>
     /// One bar for the whole editor: open/close/save, undo/redo, transport, position, tempo and meter at the
     /// playhead, grid and snap, and the mouse tools. The other file actions live in the File menu.
@@ -133,21 +120,7 @@ internal partial class MidiEditorWindow
         ImGui.TextUnformatted("Grid");
         ImGui.SameLine();
 
-        var current = Array.FindIndex(GridOptions, o => o.Division == _previewState.BeatDivision);
-        var preview = current >= 0 ? GridOptions[current].Label : "?";
-        ImGui.SetNextItemWidth(ImGui.CalcTextSize("1/128 note").X + ImGui.GetFrameHeight() + ImGui.GetStyle().FramePadding.X * 2f);
-        using (var combo = ImRaii.Combo("##gridDivision", preview))
-        {
-            if (combo)
-            {
-                foreach (var (division, label) in GridOptions)
-                {
-                    if (ImGui.Selectable(label, _previewState.BeatDivision == division))
-                        _previewState.BeatDivision = division;
-                }
-            }
-        }
-        ImUi.ToolTip(MidiEditorOperationHelp.GridDivision);
+        PianoRollCanvas.GridCombo(_previewState, MidiEditorOperationHelp.GridDivision);
 
         ImGui.SameLine();
         bool snapActive = _previewState.SnapToGrid;

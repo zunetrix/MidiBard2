@@ -280,43 +280,6 @@ internal partial class MidiEditorWindow
         ApplyEditorCommandRefreshHints();
     }
 
-    // ==================== Wheel ====================
-
-    /// <summary>
-    /// Wheel scrolls the pitch, Shift+wheel scrolls the time, Ctrl+wheel zooms the time and Alt+wheel zooms the
-    /// pitch, around the mouse.
-    /// </summary>
-    private void HandleCanvasWheel(PianoRenderContext ctx, ImGuiIOPtr io)
-    {
-        var wheel = io.MouseWheel;
-        var mouse = io.MousePos;
-
-        if (io.KeyCtrl)
-        {
-            var mouseTime = ctx.ScreenXToTime(mouse.X);
-            var newPps = Math.Clamp(_previewState.TimePixelsPerSecond * MathF.Pow(1.15f, wheel), 5f, 700f);
-            _previewState.TimePixelsPerSecond = newPps;
-            SetPreviewCameraTime(mouseTime - (mouse.X - ctx.X) / newPps);
-        }
-        else if (io.KeyAlt)
-        {
-            var mouseNote = ctx.View.TopNote - (mouse.Y - ctx.Y) / ctx.View.NoteHeight;
-            var newHeight = Math.Clamp(_previewState.NoteMinHeight * MathF.Pow(1.1f, wheel), 4f, 200f);
-            _previewState.NoteMinHeight = newHeight;
-            _previewState.CameraTopNote = mouseNote + (mouse.Y - ctx.Y) / newHeight;
-            ClampPreviewCamera(ctx);
-        }
-        else if (io.KeyShift)
-        {
-            SetPreviewCameraTime(_previewState.CameraTime - wheel * ctx.Width / ctx.View.PixelsPerSecond * 0.1);
-        }
-        else
-        {
-            _previewState.CameraTopNote += wheel * 3f;
-            ClampPreviewCamera(ctx);
-        }
-    }
-
     // ==================== Tool menus and shortcuts ====================
 
     private void DrawToolSelectors()
@@ -421,7 +384,7 @@ internal partial class MidiEditorWindow
         else if (_keys.Pressed(EditorKeys.T))
             ImGui.OpenPopup("##ToolQuickMenu");
         else if (_keys.Pressed(EditorKeys.Home))
-            RequestPitchFit(EditorPitchViewMode.FitPlayableRange);
+            _pitchFit.Request(PianoRollPitchMode.FitPlayableRange);
         else
         {
             for (var i = 0; i < MidiEditorToolMapping.LeftTools.Length; i++)

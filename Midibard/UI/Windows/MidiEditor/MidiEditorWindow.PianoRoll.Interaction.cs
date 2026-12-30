@@ -145,9 +145,7 @@ internal partial class MidiEditorWindow
         if (isActive && ImGui.IsMouseDown(ImGuiMouseButton.Middle))
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            _previewState.CameraTime -= io.MouseDelta.X / ctx.View.PixelsPerSecond;
-            _previewState.CameraTopNote += (_previewState.InvertVerticalDrag ? 1 : -1) * io.MouseDelta.Y / ctx.View.NoteHeight;
-            ClampPreviewCamera(ctx);
+            PianoRollCanvas.Pan(ctx, _previewState, io.MouseDelta, _previewMaxTime);
         }
 
         switch (_editorDragMode)
@@ -209,9 +207,7 @@ internal partial class MidiEditorWindow
                 if (dragDown && isActive)
                 {
                     ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                    _previewState.CameraTime -= io.MouseDelta.X / ctx.View.PixelsPerSecond;
-                    _previewState.CameraTopNote += (_previewState.InvertVerticalDrag ? 1 : -1) * io.MouseDelta.Y / ctx.View.NoteHeight;
-                    ClampPreviewCamera(ctx);
+                    PianoRollCanvas.Pan(ctx, _previewState, io.MouseDelta, _previewMaxTime);
                 }
                 else
                 {
@@ -336,15 +332,7 @@ internal partial class MidiEditorWindow
                 break;
         }
 
-        if (isHovered && io.MouseWheel != 0) HandleCanvasWheel(ctx, io);
-    }
-
-    // Camera helpers
-    private void ClampPreviewCamera(PianoRenderContext ctx)
-    {
-        float visibleNotes = ctx.Height / ctx.View.NoteHeight;
-        _previewState.CameraTopNote = Math.Clamp(_previewState.CameraTopNote, Math.Min(visibleNotes, 127f), 127f);
-        _previewState.CameraTime = Math.Clamp(_previewState.CameraTime, 0, _previewMaxTime);
+        if (isHovered && io.MouseWheel != 0) PianoRollCanvas.HandleWheel(ctx, _previewState, io, _previewMaxTime);
     }
 
     // Note mutations

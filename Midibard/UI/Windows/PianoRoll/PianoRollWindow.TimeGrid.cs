@@ -10,16 +10,14 @@ namespace MidiBard;
 
 internal partial class PianoRollWindow
 {
-    // Time grid line cache. Every input of RebuildGridLineCache must be part of the key.
-    private TimeGridCacheKey? _gridCacheKey;
-    private IReadOnlyList<TimeGridLine> _cachedGridLines = Array.Empty<TimeGridLine>();
+    // Time grid lines of each view (this window, the MIDI editor). Every input of BuildGridLines must be part of the key.
+    private readonly Dictionary<PianoRollState, (TimeGridCacheKey Key, List<TimeGridLine> Lines)> _gridCaches = [];
 
     private readonly record struct TimeGridCacheKey(
         TempoMap TempoMap,
         double StartTime,
         double EndTime,
         float PixelsPerSecond,
-        float RollX,
         BeatSubdivision BeatDivision,
         bool NoteValueGrid,
         bool ShowSeconds)
@@ -29,7 +27,6 @@ internal partial class PianoRollWindow
             && Math.Abs(StartTime - other.StartTime) <= 0.001
             && Math.Abs(EndTime - other.EndTime) <= 0.001
             && Math.Abs(PixelsPerSecond - other.PixelsPerSecond) <= 0.01f
-            && Math.Abs(RollX - other.RollX) <= 0.5f
             && BeatDivision == other.BeatDivision
             && NoteValueGrid == other.NoteValueGrid
             && ShowSeconds == other.ShowSeconds;
@@ -81,20 +78,16 @@ internal partial class PianoRollWindow
             view.StartTime,
             view.EndTime,
             view.PixelsPerSecond,
-            ctx.RollX,
             state.BeatDivision,
             state.NoteValueGrid,
             state.ShowSeconds);
-        if (_gridCacheKey is not { } cached || !cached.Matches(key))
-        {
-            RebuildGridLineCache(ctx, tempoMap, state);
-            _gridCacheKey = key;
-        }
+        if (!_gridCaches.TryGetValue(state, out var cache) || !cache.Key.Matches(key))
+            _gridCaches[state] = cache = (key, BuildGridLines(ctx, tempoMap, state));
 
-        DrawCachedGridLines(ctx, state);
+        DrawGridLines(ctx, state, cache.Lines);
     }
 
-    private void RebuildGridLineCache(PianoRenderContext ctx, TempoMap tempoMap, PianoRollState state)
+    private static List<TimeGridLine> BuildGridLines(PianoRenderContext ctx, TempoMap tempoMap, PianoRollState state)
     {
         var lines = new List<TimeGridLine>();
         double viewStart = ctx.View.StartTime;
@@ -185,15 +178,15 @@ internal partial class PianoRollWindow
             }
         }
 
-        _cachedGridLines = lines;
+        return lines;
     }
 
-    private void DrawCachedGridLines(PianoRenderContext ctx, PianoRollState state)
+    private static void DrawGridLines(PianoRenderContext ctx, PianoRollState state, List<TimeGridLine> lines)
     {
         uint beatColor = state.GridLineColorU32;
         uint subColor = state.GridSubColorU32;
 
-        foreach (var line in _cachedGridLines)
+        foreach (var line in lines)
         {
             float x = ctx.GetTimeX(line.TimeSeconds);
 

@@ -31,108 +31,51 @@ internal partial class PianoRollWindow
         }
     }
 
-    internal void DrawNotes(PianoRenderContext ctx, TrackDisplayState[] tracks, PianoRollState state)
+    /// <summary>The visible tracks; while one is focused, it is drawn over the others as ghost notes.</summary>
+    private void DrawNotes(PianoRenderContext ctx)
     {
-        if (tracks is not { Length: > 0 })
-            return;
-
-        if (state.ShowNoteLabel)
-            EnsureNoteLabelSizes();
-
-        uint noteBorderColor = state.NoteBorderColorU32;
-        uint noteLabelColor = state.NoteLabelColorU32;
-
-        foreach (var track in tracks)
+        PrepareNoteLabels(State);
+        foreach (var track in State.Tracks)
         {
-            if (!track.Visible)
+            if (track.Visible && !IsShownInFront(track))
+                DrawGhostNotes(ctx, track, (track.AutoColorU32 & 0x00FFFFFFu) | 0x55000000u);
+        }
+        foreach (var track in State.Tracks)
+        {
+            if (IsShownInFront(track))
+                DrawTrackNotes(ctx, track);
+        }
+    }
+
+    private void DrawTrackNotes(PianoRenderContext ctx, TrackDisplayState track)
+    {
+        var notes = track.Notes;
+        // Step back 200 notes to catch long notes that started before the viewport.
+        int lastIdx = BinarySearchNoteUpper(notes, ctx.View.EndTime);
+        int firstIdx = Math.Max(0, BinarySearchNoteLower(notes, ctx.View.StartTime) - 200);
+
+        for (int ni = firstIdx; ni < lastIdx; ni++)
+        {
+            var (start, end, noteNum) = notes[ni];
+            if (end < ctx.View.StartTime) continue;
+
+            int displayNote = track.GetDisplayNote(noteNum);
+            if (!ctx.IsNoteVisible(start, end, displayNote))
                 continue;
 
-            uint noteColorU32 = track.AutoColorU32;
+            Vector2 min = ctx.NoteRectMin(start, displayNote);
+            Vector2 max = ctx.NoteRectMax(end, displayNote);
+            if (max.X - min.X < 2f) max.X = min.X + 2f;
+            max.Y -= 2f;
 
-            var notes = track.Notes;
-            if (notes.Length == 0) continue;
-
-            // Binary search: skip notes that start after the viewport end (notes sorted by start)
-            int lastIdx = BinarySearchNoteUpper(notes, ctx.View.EndTime);
-
-            // Binary search: jump to the first note that could be visible.
-            // Step back 200 notes to catch long notes that started before the viewport.
-            int firstIdx = BinarySearchNoteLower(notes, ctx.View.StartTime);
-            firstIdx = Math.Max(0, firstIdx - 200);
-
-            // Collect visible note rects for this track.
-            // Two-pass batching: collect + batch-draw note bodies via PrimReserve/PrimRect,
-            // then draw borders and labels in a second pass (fewer P/Invoke calls).
-            _batchNoteRects.Clear();
-            for (int ni = firstIdx; ni < lastIdx; ni++)
-            {
-                var (start, end, noteNum) = notes[ni];
-
-                // Skip notes that ended before the viewport - cheaper than full IsNoteVisible
-                if (end < ctx.View.StartTime) continue;
-
-                var transpose = track.UseTrackNameTranspose
-                    ? track.TrackInfo.TransposeFromTrackName
-                    : 0;
-                int displayNote = TrackInfo.TranslateNoteNumber(
-                    noteNum,
-                    transpose,
-                    track.UseAutoAdapt) + 48;
-
-                if (!ctx.IsNoteVisible(start, end, displayNote))
-                    continue;
-
-                Vector2 min = ctx.NoteRectMin(start, displayNote);
-                Vector2 max = ctx.NoteRectMax(end, displayNote);
-
-                float noteWidth = max.X - min.X;
-                if (noteWidth < 2f) max.X = min.X + 2f;
-                max.Y -= 2f;
-
-                _batchNoteRects.Add((min, max, displayNote));
-            }
-
-            int batchCount = _batchNoteRects.Count;
-            if (batchCount == 0) continue;
-
-            // Draw each note's body, border, and label in per-note sequence so a later
-            // overlapping note's body covers the earlier note's label (pre-batch behavior).
-            // PrimReserve + PrimRect per note instead of AddRectFilled to avoid rounding
-            // vertex overhead; PrimReserve is ~3× cheaper than AddRectFilled.
-            var dl = ctx.DrawList;
-            for (int i = 0; i < batchCount; i++)
-            {
-                var (min, max, displayNote) = _batchNoteRects[i];
-                float noteWidth = max.X - min.X;
-
-                // Body
-                dl.PrimReserve(6, 4);
-                dl.PrimRect(min, max, noteColorU32);
-
-                // Border (drawn as 4 thin filled rects at the edges)
-                if (state.ShowNoteBorder && noteWidth >= 3f)
-                {
-                    dl.PrimReserve(24, 16);
-                    dl.PrimRect(new Vector2(min.X, min.Y), new Vector2(max.X, min.Y + 1f), noteBorderColor);
-                    dl.PrimRect(new Vector2(min.X, max.Y - 1f), new Vector2(max.X, max.Y), noteBorderColor);
-                    dl.PrimRect(new Vector2(min.X, min.Y), new Vector2(min.X + 1f, max.Y), noteBorderColor);
-                    dl.PrimRect(new Vector2(max.X - 1f, min.Y), new Vector2(max.X, max.Y), noteBorderColor);
-                }
-
-                // Label (AddText requires font atlas state)
-                if (state.ShowNoteLabel)
-                {
-                    float noteHeight = max.Y - min.Y;
-                    if (noteHeight > 15f && noteWidth > NoteLabelSizes[displayNote].X + 4f)
-                        dl.AddText(new Vector2(min.X + 2f, min.Y + 1f), noteLabelColor, NoteLabels[displayNote]);
-                }
-            }
+            var outOfRange = State.ShowC3C6Range && !PianoRollCanvas.IsPlayable(displayNote);
+            DrawSingleNote(ctx, min, max, displayNote, track.AutoColorU32, State, outOfRange ? PianoRollCanvas.OutOfRangeOutlineU32 : 0u);
         }
     }
 
     /// <summary>
     /// Draws one track dimmed, in one color, without borders or labels (the editor's ghost notes). Uses the same
-    /// binary search as <see cref="DrawNotes"/>, so only the notes in view cost anything.
+    /// binary search as <see cref="DrawTrackNotes"/>, so only the notes in view cost anything.
     /// </summary>
     internal void DrawGhostNotes(PianoRenderContext ctx, TrackDisplayState track, uint color)
     {
@@ -142,7 +85,6 @@ internal partial class PianoRollWindow
 
         int lastIdx = BinarySearchNoteUpper(notes, ctx.View.EndTime);
         int firstIdx = Math.Max(0, BinarySearchNoteLower(notes, ctx.View.StartTime) - 200);
-        var transpose = track.UseTrackNameTranspose ? track.TrackInfo.TransposeFromTrackName : 0;
         var dl = ctx.DrawList;
 
         for (int ni = firstIdx; ni < lastIdx; ni++)
@@ -150,7 +92,7 @@ internal partial class PianoRollWindow
             var (start, end, noteNum) = notes[ni];
             if (end < ctx.View.StartTime) continue;
 
-            int displayNote = TrackInfo.TranslateNoteNumber(noteNum, transpose, track.UseAutoAdapt) + 48;
+            int displayNote = track.GetDisplayNote(noteNum);
             if (!ctx.IsNoteVisible(start, end, displayNote))
                 continue;
 

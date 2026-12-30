@@ -11,9 +11,6 @@ namespace MidiBard;
 
 internal partial class MidiEditorWindow
 {
-    private const uint TempoMarkerColor = 0xFFE0A030; // warm amber
-    private const uint TimeSigMarkerColor = 0xFF30A0E0; // cool blue
-
     private void DrawTempoMarkers(PianoRenderContext ctx)
     {
         if (_file == null || _previewTempoMap == null) return;
@@ -21,36 +18,8 @@ internal partial class MidiEditorWindow
         if (!ReferenceEquals(_tempoMarkerCacheFile, _file) || _tempoMarkerCacheVersion != _file.Version)
             RebuildTempoMarkerCache();
 
-        if (_tempoMarkers.Count == 0) return;
-
-        double viewStart = ctx.View.StartTime;
-        double viewEnd = ctx.View.EndTime;
-
         foreach (var marker in _tempoMarkers)
-        {
-            double timeSec = marker.TimeSeconds;
-            if (timeSec < viewStart - 1.0 || timeSec > viewEnd + 1.0) continue;
-
-            float x = ctx.GetTimeX(timeSec);
-            if (x < ctx.X - 1 || x > ctx.X + ctx.Width + 1) continue;
-
-            float drawX = Math.Max(x, ctx.X);
-
-            ctx.DrawList.AddLine(
-                new Vector2(drawX, ctx.Y),
-                new Vector2(drawX, ctx.Y + ctx.Height),
-                TempoMarkerColor,
-                2f);
-
-            var label = $"{marker.Bpm} BPM";
-            var labelSize = ImGui.CalcTextSize(label);
-            var labelPos = new Vector2(drawX + 3f, ctx.Y + 2f);
-            ctx.DrawList.AddRectFilled(
-                labelPos - new Vector2(1f, 1f),
-                labelPos + labelSize + new Vector2(2f, 1f),
-                0xA0000000);
-            ctx.DrawList.AddText(labelPos, TempoMarkerColor, label);
-        }
+            PianoRollCanvas.DrawLabeledTimeLine(ctx, marker.TimeSeconds, $"{marker.Bpm} BPM", PianoRollCanvas.TempoMarkerColor);
     }
 
     private void DrawTimeSignatureMarkers(PianoRenderContext ctx)
@@ -60,36 +29,8 @@ internal partial class MidiEditorWindow
         if (!ReferenceEquals(_timeSigMarkerCacheFile, _file) || _timeSigMarkerCacheVersion != _file.Version)
             RebuildTimeSigMarkerCache();
 
-        if (_timeSigMarkers.Count == 0) return;
-
-        double viewStart = ctx.View.StartTime;
-        double viewEnd = ctx.View.EndTime;
-
         foreach (var marker in _timeSigMarkers)
-        {
-            double timeSec = marker.TimeSeconds;
-            if (timeSec < viewStart - 1.0 || timeSec > viewEnd + 1.0) continue;
-
-            float x = ctx.GetTimeX(timeSec);
-            if (x < ctx.X - 1 || x > ctx.X + ctx.Width + 1) continue;
-
-            float drawX = Math.Max(x, ctx.X);
-
-            ctx.DrawList.AddLine(
-                new Vector2(drawX, ctx.Y),
-                new Vector2(drawX, ctx.Y + ctx.Height),
-                TimeSigMarkerColor,
-                2f);
-
-            var label = $"{marker.Numerator}/{marker.Denominator}";
-            var labelSize = ImGui.CalcTextSize(label);
-            var labelPos = new Vector2(drawX + 3f, ctx.Y + 2f + ImGui.CalcTextSize(" ").Y);
-            ctx.DrawList.AddRectFilled(
-                labelPos - new Vector2(1f, 1f),
-                labelPos + labelSize + new Vector2(2f, 1f),
-                0xA0000000);
-            ctx.DrawList.AddText(labelPos, TimeSigMarkerColor, label);
-        }
+            PianoRollCanvas.DrawLabeledTimeLine(ctx, marker.TimeSeconds, $"{marker.Numerator}/{marker.Denominator}", PianoRollCanvas.TimeSigMarkerColor, row: 1);
     }
 
     private void RebuildTempoMarkerCache()

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Numerics;
 
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Utility;
 
 using Melanchall.DryWetMidi.Common;
 using Melanchall.DryWetMidi.Core;
@@ -27,11 +26,7 @@ internal partial class MidiEditorWindow
         _pcIconsToRender.Clear();
         const float markerAlpha = 0.55f;
         const uint markerAlphaU32 = (uint)(0.55f * 255f + 0.5f) << 24;
-        float iconSize = _previewState.NoteMinHeight * 2f;
-        iconSize = Math.Clamp(iconSize, 14f, 32f) * ImGuiHelpers.GlobalScale;
-
-        double viewStart = ctx.View.StartTime;
-        double viewEnd = ctx.View.EndTime;
+        float iconSize = PianoRollCanvas.ProgramIconSize(_previewState);
 
         for (int ti = 0; ti < _file.Tracks.Count; ti++)
         {
@@ -52,21 +47,13 @@ internal partial class MidiEditorWindow
             foreach (var marker in markers)
             {
                 if (!firstPcSeen) { firstPcSeen = true; continue; }
-                DrawCachedPCMarker(ctx, marker, lineColor, iconSize, _pcIconsToRender, viewStart, viewEnd);
+                DrawCachedPCMarker(ctx, marker, lineColor, iconSize, _pcIconsToRender);
             }
         }
 
         // Render queued icons
         foreach (var (pos, iconId) in _pcIconsToRender)
-        {
-            try
-            {
-                var handle = DalamudApi.TextureProvider.GetFromGameIcon(iconId).GetWrapOrEmpty().Handle;
-                if (handle != nint.Zero)
-                    ctx.DrawList.AddImage(handle, pos, pos + new Vector2(iconSize, iconSize));
-            }
-            catch { /* ignore missing icons */ }
-        }
+            PianoRollCanvas.DrawGameIcon(ctx.DrawList, iconId, pos, iconSize);
     }
 
     private void RebuildPcMarkerCache()
@@ -121,43 +108,10 @@ internal partial class MidiEditorWindow
     }
 
     private static void DrawCachedPCMarker(PianoRenderContext ctx, PreviewProgramChangeMarker marker,
-        uint lineColor, float iconSize, List<(Vector2 pos, uint iconId)> iconsToRender,
-        double viewStart, double viewEnd)
-    {
-        double timeSec = marker.TimeSeconds;
-        if (timeSec < viewStart - 1.0 || timeSec > viewEnd + 1.0) return;
-
-        float x = ctx.GetTimeX(timeSec);
-        if (x < ctx.RollX || x > ctx.RollX + ctx.RollWidth) return;
-
-        ctx.DrawList.AddLine(
-            new Vector2(x, ctx.Y),
-            new Vector2(x, ctx.Y + ctx.Height),
-            lineColor,
-            2f);
-
-        if (marker.IconId.HasValue)
-            iconsToRender.Add((new Vector2(x - iconSize * 0.5f, ctx.Y + 2f), marker.IconId.Value));
-    }
-
-    private void DrawPCMarker(PianoRenderContext ctx, long tick, int programNumber,
         uint lineColor, float iconSize, List<(Vector2 pos, uint iconId)> iconsToRender)
     {
-        if (_previewTempoMap == null) return;
-        double timeSec = TimeConverter.ConvertTo<MetricTimeSpan>(tick, _previewTempoMap).TotalMicroseconds / 1_000_000.0;
-        if (timeSec < ctx.View.StartTime - 1.0 || timeSec > ctx.View.EndTime + 1.0) return;
-
-        float x = ctx.GetTimeX(timeSec);
-        if (x < ctx.RollX || x > ctx.RollX + ctx.RollWidth) return;
-
-        ctx.DrawList.AddLine(
-            new Vector2(x, ctx.Y),
-            new Vector2(x, ctx.Y + ctx.Height),
-            lineColor,
-            2f);
-
-        if (TryGetGuitarProgramIcon(programNumber, out var iconId))
-            iconsToRender.Add((new Vector2(x - iconSize * 0.5f, ctx.Y + 2f), iconId));
+        if (PianoRollCanvas.DrawTimeLine(ctx, marker.TimeSeconds, lineColor) is { } x && marker.IconId.HasValue)
+            iconsToRender.Add((new Vector2(x - iconSize * 0.5f, ctx.Y + 2f), marker.IconId.Value));
     }
 
     private static bool TryGetGuitarProgramIcon(int gmProgram0Based, out uint iconId)

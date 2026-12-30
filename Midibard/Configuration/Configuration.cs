@@ -26,6 +26,8 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     // MIDI Editor view menu toggles
     public MidiEditorViewSettings MidiEditor { get; set; } = new();
 
+    public TrackVisualizationSettings TrackVisualization { get; set; } = new();
+
     private IDalamudPluginInterface PluginInterface { get; set; }
 
     // Per-bard track assignments - must NOT be synced from the leader because each client

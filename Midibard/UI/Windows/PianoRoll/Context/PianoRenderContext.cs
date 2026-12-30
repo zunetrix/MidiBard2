@@ -19,8 +19,6 @@ struct PianoRenderContext
 
     public float PianoKeyWidth;
     public float PianoKeysX;
-    public float RollX => X + PianoKeyWidth;
-    public float RollWidth => Width - PianoKeyWidth;
 
     public float GetTimeX(double time)
     {

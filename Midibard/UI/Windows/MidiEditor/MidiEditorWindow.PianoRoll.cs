@@ -85,7 +85,7 @@ internal partial class MidiEditorWindow
 
         UpdatePitchView(pianoRollHeight);
         FollowPlaybackPreview(pianoRollWidth);
-        var view = BuildPreviewViewport(pianoRollWidth, pianoRollHeight);
+        var view = PianoRollCanvas.BuildViewport(_previewState, pianoRollWidth, pianoRollHeight);
         _lastViewStartNote = view.StartNote;
         _lastViewEndNote = view.EndNote;
         var ctx = new PianoRenderContext
@@ -130,7 +130,7 @@ internal partial class MidiEditorWindow
         drawList.AddRectFilled(ctx.CanvasMin, ctx.CanvasMax, _previewState.GridDarkColorU32);
         drawList.PushClipRect(ctx.CanvasMin, ctx.CanvasMax, true);
         pianoRoll.DrawNoteGrid(ctx, _previewState);
-        DrawPlayableBandShade(ctx);
+        PianoRollCanvas.DrawPlayableBandShade(ctx, _previewState);
         pianoRoll.DrawTimeGrid(ctx, _previewTempoMap, _previewState);
         pianoRoll.DrawRangeMarkers(ctx, _previewState);
         DrawGhostNotes(ctx, pianoRoll);
@@ -148,7 +148,7 @@ internal partial class MidiEditorWindow
         var keysMax = new Vector2(cursor.X + pianoKeyWidth, cursor.Y + pianoRollHeight);
         drawList.PushClipRect(keysMin, keysMax, true);
         var hoverKey = _previewState.ShowNotePreview ? _hoveredPianoKey : -1;
-        var keyUnderMouse = pianoRoll.DrawPianoKeys(ctx, hoverKey < 0 ? null : n => n == hoverKey ? HoveredKeyColor(n) : null);
+        var keyUnderMouse = pianoRoll.DrawPianoKeys(ctx, hoverKey < 0 ? null : n => n == hoverKey ? PianoRollCanvas.HoveredKeyColor(n) : null);
         drawList.PopClipRect();
 
         // Piano key hover + click-to-play (the key shape decides the note: past a black key is the white one)
@@ -170,11 +170,12 @@ internal partial class MidiEditorWindow
             }
         }
 
-        DrawTimeScrollbar(
+        PianoRollCanvas.TimeScrollbar(
             new Vector2(ctx.CanvasMin.X, ctx.CanvasMax.Y + style.ItemSpacing.Y),
             pianoRollWidth,
             scrollbarHeight,
-            pianoRollWidth);
+            _previewState,
+            _previewMaxTime);
 
         DrawToolCursorHint(ctx);
         HandleEditorKeyboard();
@@ -182,10 +183,6 @@ internal partial class MidiEditorWindow
     }
 
     private int _hoveredPianoKey = -1;
-
-    private static uint HoveredKeyColor(int note) => ImGui.GetColorU32(PianoKeyboard.IsBlack(note)
-        ? new Vector4(0.38f, 0.45f, 0.55f, 1f)
-        : new Vector4(0.55f, 0.72f, 0.97f, 1f));
 
     private void DrawPlaybackPreviewControls()
     {
@@ -349,7 +346,7 @@ internal partial class MidiEditorWindow
             })
             .ToArray();
 
-        RefreshTrackAutoColors(tracks);
+        PianoRollWindow.RefreshTrackAutoColors(tracks);
         return tracks;
     }
 
@@ -375,35 +372,4 @@ internal partial class MidiEditorWindow
             };
         }
     }
-
-    private static void RefreshTrackAutoColors(TrackDisplayState[] tracks)
-    {
-        int count = tracks.Length;
-        for (int i = 0; i < count; i++)
-        {
-            var t = tracks[i];
-            var color = t.Color ?? PianoRollWindow.GetTrackColor(t.TrackInfo.Index, count);
-            t.AutoColorU32 = ImGui.ColorConvertFloat4ToU32(color);
-        }
-    }
-
-    private PianoViewport BuildPreviewViewport(float width, float height)
-    {
-        float noteHeight = Math.Max(_previewState.NoteMinHeight, 4f);
-        float pps = _previewState.TimePixelsPerSecond;
-        float visibleNotes = height / noteHeight;
-
-        return new PianoViewport
-        {
-            NoteHeight = noteHeight,
-            PixelsPerSecond = pps,
-            VisibleNotes = visibleNotes,
-            TopNote = _previewState.CameraTopNote,
-            StartNote = (int)Math.Floor(_previewState.CameraTopNote - visibleNotes),
-            EndNote = (int)Math.Ceiling(_previewState.CameraTopNote),
-            StartTime = _previewState.CameraTime,
-            EndTime = _previewState.CameraTime + (width / pps),
-        };
-    }
-
 }

@@ -464,10 +464,10 @@ internal partial class MidiEditorWindow
         ImGui.TextDisabled("Piano Roll");
 
         if (ImGui.MenuItem("Fit C3-C6", "Home"))
-            RequestPitchFit(EditorPitchViewMode.FitPlayableRange);
+            _pitchFit.Request(PianoRollPitchMode.FitPlayableRange);
 
         if (ImGui.MenuItem("Fit Track Notes"))
-            RequestPitchFit(EditorPitchViewMode.FitTrackNotes);
+            _pitchFit.Request(PianoRollPitchMode.FitTrackNotes);
 
         var allMuted = AllTracksMuted();
         if (ImGui.MenuItem(allMuted ? "Unmute All Tracks" : "Mute All Tracks"))

@@ -9,69 +9,141 @@ using Dalamud.Interface.Utility.Raii;
 
 using Melanchall.DryWetMidi.Interaction;
 
+using MidiBard.Control.MidiControl.PlaybackInstance;
+using MidiBard.Control.SoloInstruments;
 using MidiBard.Extensions.Time;
 
 namespace MidiBard;
 
+/// <summary>What the window knows of the loaded song: notes, program changes, voice limit points.</summary>
 internal partial class PianoRollWindow
 {
-    public void RefreshPlotData()
-    {
-        var currentFilePath = _session.Current?.FilePath;
-        bool fileChanged = currentFilePath != State.LastLoadedFilePath;
-        if (fileChanged)
-        {
-            State.LastLoadedFilePath = currentFilePath;
-            State.Tracks = null;
-            State.CameraTime = 0;
-            _cachedTempoMap = null;  // Invalidate cached tempo map
-            _voiceLimitCacheKey = -1;
-        }
+    // The song shown; its data does not change while it is loaded
+    private BardPlayback? _playback;
+    private TempoMap? _tempoMap;
+    private List<PianoRollProgramChange> _programChanges = [];
 
-        // Skip rebuild if tracks are already populated - MIDI data doesn't change mid-song.
-        if (State.Tracks != null)
-        {
-            UpdateVoiceLimitRegions();
+    // Of the shown tracks, rebuilt when they change (_analysisKey)
+    private readonly PianoRollNoteCounts _shownNotes = new();
+    private List<PianoRollProgramChange> _shownProgramChanges = [];
+    private int? _analysisKey;
+    private int _focusedTrack = -1;
+
+    private void RefreshSong()
+    {
+        var playback = _session.Current;
+        if (ReferenceEquals(playback, _playback))
             return;
-        }
+
+        _playback = playback;
+        _analysisKey = null;
+        _followedTime = -1;
+        _selectedProgramChange = null;
+        State.SelectedVoiceLimitItem = -1;
+        State.AutoFollowPlayback = Settings.FollowPlayback;
+
+        var path = playback?.FilePath;
+        var oldTracks = path != null && path == State.LastLoadedFilePath ? State.Tracks : null;
+        State.LastLoadedFilePath = path;
+        State.Tracks = null;
+        _programChanges = [];
+        _tempoMap = playback?.TempoMap;
+        if (playback?.TrackInfos == null || _tempoMap == null)
+            return;
 
         try
         {
-            if (_session.Current?.TrackInfos == null)
+            _maxTime = playback.GetDuration<MetricTimeSpan>().GetTotalSeconds();
+            State.Tracks = playback.TrackChunks.Select((chunk, index) => new TrackDisplayState
             {
-                // DalamudApi.PluginLog.Debug("try RefreshPlotData but CurrentTracks is null");
-                return;
-            }
-
-            var tmap = _session.Current.TempoMap;
-
-            State.Tracks = _session.Current.TrackChunks.Select((trackChunk, index) =>
-                {
-                    var notes = trackChunk.GetNotes()
-                        .Select(j => (j.TimeAs<MetricTimeSpan>(tmap).GetTotalSeconds(),
-                            j.EndTimeAs<MetricTimeSpan>(tmap).GetTotalSeconds(), (int)j.NoteNumber))
-                        .ToArray();
-
-                    return new TrackDisplayState
-                    {
-                        TrackInfo = _session.Current.TrackInfos[index],
-                        Notes = notes,
-                    };
-                })
-                .ToArray();
-
-            RefreshTrackAutoColors(State.Tracks);
+                TrackInfo = playback.TrackInfos[index],
+                Notes = chunk.GetNotes()
+                    .Select(n => (ToSeconds(n.Time), ToSeconds(n.EndTime), (int)n.NoteNumber))
+                    .ToArray(),
+                UseTrackNameTranspose = Settings.UseTrackNameTranspose,
+                UseAutoAdapt = Settings.UseAutoAdapt,
+            }).ToArray();
+            _programChanges = playback.TrackChunks
+                .SelectMany((chunk, index) => PianoRollProgramChanges.Find(chunk)
+                    .Select(c => new PianoRollProgramChange(index, ToSeconds(c.Tick), c.Program, ProgramInstruments.Resolve(new(c.Program)))))
+                .OrderBy(c => c.Seconds)
+                .ToList();
         }
         catch (Exception e)
         {
-            DalamudApi.PluginLog.Error(e, "error when refreshing piano roll plot data");
+            DalamudApi.PluginLog.Error(e, "error when reading the song for the track visualization");
+            State.Tracks = null;
+            return;
         }
 
-        InitTrackList();
-        UpdateVoiceLimitRegions();
+        if (oldTracks?.Length == State.Tracks.Length)
+        {
+            // the same song again: keep what the user chose
+            for (var i = 0; i < oldTracks.Length; i++)
+            {
+                State.Tracks[i].Visible = oldTracks[i].Visible;
+                State.Tracks[i].Color = oldTracks[i].Color;
+                State.Tracks[i].UseTrackNameTranspose = oldTracks[i].UseTrackNameTranspose;
+                State.Tracks[i].UseAutoAdapt = oldTracks[i].UseAutoAdapt;
+            }
+        }
+        else
+        {
+            State.CameraTime = 0;
+            _focusedTrack = -1;
+            ShowAssignedTracks(playback);
+            _pitchFit.Request(PianoRollPitchMode.FitPlayableRange);
+        }
+
+        RefreshTrackAutoColors(State.Tracks);
+
+        double ToSeconds(long tick) => TimeConverter.ConvertTo<MetricTimeSpan>(tick, _tempoMap).GetTotalSeconds();
     }
 
-    private static void RefreshTrackAutoColors(TrackDisplayState[] tracks)
+    /// <summary>In an ensemble only the tracks somebody plays are shown at first; every track when there is none.</summary>
+    private void ShowAssignedTracks(BardPlayback playback)
+    {
+        var assigned = playback.MidiFileConfig?.Tracks?
+            .Where(t => t is { Enabled: true, AssignedCids.Count: > 0 })
+            .Select(t => t.Index)
+            .ToHashSet();
+        if (assigned == null || !State.Tracks.Any(t => assigned.Contains(t.TrackInfo.Index)))
+            return;
+        foreach (var track in State.Tracks)
+            track.Visible = assigned.Contains(track.TrackInfo.Index);
+    }
+
+    /// <summary>The focused track, or every visible one.</summary>
+    private bool IsShownInFront(TrackDisplayState track)
+        => track.Visible && (!HasFocus || track.TrackInfo.Index == _focusedTrack);
+
+    private bool HasFocus => (uint)_focusedTrack < (uint)State.Tracks.Length && State.Tracks[_focusedTrack].Visible;
+
+    /// <summary>Voice limit points (every visible track counts, they sound together), notes and program changes of the tracks in front.</summary>
+    private void RefreshAnalysis()
+    {
+        var hash = new HashCode();
+        hash.Add(State.MaxVoiceLimit);
+        hash.Add(State.GroupVoiceLimitRegions);
+        hash.Add(_focusedTrack);
+        foreach (var track in State.Tracks)
+        {
+            hash.Add(track.Visible);
+            hash.Add(track.UseTrackNameTranspose);
+            hash.Add(track.UseAutoAdapt);
+        }
+        var key = hash.ToHashCode();
+        if (key == _analysisKey) return;
+        _analysisKey = key;
+
+        State.VoiceLimitRegions = ComputeVoiceLimitRegions(State.Tracks, State.MaxVoiceLimit, State.GroupVoiceLimitRegions);
+        _shownNotes.Clear();
+        foreach (var track in State.Tracks)
+            if (IsShownInFront(track)) _shownNotes.Add(track);
+        _shownProgramChanges = _programChanges.Where(c => IsShownInFront(State.Tracks[c.Track])).ToList();
+    }
+
+    internal static void RefreshTrackAutoColors(TrackDisplayState[] tracks)
     {
         int count = tracks.Length;
         for (int i = 0; i < count; i++)
@@ -80,123 +152,6 @@ internal partial class PianoRollWindow
             var color = t.Color ?? GetTrackColor(t.TrackInfo.Index, count);
             t.AutoColorU32 = ImGui.ColorConvertFloat4ToU32(color);
         }
-    }
-
-    private double GetMaxScrollTime()
-    {
-        if (_session.IsLoaded == true)
-        {
-            var duration = _session.Current.GetDuration<MetricTimeSpan>();
-            return duration.GetTotalSeconds();
-        }
-
-        return 10;
-    }
-
-    private void ClampCamera(float height, float noteHeight)
-    {
-        float visibleNotes = height / State.NoteMinHeight;
-        float minTop = visibleNotes;
-        float maxTop = 127;
-        State.CameraTopNote = Math.Clamp(State.CameraTopNote, minTop, maxTop);
-    }
-
-    private void CenterViewOnNote(int note, float viewportHeight)
-    {
-        float visibleNotes = viewportHeight / State.NoteMinHeight;
-        State.CameraTopNote = note + (visibleNotes / 2f);
-        ClampCamera(viewportHeight, State.NoteMinHeight);
-    }
-
-    private void CenterViewOnTime(double time, float viewportWidth)
-    {
-        float visibleTime = viewportWidth / State.TimePixelsPerSecond;
-        State.CameraTime = time - (visibleTime * 0.3);
-
-        if (State.CameraTime < 0)
-            State.CameraTime = 0;
-
-        var maxTime = GetMaxScrollTime();
-        if (State.CameraTime > maxTime)
-            State.CameraTime = maxTime;
-    }
-
-    private void FollowPlaybackCursor(float width, float pixelsPerSecond, double timelinePos)
-    {
-        if (State.AutoFollowPlayback)
-        {
-            double visibleTime = width / pixelsPerSecond;
-            State.CameraTime = timelinePos - visibleTime * 0.3;
-
-            if (State.CameraTime < 0)
-                State.CameraTime = 0;
-
-            var midiMaxTime = GetMaxScrollTime();
-            if (State.CameraTime > midiMaxTime)
-                State.CameraTime = midiMaxTime;
-        }
-    }
-
-    private void InitTrackList()
-    {
-        if (State.Tracks == null) return;
-
-        try
-        {
-            var cfgTracks = _session.Current?.MidiFileConfig?.Tracks;
-            if (cfgTracks != null && cfgTracks.Count > 0)
-            {
-                // Start with all hidden; enable only tracks that have an active assignment.
-                foreach (var t in State.Tracks) t.Visible = false;
-                foreach (var cfgTrack in cfgTracks)
-                {
-                    if (cfgTrack == null) continue;
-                    var track = State.Tracks.FirstOrDefault(t => t.TrackInfo.Index == cfgTrack.Index);
-                    if (track != null)
-                        track.Visible = cfgTrack.Enabled && cfgTrack.AssignedCids.Count >= 1;
-                }
-            }
-            else
-            {
-                foreach (var t in State.Tracks) t.Visible = true;
-            }
-        }
-        catch
-        {
-            foreach (var t in State.Tracks) t.Visible = true;
-        }
-    }
-
-    private void UpdateVoiceLimitRegions()
-    {
-        // Skip expensive O(N log N) recomputation when nothing affecting voice regions has changed
-        var key = ComputeVoiceLimitCacheKey();
-        if (key == _voiceLimitCacheKey) return;
-        _voiceLimitCacheKey = key;
-        State.VoiceLimitRegions = ComputeSimultaneousNoteRegions(State.MaxVoiceLimit, State.GroupVoiceLimitRegions);
-    }
-
-    private int ComputeVoiceLimitCacheKey()
-    {
-        var h = new HashCode();
-        h.Add(State.MaxVoiceLimit);
-        h.Add(State.GroupVoiceLimitRegions);
-        if (State.Tracks != null)
-        {
-            foreach (var track in State.Tracks)
-            {
-                h.Add(track.Visible);
-                h.Add(track.TrackInfo.Index);
-            }
-        }
-        return h.ToHashCode();
-    }
-
-    private List<(double start, double end, int noteCount)> ComputeSimultaneousNoteRegions(int maxSimultaneousNotes, bool groupRegions = false)
-    {
-        if (State.Tracks is not { Length: > 0 } || !_session.IsLoaded)
-            return new List<(double start, double end, int noteCount)>();
-        return ComputeVoiceLimitRegions(State.Tracks, maxSimultaneousNotes, groupRegions);
     }
 
     internal static List<(double start, double end, int noteCount)> ComputeVoiceLimitRegions(

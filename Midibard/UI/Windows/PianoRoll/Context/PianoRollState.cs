@@ -44,6 +44,10 @@ public class TrackDisplayState
     public bool UseTrackNameTranspose { get; set; } = false;
     /// <summary>Render notes wrapped into the playable C3-C6 range.</summary>
     public bool UseAutoAdapt { get; set; } = false;
+
+    /// <summary>The key a note of this track is shown on, with the options above.</summary>
+    public int GetDisplayNote(int noteNumber)
+        => TrackInfo.TranslateNoteNumber(noteNumber, UseTrackNameTranspose ? TrackInfo.TransposeFromTrackName : 0, UseAutoAdapt) + 48;
 }
 
 /// <summary>
@@ -60,9 +64,6 @@ public class PianoRollState
     /// <summary>Top note visible in the viewport (highest note number)</summary>
     public float CameraTopNote { get; set; } = 127;
 
-    /// <summary>Whether initial camera position has been set</summary>
-    public bool InitialCenterCameraPositionDone { get; set; }
-
     /// <summary>Pixels per second for time axis (controls zoom)</summary>
     public float TimePixelsPerSecond { get; set; } = 350f;
 
@@ -74,9 +75,6 @@ public class PianoRollState
 
     /// <summary>Whether camera follows playback automatically</summary>
     public bool AutoFollowPlayback { get; set; } = true;
-
-    /// <summary>Whether panning mode is enabled (vs note selection)</summary>
-    public bool PanMode { get; set; } = true;
 
     // ==================== Track State ====================
 
@@ -107,9 +105,6 @@ public class PianoRollState
 
     /// <summary>Path of currently loaded MIDI file</summary>
     public string LastLoadedFilePath { get; set; }
-
-    /// <summary>Display name of current song</summary>
-    public string SongName { get; set; } = string.Empty;
 
     // ==================== View Options ====================
 
@@ -256,35 +251,5 @@ public class PianoRollState
             _gridSubColorU32 = ImGui.ColorConvertFloat4ToU32(new Vector4(gl.X, gl.Y, gl.Z, 0.35f));
             _prevGridLineColor = GridLineColor;
         }
-    }
-
-    // ==================== Helper Methods ====================
-
-    /// <summary>Reset state for a new MIDI file (dead-code stub - actual reset is in RefreshPlotData).</summary>
-    public void ResetForNewFile(string filePath)
-    {
-        LastLoadedFilePath = filePath;
-        Tracks = null;
-        VoiceLimitRegions = new List<(double start, double end, int noteCount)>();
-        InitialCenterCameraPositionDone = false;
-        CameraTime = 0;
-        TimelinePos = 0;
-    }
-
-    /// <summary>Clamp camera position to valid bounds.</summary>
-    public void ClampCamera(float viewportHeight)
-    {
-        float visibleNotes = viewportHeight / NoteMinHeight;
-        CameraTopNote = Math.Clamp(CameraTopNote, visibleNotes, MaxNote);
-
-        if (CameraTime < 0)
-            CameraTime = 0;
-    }
-
-    /// <summary>Clamp camera time to maximum duration.</summary>
-    public void ClampCameraTime(double maxTime)
-    {
-        if (CameraTime > maxTime)
-            CameraTime = maxTime;
     }
 }

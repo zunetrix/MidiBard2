@@ -20,20 +20,8 @@ namespace MidiBard;
 /// </summary>
 internal partial class MidiEditorWindow
 {
-    private enum EditorPitchViewMode
-    {
-        FitPlayableRange,
-        FitTrackNotes,
-        Free,
-    }
-
     // View state (not operation state): pitch view, mouse tools, layout
-    private EditorPitchViewMode _pitchViewMode = EditorPitchViewMode.FitPlayableRange;
-    private bool _pitchFitRequested = true;
-    private bool _pitchFitApplied;
-    private float _pitchFitHeight;
-    private float _pitchFitTop;
-    private float _pitchFitNoteHeight;
+    private readonly PianoRollPitchFit _pitchFit = new();
     private int _lastViewStartNote;
     private int _lastViewEndNote = 127;
     private bool _anyTrackSoloed;
@@ -44,9 +32,6 @@ internal partial class MidiEditorWindow
     private (EditableMidiFile? File, int Version, int Track, int StartNote, int EndNote, int Count) _outOfViewKey;
     private int _notesAboveView;
     private int _notesBelowView;
-
-    private const uint PlayableBandShadeU32 = 0x66000000;
-    private const uint OutOfRangeOutlineU32 = 0xFF4040FF;
 
     // ==================== Preview track sync ====================
 
@@ -115,7 +100,7 @@ internal partial class MidiEditorWindow
                     }
                 }
 
-                RefreshTrackAutoColors(_previewTracks);
+                PianoRollWindow.RefreshTrackAutoColors(_previewTracks);
             }
             else
             {
@@ -149,8 +134,7 @@ internal partial class MidiEditorWindow
         if (isNewFile)
         {
             _previewState.CameraTime = 0;
-            _pitchViewMode = EditorPitchViewMode.FitPlayableRange;
-            _pitchFitRequested = true;
+            _pitchFit.Request(PianoRollPitchMode.FitPlayableRange);
         }
     }
 
@@ -253,84 +237,12 @@ internal partial class MidiEditorWindow
 
     // ==================== Pitch view (C3-C6 by default) ====================
 
-    private const float DefaultTimePixelsPerSecond = 350f;
-
-    private void RequestPitchFit(EditorPitchViewMode mode)
-    {
-        _pitchViewMode = mode;
-        _pitchFitRequested = true;
-    }
-
-    /// <summary>
-    /// Applies the fit mode: on request (file open, focus change, Fit buttons) and when the canvas height changes.
-    /// A manual vertical zoom or scroll turns the fit off until the next request.
-    /// </summary>
     private void UpdatePitchView(float canvasHeight)
-    {
-        if (_pitchViewMode != EditorPitchViewMode.Free && _pitchFitApplied && !_pitchFitRequested
-            && (MathF.Abs(_previewState.CameraTopNote - _pitchFitTop) > 0.01f
-                || MathF.Abs(_previewState.NoteMinHeight - _pitchFitNoteHeight) > 0.01f))
-        {
-            _pitchViewMode = EditorPitchViewMode.Free;
-        }
-
-        if (_pitchViewMode == EditorPitchViewMode.Free)
-        {
-            _pitchFitRequested = false;
-            return;
-        }
-
-        if (!_pitchFitRequested && MathF.Abs(canvasHeight - _pitchFitHeight) <= 0.5f)
-            return;
-
-        var (low, high) = (MidiEditorPitchView.PlayableLow, MidiEditorPitchView.PlayableHigh);
-        if (_pitchViewMode == EditorPitchViewMode.FitTrackNotes
-            && _file != null && (uint)_selectedTrackIndex < (uint)_file.Tracks.Count
-            && GetTrackAnalysis(_file.Tracks[_selectedTrackIndex]) is { LowestNote: { } lo, HighestNote: { } hi })
-        {
-            (low, high) = (lo, hi);
-        }
-
-        var (noteHeight, top) = MidiEditorPitchView.Fit(
-            canvasHeight,
-            low,
-            high,
-            MidiEditorPitchView.MinReadableNoteHeight * ImGuiHelpers.GlobalScale,
-            40f * ImGuiHelpers.GlobalScale);
-
-        _previewState.NoteMinHeight = noteHeight;
-        _previewState.CameraTopNote = top;
-        _pitchFitHeight = canvasHeight;
-        _pitchFitTop = top;
-        _pitchFitNoteHeight = noteHeight;
-        _pitchFitApplied = true;
-        _pitchFitRequested = false;
-    }
-
-    /// <summary>Darkens the rows outside the playable C3-C6 range.</summary>
-    private void DrawPlayableBandShade(PianoRenderContext ctx)
-    {
-        if (!_previewState.ShowC3C6Range)
-            return;
-
-        var aboveBottom = ctx.GetNoteTopY(MidiEditorPitchView.PlayableHigh);
-        if (aboveBottom > ctx.Y)
-        {
-            ctx.DrawList.AddRectFilled(
-                new Vector2(ctx.X, ctx.Y),
-                new Vector2(ctx.X + ctx.Width, MathF.Min(aboveBottom, ctx.Y + ctx.Height)),
-                PlayableBandShadeU32);
-        }
-
-        var belowTop = ctx.GetNoteBottomY(MidiEditorPitchView.PlayableLow);
-        if (belowTop < ctx.Y + ctx.Height)
-        {
-            ctx.DrawList.AddRectFilled(
-                new Vector2(ctx.X, MathF.Max(belowTop, ctx.Y)),
-                new Vector2(ctx.X + ctx.Width, ctx.Y + ctx.Height),
-                PlayableBandShadeU32);
-        }
-    }
+        => _pitchFit.Update(_previewState, canvasHeight, () =>
+            _file != null && (uint)_selectedTrackIndex < (uint)_file.Tracks.Count
+            && GetTrackAnalysis(_file.Tracks[_selectedTrackIndex]) is { LowestNote: { } low, HighestNote: { } high }
+                ? (low, high)
+                : null);
 
     // ==================== Notes ====================
 
@@ -364,10 +276,9 @@ internal partial class MidiEditorWindow
             if (max.X - min.X < 2f) max.X = min.X + 2f;
             max.Y -= 2f;
 
-            var outOfRange = markRange
-                && (h.DisplayNote < MidiEditorPitchView.PlayableLow || h.DisplayNote > MidiEditorPitchView.PlayableHigh);
+            var outOfRange = markRange && !PianoRollCanvas.IsPlayable(h.DisplayNote);
             PianoRollWindow.DrawSingleNote(ctx, min, max, h.DisplayNote, color, _previewState,
-                outOfRange ? OutOfRangeOutlineU32 : 0u);
+                outOfRange ? PianoRollCanvas.OutOfRangeOutlineU32 : 0u);
         }
     }
 
@@ -422,7 +333,7 @@ internal partial class MidiEditorWindow
         if (target == null) return;
         var visible = _lastViewEndNote - _lastViewStartNote;
         _previewState.CameraTopNote = Math.Clamp(target.Value + visible * 0.5f, MathF.Min(visible, 127f), 128f);
-        _pitchViewMode = EditorPitchViewMode.Free;
+        _pitchFit.Release();
     }
 
     // ==================== Header, scrollbar, cursor hint ====================
@@ -498,13 +409,13 @@ internal partial class MidiEditorWindow
             ImGui.SameLine();
         }
 
-        DrawToggleIconButton(FontAwesomeIcon.ArrowsAltV, "##fitPlayable",
-            _pitchViewMode == EditorPitchViewMode.FitPlayableRange, MidiEditorOperationHelp.FitPlayableRange,
-            () => RequestPitchFit(EditorPitchViewMode.FitPlayableRange));
+        PianoRollCanvas.ToggleIconButton(FontAwesomeIcon.ArrowsAltV, "##fitPlayable",
+            _pitchFit.Mode == PianoRollPitchMode.FitPlayableRange, MidiEditorOperationHelp.FitPlayableRange,
+            () => _pitchFit.Request(PianoRollPitchMode.FitPlayableRange));
         ImGui.SameLine();
-        DrawToggleIconButton(FontAwesomeIcon.Compress, "##fitTrackNotes",
-            _pitchViewMode == EditorPitchViewMode.FitTrackNotes, MidiEditorOperationHelp.FitTrackNotes,
-            () => RequestPitchFit(EditorPitchViewMode.FitTrackNotes));
+        PianoRollCanvas.ToggleIconButton(FontAwesomeIcon.Compress, "##fitTrackNotes",
+            _pitchFit.Mode == PianoRollPitchMode.FitTrackNotes, MidiEditorOperationHelp.FitTrackNotes,
+            () => _pitchFit.Request(PianoRollPitchMode.FitTrackNotes));
         ImGui.SameLine();
         if (ImUi.IconButton(FontAwesomeIcon.SearchMinus, "##zoomOut", MidiEditorOperationHelp.ZoomOut))
             ZoomTime(1f / 1.25f);
@@ -519,69 +430,12 @@ internal partial class MidiEditorWindow
     /// <summary>Default time zoom around the view's center, and the C3-C6 fit.</summary>
     private void ResetZoom()
     {
-        ZoomTime(DefaultTimePixelsPerSecond / MathF.Max(1f, _previewState.TimePixelsPerSecond));
-        RequestPitchFit(EditorPitchViewMode.FitPlayableRange);
-    }
-
-    private static void DrawToggleIconButton(FontAwesomeIcon icon, string id, bool active, string tooltip, Action onClick)
-    {
-        using (ImRaii.PushColor(ImGuiCol.Button, Style.Components.ButtonBlueNormal, active)
-            .Push(ImGuiCol.ButtonHovered, Style.Components.ButtonBlueHovered, active))
-        {
-            if (ImUi.IconButton(icon, id, tooltip))
-                onClick();
-        }
+        ZoomTime(PianoRollCanvas.DefaultPixelsPerSecond / MathF.Max(1f, _previewState.TimePixelsPerSecond));
+        _pitchFit.Request(PianoRollPitchMode.FitPlayableRange);
     }
 
     private void ZoomTime(float factor)
-    {
-        var width = MathF.Max(1f, _pianoRollWidthCache);
-        var oldPps = _previewState.TimePixelsPerSecond;
-        var center = _previewState.CameraTime + width / oldPps * 0.5;
-        var newPps = Math.Clamp(oldPps * factor, 5f, 700f);
-        _previewState.TimePixelsPerSecond = newPps;
-        SetPreviewCameraTime(center - width / newPps * 0.5);
-    }
-
-    private void ZoomPitch(float factor)
-    {
-        var center = _previewState.CameraTopNote - (_pitchFitHeight > 0 ? _pitchFitHeight : 400f) / MathF.Max(4f, _previewState.NoteMinHeight) * 0.5f;
-        _previewState.NoteMinHeight = Math.Clamp(_previewState.NoteMinHeight * factor, 4f, 200f);
-        _previewState.CameraTopNote = center + (_pitchFitHeight > 0 ? _pitchFitHeight : 400f) / _previewState.NoteMinHeight * 0.5f;
-    }
-
-    /// <summary>Horizontal scrollbar for the song: the thumb is the visible part, drag or click to move.</summary>
-    private void DrawTimeScrollbar(Vector2 pos, float width, float height, float pianoRollWidth)
-    {
-        var dl = ImGui.GetWindowDrawList();
-        var visible = pianoRollWidth / MathF.Max(1f, _previewState.TimePixelsPerSecond);
-        var total = Math.Max(_previewMaxTime + visible * 0.25, visible);
-        var thumbW = MathF.Max(20f * ImGuiHelpers.GlobalScale, (float)(visible / total) * width);
-        var travel = MathF.Max(1f, width - thumbW);
-        var maxCamera = Math.Max(0.0001, total - visible);
-        var thumbX = pos.X + (float)(Math.Clamp(_previewState.CameraTime / maxCamera, 0, 1)) * travel;
-
-        ImGui.SetCursorScreenPos(pos);
-        ImGui.InvisibleButton("##timeScrollbar", new Vector2(MathF.Max(1f, width), height));
-        var hovered = ImGui.IsItemHovered();
-        var active = ImGui.IsItemActive();
-
-        if (ImGui.IsItemClicked(ImGuiMouseButton.Left))
-        {
-            var mx = ImGui.GetIO().MousePos.X;
-            if (mx < thumbX || mx > thumbX + thumbW)
-                SetPreviewCameraTime((mx - pos.X - thumbW * 0.5f) / travel * maxCamera);
-        }
-        else if (active && ImGui.IsMouseDragging(ImGuiMouseButton.Left, 0f))
-        {
-            SetPreviewCameraTime(_previewState.CameraTime + ImGui.GetIO().MouseDelta.X / travel * maxCamera);
-        }
-
-        var rounding = height * 0.5f;
-        dl.AddRectFilled(pos, pos + new Vector2(width, height), ImGui.GetColorU32(ImGuiCol.ScrollbarBg), rounding);
-        var thumbColor = active ? ImGuiCol.ScrollbarGrabActive : hovered ? ImGuiCol.ScrollbarGrabHovered : ImGuiCol.ScrollbarGrab;
-        dl.AddRectFilled(new Vector2(thumbX, pos.Y), new Vector2(thumbX + thumbW, pos.Y + height), ImGui.GetColorU32(thumbColor), rounding);
-    }
+        => PianoRollCanvas.ZoomTime(_previewState, factor, _pianoRollWidthCache, _previewMaxTime);
 
     /// <summary>Shows the active tool's icon next to the mouse for the tools that have no system cursor.</summary>
     private void DrawToolCursorHint(PianoRenderContext ctx)

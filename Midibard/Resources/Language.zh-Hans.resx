@@ -1285,4 +1285,31 @@ My awesome song.mid -> My awesome song [123].mid</value>
     <data name="songs_counter_format" xml:space="preserve">
         <value>歌曲：{0}/{1} - 时长 {2}</value>
     </data>
+    <data name="setting_perf_solo_switch" xml:space="preserve">
+        <value>演奏中切换乐器（独奏）</value>
+    </data>
+    <data name="setting_perf_solo_switch_tooltip" xml:space="preserve">
+        <value>独奏时在乐曲的休止处切换乐器，不会停止播放。来不及切换的音符会被省略：听众在两种乐器之间需要约3秒。不用于合奏、实时输入和 Solo Sync。</value>
+    </data>
+    <data name="perf_solo_switch_by_track" xml:space="preserve">
+        <value>按音轨</value>
+    </data>
+    <data name="perf_solo_switch_by_program" xml:space="preserve">
+        <value>按音色变更</value>
+    </data>
+    <data name="perf_solo_switch_off_tooltip" xml:space="preserve">
+        <value>关闭：整首乐曲使用一种乐器。</value>
+    </data>
+    <data name="perf_solo_switch_by_track_tooltip" xml:space="preserve">
+        <value>按音轨：每个启用的音轨使用其音轨名对应的乐器演奏。</value>
+    </data>
+    <data name="perf_solo_switch_by_program_tooltip" xml:space="preserve">
+        <value>按音色变更：由 MIDI 的 ProgramChange 选择乐器（Orchestral Harp 为竖琴，Clarinet 为单簧管）。打击乐音轨以及游戏中没有对应乐器的音色使用音轨名的乐器。</value>
+    </data>
+    <data name="perf_solo_switch_summary" xml:space="preserve">
+        <value>乐器切换：{0}，省略的音符：{1}</value>
+    </data>
+    <data name="perf_solo_switch_moving" xml:space="preserve">
+        <value>停止移动后才能拿起乐器</value>
+    </data>
 </root>

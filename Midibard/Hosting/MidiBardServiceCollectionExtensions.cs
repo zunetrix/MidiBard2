@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MidiBard.Control;
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
+using MidiBard.Control.SoloInstruments;
 using MidiBard.Control.MidiControl.PlaybackInstance;
 using MidiBard.Control.MidiControl.Preview;
 using MidiBard.Control.SongFlow;
@@ -115,12 +116,14 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSingleton<TunnelHost>();
         services.AddSingleton<RemoteControlService>();
         services.AddHostedSingleton<RemoteControlHost>();
+        services.AddSingleton<SoloInstrumentPlans>();
         services.AddSingleton<InstrumentSwitcher>();
         services.AddSingleton<EnsembleManager>();
         services.AddSingleton<EnsembleController>();
         services.AddSingleton<BardPlayDevice>();
         services.AddSingleton<LiveSessionState>();
         services.AddSingleton<LiveInputService>();
+        services.AddSingleton<SoloInstrumentService>();
         services.AddSingleton<SoloSyncMonitor>();
         services.AddSingleton<SoloTestRunner>();
         services.AddSingleton<SoloSyncState>();
@@ -145,6 +148,7 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<EnsembleManager>());
         // delivers DatabaseAccessor.Changed (library changes) on the framework thread
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<DatabaseAccessor>());
+        services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloInstrumentService>());
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloSyncMonitor>());
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloTestRunner>());
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloNetwork>());

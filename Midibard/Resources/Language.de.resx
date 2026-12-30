@@ -890,4 +890,31 @@ You need to install either the Cloudflare Tunnel or ngrok client for this to wor
     <data name="setting_ensembe_title" xml:space="preserve">
         <value>Ensemble</value>
     </data>
+    <data name="setting_perf_solo_switch" xml:space="preserve">
+        <value>Instrument während des Songs wechseln (Solo)</value>
+    </data>
+    <data name="setting_perf_solo_switch_tooltip" xml:space="preserve">
+        <value>Wenn du allein spielst, wird das Instrument in den Pausen des Songs gewechselt, ohne ihn anzuhalten. Noten ohne genug Zeit für einen Wechsel werden ausgelassen: Die Zuhörer brauchen etwa 3 Sekunden zwischen zwei Instrumenten. Gilt nicht für Ensembles, Live-Eingabe und Solo Sync.</value>
+    </data>
+    <data name="perf_solo_switch_by_track" xml:space="preserve">
+        <value>Nach Track</value>
+    </data>
+    <data name="perf_solo_switch_by_program" xml:space="preserve">
+        <value>Nach Program Change</value>
+    </data>
+    <data name="perf_solo_switch_off_tooltip" xml:space="preserve">
+        <value>Aus: ein Instrument für den ganzen Song.</value>
+    </data>
+    <data name="perf_solo_switch_by_track_tooltip" xml:space="preserve">
+        <value>Nach Track: Jeder aktivierte Track wird mit dem Instrument seines Namens gespielt.</value>
+    </data>
+    <data name="perf_solo_switch_by_program_tooltip" xml:space="preserve">
+        <value>Nach Program Change: Die MIDI-Programmwechsel bestimmen das Instrument (Orchestral Harp spielt die Harfe, Clarinet die Klarinette). Schlagzeug-Tracks und Programme ohne passendes Instrument im Spiel nutzen das Instrument des Track-Namens.</value>
+    </data>
+    <data name="perf_solo_switch_summary" xml:space="preserve">
+        <value>Instrumentenwechsel: {0}, ausgelassene Noten: {1}</value>
+    </data>
+    <data name="perf_solo_switch_moving" xml:space="preserve">
+        <value>Bleib stehen, um das Instrument zu nehmen</value>
+    </data>
 </root>

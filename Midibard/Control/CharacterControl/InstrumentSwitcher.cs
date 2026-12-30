@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Lumina.Excel.Sheets;
 
 using MidiBard.Control.MidiControl;
+using MidiBard.Control.SoloInstruments;
 using MidiBard.Extensions.Dalamud;
 using MidiBard.SoloSync;
 using MidiBard.Util;
@@ -21,12 +22,14 @@ internal class InstrumentSwitcher
 
     private readonly PlaybackSession _session;
     private readonly SoloSyncState _soloSync;
+    private readonly SoloInstrumentPlans _soloInstruments;
 
-    public InstrumentSwitcher(Configuration config, PlaybackSession session, SoloSyncState soloSync)
+    public InstrumentSwitcher(Configuration config, PlaybackSession session, SoloSyncState soloSync, SoloInstrumentPlans soloInstruments)
     {
         _config = config;
         _session = session;
         _soloSync = soloSync;
+        _soloInstruments = soloInstruments;
     }
 
     /// <summary>
@@ -189,7 +192,7 @@ internal class InstrumentSwitcher
 
             uint instrumentId = _session.Current.GetInstrumentId();
             // Solo Sync chose the instrument of this client
-            if (!_soloSync.IsActive)
+            if (!_soloSync.IsActive && !await SwitchToFirstSoloInstrumentAsync())
                 await SwitchToAsync(instrumentId);
             return;
         }
@@ -201,9 +204,26 @@ internal class InstrumentSwitcher
             _config.TransposeGlobal = transposeGlobal != null ? (int)transposeGlobal : 0;
         }
 
+        if (!_soloSync.IsActive && await SwitchToFirstSoloInstrumentAsync())
+            return;
+
         if (_config.autoSwitchInstrumentBySongName && !_soloSync.IsActive && idFromSongName is uint songNameInstrumentId)
         {
             await SwitchToAsync(songNameInstrumentId);
         }
+    }
+
+    /// <summary>
+    /// With the instrument switch of solo playback: takes the first instrument of the loaded song, so it is ready when the
+    /// song starts. In a party the song may be for an ensemble, which has its own instruments. False when it does not apply.
+    /// </summary>
+    private async Task<bool> SwitchToFirstSoloInstrumentAsync()
+    {
+        if (Plugin.Party.Current.IsInParty || _soloInstruments.GetPlan() is not { } plan)
+            return false;
+        // The one of the song before may still be on its way
+        await Coroutine.WaitUntil(() => !SwitchingInstrument, 5000);
+        await SwitchToAsync(plan.InstrumentAt(0));
+        return true;
     }
 }

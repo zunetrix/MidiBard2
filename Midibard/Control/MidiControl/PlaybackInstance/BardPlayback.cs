@@ -591,6 +591,18 @@ internal sealed class BardPlayback : IDisposable
         return (configInstrumentId ?? trackInstrumentId) ?? defaultInstrumentId;
     }
 
+    /// <summary>
+    /// The instrument this client plays a track with: the song's track configuration when the track is assigned to it, else
+    /// the track name. 0 when neither says one.
+    /// </summary>
+    internal uint GetTrackInstrumentId(int trackIndex)
+    {
+        var track = MidiFileConfig?.Tracks?.ElementAtOrDefault(trackIndex);
+        if (track is { Enabled: true, Instrument: > 0 } && MidiFileConfig.IsCidOnTrack(DalamudApi.PlayerState.ContentId, track, _config.EnsembleMemberConfigs))
+            return (uint)track.Instrument;
+        return TrackInfos[trackIndex].InstrumentIdFromTrackName(_config.DefaultInstrumentId, _config.ForceDefaultInstrument) ?? 0;
+    }
+
     internal void ApplyTransposeToTracks()
     {
         foreach (var trackInfo in TrackInfos)

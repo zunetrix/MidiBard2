@@ -37,6 +37,7 @@ internal sealed partial class TrackListPanel
     private readonly PlaybackSession _session;
     private readonly WindowManager _windows;
     private readonly IPartyService _party;
+    private readonly Control.SoloInstruments.SoloInstrumentService _soloInstruments;
 
     public TrackListPanel(
         Configuration config,
@@ -49,9 +50,11 @@ internal sealed partial class TrackListPanel
         EnsembleController ensemble,
         Control.SongFlow.SongFlowCoordinator songFlow,
         IPartyService party,
-        IPartySync partySync)
+        IPartySync partySync,
+        Control.SoloInstruments.SoloInstrumentService soloInstruments)
     {
         _partySync = partySync;
+        _soloInstruments = soloInstruments;
         _party = party;
         _config = config;
         _session = session;

@@ -21,6 +21,19 @@ public enum GuitarToneMode
     //OverrideByChannel,
 }
 
+/// <summary>How a solo player changes the instrument during the song.</summary>
+public enum SoloInstrumentSwitch
+{
+    /// <summary>One instrument for the whole song.</summary>
+    Off,
+
+    /// <summary>Each enabled track is played with its own instrument.</summary>
+    ByTrack,
+
+    /// <summary>The MIDI program changes choose the instrument; the track's one where they don't.</summary>
+    ByProgramChange,
+}
+
 public class TrackStatus
 {
     public bool Enabled = false;

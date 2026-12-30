@@ -2697,4 +2697,32 @@ Click to pick what this area shows, or to open a view in its own window</value>
     <data name="tracklist_config_delete" xml:space="preserve">
         <value>Delete config file</value>
     </data>
+    <data name="setting_perf_solo_switch" xml:space="preserve">
+        <value>Switch instrument during the song (solo)</value>
+    </data>
+    <data name="setting_perf_solo_switch_tooltip" xml:space="preserve">
+        <value>When you play alone, changes the instrument in the rests of the song, without stopping it.
+            Notes with no time for a change are left out: the listeners need about 3 seconds between two instruments.</value>
+    </data>
+    <data name="perf_solo_switch_by_track" xml:space="preserve">
+        <value>By track</value>
+    </data>
+    <data name="perf_solo_switch_by_program" xml:space="preserve">
+        <value>By program change</value>
+    </data>
+    <data name="perf_solo_switch_off_tooltip" xml:space="preserve">
+        <value>Off: one instrument for the whole song.</value>
+    </data>
+    <data name="perf_solo_switch_by_track_tooltip" xml:space="preserve">
+        <value>By track: each enabled track is played with the instrument of its name.</value>
+    </data>
+    <data name="perf_solo_switch_by_program_tooltip" xml:space="preserve">
+        <value>By program change: the MIDI program changes choose the instrument.</value>
+    </data>
+    <data name="perf_solo_switch_summary" xml:space="preserve">
+        <value>Instrument changes: {0}, notes left out: {1}</value>
+    </data>
+    <data name="perf_solo_switch_moving" xml:space="preserve">
+        <value>Stop moving to take the instrument</value>
+    </data>
 </root>

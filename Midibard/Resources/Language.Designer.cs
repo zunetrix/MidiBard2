@@ -4996,4 +4996,67 @@ internal class Language
             return ResourceManager.GetString("tracklist_config_delete", resourceCulture);
         }
     }
+    internal static string setting_perf_solo_switch
+    {
+        get
+        {
+            return ResourceManager.GetString("setting_perf_solo_switch", resourceCulture);
+        }
+    }
+    internal static string setting_perf_solo_switch_tooltip
+    {
+        get
+        {
+            return ResourceManager.GetString("setting_perf_solo_switch_tooltip", resourceCulture);
+        }
+    }
+    internal static string perf_solo_switch_by_track
+    {
+        get
+        {
+            return ResourceManager.GetString("perf_solo_switch_by_track", resourceCulture);
+        }
+    }
+    internal static string perf_solo_switch_by_program
+    {
+        get
+        {
+            return ResourceManager.GetString("perf_solo_switch_by_program", resourceCulture);
+        }
+    }
+    internal static string perf_solo_switch_off_tooltip
+    {
+        get
+        {
+            return ResourceManager.GetString("perf_solo_switch_off_tooltip", resourceCulture);
+        }
+    }
+    internal static string perf_solo_switch_by_track_tooltip
+    {
+        get
+        {
+            return ResourceManager.GetString("perf_solo_switch_by_track_tooltip", resourceCulture);
+        }
+    }
+    internal static string perf_solo_switch_by_program_tooltip
+    {
+        get
+        {
+            return ResourceManager.GetString("perf_solo_switch_by_program_tooltip", resourceCulture);
+        }
+    }
+    internal static string perf_solo_switch_summary
+    {
+        get
+        {
+            return ResourceManager.GetString("perf_solo_switch_summary", resourceCulture);
+        }
+    }
+    internal static string perf_solo_switch_moving
+    {
+        get
+        {
+            return ResourceManager.GetString("perf_solo_switch_moving", resourceCulture);
+        }
+    }
 }

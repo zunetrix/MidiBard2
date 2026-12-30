@@ -154,6 +154,18 @@ internal partial class MainWindow
         ImGui.SameLine();
         if (ImUi.IconButtonStyled(FontAwesomeIcon.InfoCircle, ImUiTone.Info, "##MusicTrackNames", Language.track_names_open))
             PerformanceSettingsWidget.RevealTrackNames(Windows);
+
+        ImGui.SetNextItemWidth(MusicControlWidth);
+        if (ImUi.EnumCombo($"{Language.setting_perf_solo_switch}##MusicSoloSwitch", ref Config.SoloInstrumentSwitch,
+                labelsOverride: [Language.perf_tone_mode_off, Language.perf_solo_switch_by_track, Language.perf_solo_switch_by_program],
+                toolTips: [Language.perf_solo_switch_off_tooltip, Language.perf_solo_switch_by_track_tooltip, Language.perf_solo_switch_by_program_tooltip]))
+            IpcProvider.SyncAllSettings();
+        ImUi.ToolTip(Language.setting_perf_solo_switch_tooltip);
+
+        if (_soloInstruments.WaitsForStop)
+            ImUi.TextMuted(Language.perf_solo_switch_moving);
+        else if (_soloPlans.GetPlan() is { } plan)
+            ImUi.TextMuted(string.Format(Language.perf_solo_switch_summary, plan.Switches.Count, plan.LeftOut));
     }
 
     private void DrawNoteControls()

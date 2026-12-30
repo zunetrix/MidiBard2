@@ -894,4 +894,31 @@ You need to install either the Cloudflare Tunnel or ngrok client for this to wor
     <data name="setting_ensembe_title" xml:space="preserve">
         <value>Ensemble</value>
     </data>
+    <data name="setting_perf_solo_switch" xml:space="preserve">
+        <value>曲の途中で楽器を切り替え (ソロ)</value>
+    </data>
+    <data name="setting_perf_solo_switch_tooltip" xml:space="preserve">
+        <value>一人で演奏するとき、曲を止めずに休符の間に楽器を切り替えます。切り替えが間に合わない音符は省かれます。聴き手には楽器の間に約3秒必要です。合奏、ライブ入力、Solo Sync では使われません。</value>
+    </data>
+    <data name="perf_solo_switch_by_track" xml:space="preserve">
+        <value>トラックごと</value>
+    </data>
+    <data name="perf_solo_switch_by_program" xml:space="preserve">
+        <value>プログラムチェンジ</value>
+    </data>
+    <data name="perf_solo_switch_off_tooltip" xml:space="preserve">
+        <value>オフ: 曲全体を1つの楽器で演奏します。</value>
+    </data>
+    <data name="perf_solo_switch_by_track_tooltip" xml:space="preserve">
+        <value>トラックごと: 有効な各トラックを、トラック名の楽器で演奏します。</value>
+    </data>
+    <data name="perf_solo_switch_by_program_tooltip" xml:space="preserve">
+        <value>プログラムチェンジ: MIDIのプログラムチェンジで楽器を選びます (Orchestral Harp はハープ、Clarinet はクラリネット)。打楽器のトラックや、対応する楽器がないプログラムは、トラック名の楽器を使います。</value>
+    </data>
+    <data name="perf_solo_switch_summary" xml:space="preserve">
+        <value>楽器の切り替え: {0}、省かれる音符: {1}</value>
+    </data>
+    <data name="perf_solo_switch_moving" xml:space="preserve">
+        <value>楽器を持つには移動を止めてください</value>
+    </data>
 </root>

@@ -8,6 +8,7 @@ using Dalamud.Interface.Windowing;
 
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
+using MidiBard.Control.SoloInstruments;
 using MidiBard.Control.SongFlow;
 using MidiBard.Extensions.DryWetMidi;
 using MidiBard.Ipc;
@@ -50,9 +51,14 @@ internal partial class MainWindow : ThemedWindow
 
     private readonly SeasonalAnimator _seasonal;
 
-    public MainWindow(Configuration config, SeasonalAnimator seasonal, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, InputDeviceManager inputDeviceManager, InstrumentSwitcher instrumentSwitcher, LyricsPlayer lyricsPlayer, DatabaseAccessor database, SongImportHelper importHelper, TransitionWaits waits, PlaybackSession session, EnsembleTiming timing, PlaylistNavigator navigator, SongFlowCoordinator songFlow, TrackListPanel trackList, RemoteControl.SongRequestService songRequests) : base($"{Plugin.Name} {Version}###MainWindow")
+    private readonly SoloInstrumentPlans _soloPlans;
+    private readonly SoloInstrumentService _soloInstruments;
+
+    public MainWindow(Configuration config, SeasonalAnimator seasonal, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, InputDeviceManager inputDeviceManager, InstrumentSwitcher instrumentSwitcher, LyricsPlayer lyricsPlayer, DatabaseAccessor database, SongImportHelper importHelper, TransitionWaits waits, PlaybackSession session, EnsembleTiming timing, PlaylistNavigator navigator, SongFlowCoordinator songFlow, TrackListPanel trackList, RemoteControl.SongRequestService songRequests, SoloInstrumentPlans soloPlans, SoloInstrumentService soloInstruments) : base($"{Plugin.Name} {Version}###MainWindow")
     {
         _database = database;
+        _soloPlans = soloPlans;
+        _soloInstruments = soloInstruments;
         _waits = waits;
         Config = config;
         _seasonal = seasonal;

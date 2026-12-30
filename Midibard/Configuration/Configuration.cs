@@ -172,6 +172,7 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     public List<RemoteControl.SongRequestBan> SongRequestBans = new();
 
     public GuitarToneMode GuitarToneMode = GuitarToneMode.Off;
+    public SoloInstrumentSwitch SoloInstrumentSwitch = SoloInstrumentSwitch.Off;
     public CompensationModes CompensationMode = CompensationModes.ByInstrumentNote;
     /// <summary>Per-instrument delay compensation overrides (ms). Key = instrument rowId. Empty = use computed averages for all instruments.</summary>
     public Dictionary<string, int> InstrumentCompensationOverrides = new();

@@ -145,7 +145,14 @@ internal sealed partial class TrackListPanel
     /// <summary>With track names as instruments (bmpTrackNames), equips the instrument of the first enabled track.</summary>
     private void SwitchToFirstEnabledTrackInstrument()
     {
-        if (!_config.bmpTrackNames || _session.IsRunning) return;
+        if (_session.IsRunning) return;
+        if (_config.SoloInstrumentSwitch != SoloInstrumentSwitch.Off)
+        {
+            _soloInstruments.Equip();
+            return;
+        }
+
+        if (!_config.bmpTrackNames) return;
 
         var firstEnabledTrack = _session.Current.TrackInfos.FirstOrDefault(trackInfo => trackInfo.IsEnabled(_config.TrackStatus));
         var instrumentId = firstEnabledTrack?.InstrumentIdFromTrackName(_config.DefaultInstrumentId, _config.ForceDefaultInstrument);

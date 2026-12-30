@@ -9,7 +9,9 @@ using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Multimedia;
 
 using MidiBard.Control.MidiControl;
+using MidiBard.Control.SoloInstruments;
 using MidiBard.Managers;
+using MidiBard.SoloSync;
 using MidiBard.Structs;
 
 namespace MidiBard.Control;
@@ -56,12 +58,14 @@ internal sealed class BardPlayDevice : IOutputDevice
 
     private readonly PlaybackSession _session;
     private readonly EnsembleTiming _timing;
+    private readonly SoloInstrumentPlans _soloInstruments;
 
-    public BardPlayDevice(Configuration config, PlaybackSession session, EnsembleTiming timing)
+    public BardPlayDevice(Configuration config, PlaybackSession session, EnsembleTiming timing, SoloInstrumentPlans soloInstruments)
     {
         _config = config;
         _session = session;
         _timing = timing;
+        _soloInstruments = soloInstruments;
 
         _lastNoteOn = new LastNoteOnState(new MidiPlaybackMetaData(this, -1, -1, -1), 0);
 
@@ -265,10 +269,31 @@ internal sealed class BardPlayDevice : IOutputDevice
                     QueuePlaybackMidiEvent(midiEvent, midiPlaybackMeta);
                     return true;
                 }
+                if (midiEvent is NoteOnEvent soloNote && !PrepareSoloInstrument(soloNote, midiPlaybackMeta))
+                    return false;
                 return PlayMidiEvent(midiEvent, midiPlaybackMeta.TrackIndex, false);
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// With the instrument switch of solo playback: false when the note is left out, or when its instrument is not held yet.
+    /// </summary>
+    private bool PrepareSoloInstrument(NoteOnEvent note, MidiPlaybackMetaData metadata)
+    {
+        if (_soloInstruments.Active is not { } plan)
+            return true;
+        if (!plan.TryGetInstrument(metadata.TrackIndex, metadata.Time, note.NoteNumber, out var instrument))
+            return false;
+        if (instrument == 0)
+            return true;
+        if (!SoloSwitchPlanner.CanShareInstrument(PerformanceState.CurrentInstrument, instrument))
+            return false;
+        // The guitars are one instrument in the hand; the other tone modes choose the tone when the note is played
+        if (_config.GuitarToneMode == GuitarToneMode.Off && GuitarInstruments.IsGuitar(instrument) && AgentPerformanceMode.CurrentGroupTone != GuitarInstruments.GetTone(instrument))
+            Playlib.GuitarSwitchTone(GuitarInstruments.GetTone(instrument));
+        return true;
     }
 
     /// <summary>

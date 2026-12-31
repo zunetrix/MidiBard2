@@ -220,22 +220,6 @@ Left click to enable/disable a track, Right click to solo it</value>
     <data name="setting_perf_instrument" xml:space="preserve">
     <value>Instrument</value>
   </data>
-    <data name="setting_perf_auto_switch_instrument_filename" xml:space="preserve">
-    <value>Auto switch instrument (file name)</value>
-  </data>
-    <data name="setting_perf_auto_transpose_filename" xml:space="preserve">
-    <value>Auto transpose (file name)</value>
-  </data>
-    <data name="setting_perf_auto_switch_instrument_filename_tooltip" xml:space="preserve">
-    <value>Auto switch instrument on demand (legacy). If you need this,
-please add #instrument name# before file name.
-E.g. #harp#demo.mid</value>
-  </data>
-    <data name="setting_perf_auto_transpose_filename_tooltip" xml:space="preserve">
-    <value>Auto transpose notes on demand (legacy). If you need this,
-please add #transpose number# before file name.
-E.g. #-12#demo.mid</value>
-  </data>
     <data name="setting_perf_transpose_tooltip" xml:space="preserve">
     <value>Transpose, measured by semitone.
 Right click to reset.</value>

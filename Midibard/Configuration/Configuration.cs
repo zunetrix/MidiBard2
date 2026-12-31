@@ -71,8 +71,6 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     public double AlignMidiStartOffset = 0;
     public AntiStackType AntiStackType = AntiStackType.Off;
     public bool lazyNoteRelease = true;
-    public bool autoSwitchInstrumentBySongName = true;
-    public bool autoTransposeBySongName = true;
     public uint DefaultInstrumentId = 0;
     public bool ForceDefaultInstrument = false;
     public bool bmpTrackNames = true;

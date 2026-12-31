@@ -69,16 +69,6 @@ internal sealed class PerformanceSettingsWidget : Widget
         EnsureLabelsValid();
         var cfg = Config;
 
-        using (ImUi.Card("Instruments", FontAwesomeIcon.Music))
-        {
-            ImUi.SettingToggle(Language.setting_perf_auto_switch_instrument_filename, ref cfg.autoSwitchInstrumentBySongName,
-                Language.setting_perf_auto_switch_instrument_filename_tooltip);
-            ImUi.SettingToggle(Language.setting_perf_auto_transpose_filename, ref cfg.autoTransposeBySongName,
-                Language.setting_perf_auto_transpose_filename_tooltip);
-        }
-
-        ImGui.Spacing();
-
         if (_revealTrackNames)
         {
             _revealTrackNames = false;

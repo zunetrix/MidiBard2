@@ -212,22 +212,6 @@ Linksklick, um einen Track zu aktivieren/deaktivieren, Rechtsklick, um ihn solo 
     <data name="setting_perf_instrument" xml:space="preserve">
     <value>Instrument</value>
   </data>
-    <data name="setting_perf_auto_switch_instrument_filename" xml:space="preserve">
-    <value>Auto-Switch-Instrument (Dateiname)</value>
-  </data>
-    <data name="setting_perf_auto_transpose_filename" xml:space="preserve">
-    <value>Automatische Transponierung (Dateiname)</value>
-  </data>
-    <data name="setting_perf_auto_switch_instrument_filename_tooltip" xml:space="preserve">
-    <value>Auto-Switch-Instrument auf Anfrage. Wenn Sie dies benötigen,
-Bitte fügen Sie #instrument Name# vor Dateiname hinzu.
-Z.B. #harp#demo.mid</value>
-  </data>
-    <data name="setting_perf_auto_transpose_filename_tooltip" xml:space="preserve">
-    <value>Automatische Umsetzung von Notizen bei Bedarf. Wenn Sie dies benötigen,
-Bitte fügen Sie #transpose Zahl# vor dem Dateinamen hinzu.
-Z.B. #-12#demo.mid</value>
-  </data>
     <data name="setting_perf_transpose_tooltip" xml:space="preserve">
     <value>Transponieren, gemessen am Halbton.
 Klicken Sie mit der rechten Maustaste, um sie zurückzusetzen.</value>

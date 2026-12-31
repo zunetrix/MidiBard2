@@ -215,22 +215,6 @@ MIDIBARD只会演奏被选中的音轨
     <data name="setting_perf_instrument" xml:space="preserve">
     <value>选择乐器</value>
   </data>
-    <data name="setting_perf_auto_switch_instrument_filename" xml:space="preserve">
-    <value>根据文件名自动切换乐器</value>
-  </data>
-    <data name="setting_perf_auto_transpose_filename" xml:space="preserve">
-    <value>根据文件名自动移调</value>
-  </data>
-    <data name="setting_perf_auto_switch_instrument_filename_tooltip" xml:space="preserve">
-    <value>根据文件名自动切换乐器
-如果需要自动切换乐器，请在文件开头添加 #乐器名#
-例如：#鲁特琴#demo.mid</value>
-  </data>
-    <data name="setting_perf_auto_transpose_filename_tooltip" xml:space="preserve">
-    <value>根据文件名自动移调
-如果需要自动移调，请在文件开头添加 #要移调的半音数量#
-例如：#-12#demo.mid</value>
-  </data>
     <data name="setting_perf_transpose_tooltip" xml:space="preserve">
     <value>移调，以半音数计算
 点击+或-键升高或降低一个八度，右键单击将它重置为0</value>

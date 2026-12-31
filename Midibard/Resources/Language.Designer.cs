@@ -1073,22 +1073,6 @@ internal class Language
         }
     }
 
-    internal static string setting_perf_auto_switch_instrument_filename
-    {
-        get
-        {
-            return ResourceManager.GetString("setting_perf_auto_switch_instrument_filename", resourceCulture);
-        }
-    }
-
-    internal static string setting_perf_auto_switch_instrument_filename_tooltip
-    {
-        get
-        {
-            return ResourceManager.GetString("setting_perf_auto_switch_instrument_filename_tooltip", resourceCulture);
-        }
-    }
-
     internal static string setting_perf_auto_switch_instrument_trackname
     {
         get
@@ -1102,22 +1086,6 @@ internal class Language
         get
         {
             return ResourceManager.GetString("setting_perf_auto_switch_instrument_trackname_tooltip", resourceCulture);
-        }
-    }
-
-    internal static string setting_perf_auto_transpose_filename
-    {
-        get
-        {
-            return ResourceManager.GetString("setting_perf_auto_transpose_filename", resourceCulture);
-        }
-    }
-
-    internal static string setting_perf_auto_transpose_filename_tooltip
-    {
-        get
-        {
-            return ResourceManager.GetString("setting_perf_auto_transpose_filename_tooltip", resourceCulture);
         }
     }
 

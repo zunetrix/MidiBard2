@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 using Lumina.Excel.Sheets;
@@ -18,7 +17,6 @@ internal class InstrumentSwitcher
 {
     private readonly Configuration _config;
     public bool SwitchingInstrument { get; private set; }
-    private readonly Regex midiTrackRegex = new Regex(@"^#(?<ins>.*?)(?<trans>[-|+][0-9]+)?#(?<name>.*)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private readonly PlaybackSession _session;
     private readonly SoloSyncState _soloSync;
@@ -140,26 +138,6 @@ internal class InstrumentSwitcher
         await Task.Delay(200);
     }
 
-    public string ParseSongName(string inputString, out uint? instrumentId, out int? transpose)
-    {
-        var match = midiTrackRegex.Match(inputString);
-        if (match.Success)
-        {
-            var capturedInstrumentString = match.Groups["ins"].Value;
-            var capturedTransposeString = match.Groups["trans"].Value;
-            var capturedSongName = match.Groups["name"].Value;
-
-            DalamudApi.PluginLog.Debug($"input: \"{inputString}\", instrumentString: {capturedInstrumentString}, transposeString: {capturedTransposeString}");
-            transpose = int.TryParse(capturedTransposeString, out var t) ? t : null;
-            instrumentId = TryParseInstrumentName(capturedInstrumentString, out var id) ? id : null;
-            return !string.IsNullOrEmpty(capturedSongName) ? capturedSongName : inputString;
-        }
-
-        instrumentId = null;
-        transpose = null;
-        return inputString;
-    }
-
     public bool TryParseInstrumentName(string capturedInstrumentString, out uint instrumentId)
     {
         var bmpNameEqual = TrackNameParser.GetInstrumentId(capturedInstrumentString, _config.DefaultInstrumentId);
@@ -182,7 +160,7 @@ internal class InstrumentSwitcher
         }
     }
 
-    internal async Task WaitSwitchInstrumentForSong(string songName)
+    internal async Task WaitSwitchInstrumentForSong()
     {
         if (_config.bmpTrackNames)
         {
@@ -197,20 +175,8 @@ internal class InstrumentSwitcher
             return;
         }
 
-        ParseSongName(songName, out uint? idFromSongName, out var transposeGlobal);
-
-        if (_config.autoTransposeBySongName)
-        {
-            _config.TransposeGlobal = transposeGlobal != null ? (int)transposeGlobal : 0;
-        }
-
-        if (!_soloSync.IsActive && await SwitchToFirstSoloInstrumentAsync())
-            return;
-
-        if (_config.autoSwitchInstrumentBySongName && !_soloSync.IsActive && idFromSongName is uint songNameInstrumentId)
-        {
-            await SwitchToAsync(songNameInstrumentId);
-        }
+        if (!_soloSync.IsActive)
+            await SwitchToFirstSoloInstrumentAsync();
     }
 
     /// <summary>

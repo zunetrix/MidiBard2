@@ -103,7 +103,7 @@ internal sealed class SongLoader
 
     /// <param name="readMidiFile">Reads the file; runs off the calling thread. Null when it cannot be read.</param>
     /// <param name="filePath">The file on disk, or null for a stream.</param>
-    /// <param name="songName">Name used to pick the instrument and shown to remote control.</param>
+    /// <param name="songName">Name shown to remote control.</param>
     /// <param name="loadLyrics">Loads the lyrics next to <paramref name="filePath"/>.</param>
     private async Task<bool> LoadAsync(Func<MidiFile> readMidiFile, string? filePath, string songName, bool loadLyrics)
     {
@@ -128,7 +128,7 @@ internal sealed class SongLoader
 
         try
         {
-            await _instrumentSwitcher.WaitSwitchInstrumentForSong(songName);
+            await _instrumentSwitcher.WaitSwitchInstrumentForSong();
         }
         catch (Exception e)
         {

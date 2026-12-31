@@ -218,22 +218,6 @@ MidiBardは有効なトラックのみを演奏します
     <data name="setting_perf_instrument" xml:space="preserve">
     <value>楽器</value>
   </data>
-    <data name="setting_perf_auto_switch_instrument_filename" xml:space="preserve">
-    <value>楽器の自動切り替え (ファイル名)</value>
-  </data>
-    <data name="setting_perf_auto_transpose_filename" xml:space="preserve">
-    <value>自動移調 (ファイル名)</value>
-  </data>
-    <data name="setting_perf_auto_switch_instrument_filename_tooltip" xml:space="preserve">
-    <value>要求に応じて楽器を自動で切り替えます (レガシー)。これが必要な場合は、
-ファイル名の前に #楽器名# を追加してください。
-例: #harp#demo.mid</value>
-  </data>
-    <data name="setting_perf_auto_transpose_filename_tooltip" xml:space="preserve">
-    <value>要求に応じてノートを自動で移調します (レガシー)。これが必要な場合は、
-ファイル名の前に #移調数# を追加してください。
-例: #-12#demo.mid</value>
-  </data>
     <data name="setting_perf_transpose_tooltip" xml:space="preserve">
     <value>半音単位で移調します。
 右クリックでリセット。</value>

@@ -199,7 +199,7 @@ internal partial class MidiFileConfigManager
     }
 
     /// <summary>Assigns the tracks by the track assignment rules, to the members that are present.</summary>
-    /// <param name="isPresent">Whether a character can play: in the party, or a connected client in Solo Sync.</param>
+    /// <param name="isPresent">Whether a character can play: in the party, or a connected client in Bard Sync.</param>
     /// <param name="cids">Receives the character of each track; 0 when it gets nobody.</param>
     internal static void ApplyRules(
         List<DbTrack> tracks,

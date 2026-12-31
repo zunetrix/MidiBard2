@@ -882,7 +882,7 @@ You need to install either the Cloudflare Tunnel or ngrok client for this to wor
         <value>曲の途中で楽器を切り替え (ソロ)</value>
     </data>
     <data name="setting_perf_solo_switch_tooltip" xml:space="preserve">
-        <value>一人で演奏するとき、曲を止めずに休符の間に楽器を切り替えます。切り替えが間に合わない音符は省かれます。聴き手には楽器の間に約3秒必要です。合奏、Live Perform、Solo Sync では使われません。</value>
+        <value>一人で演奏するとき、曲を止めずに休符の間に楽器を切り替えます。切り替えが間に合わない音符は省かれます。聴き手には楽器の間に約3秒必要です。合奏、Live Perform、Bard Sync では使われません。</value>
     </data>
     <data name="perf_solo_switch_by_track" xml:space="preserve">
         <value>トラックごと</value>
@@ -918,11 +918,11 @@ You need to install either the Cloudflare Tunnel or ngrok client for this to wor
     <data name="tracklist_instrument_programs" xml:space="preserve">
         <value>プログラムチェンジ: {0}</value>
     </data>
-    <data name="main_status_solo_sync" xml:space="preserve">
-        <value>Solo Sync が有効です: 合奏と通常の再生は使えません</value>
+    <data name="main_status_bard_sync" xml:space="preserve">
+        <value>Bard Sync が有効です: 合奏と通常の再生は使えません</value>
     </data>
-    <data name="main_status_solo_sync_tooltip" xml:space="preserve">
-        <value>Solo Sync のセッション中は、曲と楽器を Solo Sync が決めます。
+    <data name="main_status_bard_sync_tooltip" xml:space="preserve">
+        <value>Bard Sync のセッション中は、曲と楽器を Bard Sync が決めます。
 クリックでウィンドウを開き、合奏の前にセッションから退出してください。</value>
     </data>
 </root>

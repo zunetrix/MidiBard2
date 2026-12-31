@@ -139,10 +139,14 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
     public static string DefaultOnlineLibraryDownloadFolder = Path.Combine(DalamudApi.PluginInterface.ConfigDirectory.FullName, "OnlineLibrary");
     public string OnlineLibraryDownloadFolder = DefaultOnlineLibraryDownloadFolder;
 
-    // Solo Sync with other computers: songs the host sends are saved here
-    public static string DefaultSoloSyncSongFolder = Path.Combine(DalamudApi.PluginInterface.ConfigDirectory.FullName, "SoloSyncSongs");
-    public string SoloSyncSongFolder = string.Empty;
-    public bool SoloSyncReceiveSongs = true;
+    // Bard Sync with other computers: songs the host sends are saved here
+    public static string DefaultBardSyncSongFolder = Path.Combine(DalamudApi.PluginInterface.ConfigDirectory.FullName, "BardSyncSongs");
+    public string BardSyncSongFolder = string.Empty;
+    public bool BardSyncReceiveSongs = true;
+
+    // Bard Sync was called Solo Sync: only read, to migrate configs saved before the new name
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)] internal string? SoloSyncSongFolder;
+    [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)] internal bool? SoloSyncReceiveSongs;
 
     // Local automation endpoint. Enablement is process-local so a newly launched client
     // never starts another listener automatically. Port/token persist to disk but are not IPC-synced.
@@ -299,6 +303,25 @@ public class Configuration : IPluginConfiguration, IDetachedPageStore, IEditable
         MigrateInstrumentCompensation();
         MigrateTunnelCommandLoopback();
         MigrateThemes();
+        MigrateBardSync();
+    }
+
+    /// <summary>
+    /// Settings saved as "Solo Sync". The songs already received stay where they are (the library may point to them), so
+    /// the old default folder is kept when it exists.
+    /// </summary>
+    private void MigrateBardSync()
+    {
+        if (SoloSyncReceiveSongs is { } receive)
+            BardSyncReceiveSongs = receive;
+        if (SoloSyncSongFolder is { } folder)
+        {
+            var oldDefault = Path.Combine(DalamudApi.PluginInterface.ConfigDirectory.FullName, "SoloSyncSongs");
+            BardSyncSongFolder = folder.Length > 0 ? folder : Directory.Exists(oldDefault) ? oldDefault : string.Empty;
+        }
+
+        SoloSyncReceiveSongs = null;
+        SoloSyncSongFolder = null;
     }
 
     /// <summary>

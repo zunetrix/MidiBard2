@@ -26,7 +26,7 @@ public static class Offsets
         public nint EnsembleReceivedHandler;
     }
 
-    // Only used to observe solo packets (SoloSync diagnostics): a miss turns that off, the plugin still loads.
+    // Only used to observe solo packets (BardSync diagnostics): a miss turns that off, the plugin still loads.
     private sealed class OptionalSignatures
     {
         // Sends this client's solo packet (10 note slots).

@@ -5,10 +5,10 @@ using System.Threading.Tasks;
 
 using Lumina.Excel.Sheets;
 
+using MidiBard.BardSync;
 using MidiBard.Control.MidiControl;
 using MidiBard.Control.SoloInstruments;
 using MidiBard.Extensions.Dalamud;
-using MidiBard.SoloSync;
 using MidiBard.Util;
 
 namespace MidiBard.Control.CharacterControl;
@@ -19,14 +19,14 @@ internal class InstrumentSwitcher
     public bool SwitchingInstrument { get; private set; }
 
     private readonly PlaybackSession _session;
-    private readonly SoloSyncState _soloSync;
+    private readonly BardSyncState _bardSync;
     private readonly SoloInstrumentPlans _soloInstruments;
 
-    public InstrumentSwitcher(Configuration config, PlaybackSession session, SoloSyncState soloSync, SoloInstrumentPlans soloInstruments)
+    public InstrumentSwitcher(Configuration config, PlaybackSession session, BardSyncState bardSync, SoloInstrumentPlans soloInstruments)
     {
         _config = config;
         _session = session;
-        _soloSync = soloSync;
+        _bardSync = bardSync;
         _soloInstruments = soloInstruments;
     }
 
@@ -169,13 +169,13 @@ internal class InstrumentSwitcher
             _session.Current.SyncTrackStatusWithMidiFileConfig();
 
             uint instrumentId = _session.Current.GetInstrumentId();
-            // Solo Sync chose the instrument of this client
-            if (!_soloSync.IsActive && !await SwitchToFirstSoloInstrumentAsync())
+            // Bard Sync chose the instrument of this client
+            if (!_bardSync.IsActive && !await SwitchToFirstSoloInstrumentAsync())
                 await SwitchToAsync(instrumentId);
             return;
         }
 
-        if (!_soloSync.IsActive)
+        if (!_bardSync.IsActive)
             await SwitchToFirstSoloInstrumentAsync();
     }
 

@@ -2712,11 +2712,11 @@ Right click: {1}</value>
     <data name="tracklist_instrument_programs" xml:space="preserve">
         <value>By program change: {0}</value>
     </data>
-    <data name="main_status_solo_sync" xml:space="preserve">
-        <value>Solo Sync is on: no ensemble or normal playback</value>
+    <data name="main_status_bard_sync" xml:space="preserve">
+        <value>Bard Sync is on: no ensemble or normal playback</value>
     </data>
-    <data name="main_status_solo_sync_tooltip" xml:space="preserve">
-        <value>While this client is in a Solo Sync session, Solo Sync chooses the song and the instrument.
+    <data name="main_status_bard_sync_tooltip" xml:space="preserve">
+        <value>While this client is in a Bard Sync session, Bard Sync chooses the song and the instrument.
 Click to open its window and leave the session before an ensemble.</value>
     </data>
 </root>

@@ -2,12 +2,15 @@ using Dalamud.Plugin.Services;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using MidiBard.BardSync;
+using MidiBard.BardSync.Diagnostics;
+using MidiBard.BardSync.Link;
 using MidiBard.Control;
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
-using MidiBard.Control.SoloInstruments;
 using MidiBard.Control.MidiControl.PlaybackInstance;
 using MidiBard.Control.MidiControl.Preview;
+using MidiBard.Control.SoloInstruments;
 using MidiBard.Control.SongFlow;
 using MidiBard.Ipc;
 using MidiBard.LiveInput;
@@ -15,9 +18,6 @@ using MidiBard.Managers;
 using MidiBard.OnlineLibrary;
 using MidiBard.PartySync;
 using MidiBard.RemoteControl;
-using MidiBard.SoloSync;
-using MidiBard.SoloSync.Diagnostics;
-using MidiBard.SoloSync.Link;
 using MidiBard.Util.Lyrics;
 
 using ZuneCommon.Peers;
@@ -76,7 +76,7 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSubcommandGroup<PlaybackCommands>();
         services.AddSubcommandGroup<RemoteControlCommands>();
         services.AddSubcommandGroup<LiveCommands>();
-        services.AddSubcommandGroup<SoloCommands>();
+        services.AddSubcommandGroup<BardSyncCommands>();
 
         // IPC and listeners
         services.AddSingleton(sp => new IpcProvider(
@@ -88,7 +88,7 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddIpcHandler<DatabaseIpcHandler>();
         services.AddIpcHandler<LyricsIpcHandler>();
         services.AddIpcHandler<LiveInputIpcHandler>();
-        services.AddIpcHandler<SoloSyncIpcHandler>();
+        services.AddIpcHandler<BardSyncIpcHandler>();
         services.AddPartyService();
         // the local clients (live input character list)
         services.AddPeerNetwork(sp => new PeerNetworkOptions
@@ -124,12 +124,12 @@ internal static class MidiBardServiceCollectionExtensions
         services.AddSingleton<LiveSessionState>();
         services.AddSingleton<LiveInputService>();
         services.AddSingleton<SoloInstrumentService>();
-        services.AddSingleton<SoloSyncMonitor>();
-        services.AddSingleton<SoloTestRunner>();
-        services.AddSingleton<SoloSyncState>();
-        services.AddSingleton(_ => new SoloLinkHost(() => SyncClock.NowMs, SoloMachine.Id));
-        services.AddSingleton<SoloNetwork>();
-        services.AddSingleton<SoloSyncService>();
+        services.AddSingleton<BardSyncMonitor>();
+        services.AddSingleton<SyncTestRunner>();
+        services.AddSingleton<BardSyncState>();
+        services.AddSingleton(_ => new SyncLinkHost(() => SyncClock.NowMs, SyncMachine.Id));
+        services.AddSingleton<SyncNetwork>();
+        services.AddSingleton<BardSyncService>();
         services.AddSingleton<SongPlayer>();
         services.AddSingleton<ISongFlowHost, PluginSongFlowHost>();
         services.AddSingleton<SongFlowCoordinator>();
@@ -149,10 +149,10 @@ internal static class MidiBardServiceCollectionExtensions
         // delivers DatabaseAccessor.Changed (library changes) on the framework thread
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<DatabaseAccessor>());
         services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloInstrumentService>());
-        services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloSyncMonitor>());
-        services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloTestRunner>());
-        services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloNetwork>());
-        services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SoloSyncService>());
+        services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<BardSyncMonitor>());
+        services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SyncTestRunner>());
+        services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<SyncNetwork>());
+        services.AddSingleton<IFrameworkTickable>(sp => sp.GetRequiredService<BardSyncService>());
 
         return services;
     }

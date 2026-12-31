@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-using MidiBard.SoloSync.Link;
+using MidiBard.BardSync.Link;
 
 using ZuneCommon.Web.WebSockets;
 
@@ -48,7 +48,7 @@ internal sealed class RemoteControlServer : IDisposable
         string token,
         ISongRequestPublicApi? songRequests = null,
         Func<string?>? requestPageEmbedOrigins = null,
-        SoloLinkHost? soloSync = null)
+        SyncLinkHost? bardSync = null)
     {
         if (port is < 1 or > 65535)
             throw new ArgumentOutOfRangeException(nameof(port));
@@ -82,8 +82,8 @@ internal sealed class RemoteControlServer : IDisposable
             .MapPrefix(SongRequestRoutes.PublicApiPrefix, RouteSongRequestAsync)
             .MapPrefix(ApiPrefix, RouteApiAsync, auth);
         // Has its own key: remote bards never get the token of the API
-        if (soloSync != null)
-            router.MapWebSocket(SoloLinkHost.Route, soloSync.HandleAsync, soloSync.Authorizer);
+        if (bardSync != null)
+            router.MapWebSocket(SyncLinkHost.Route, bardSync.HandleAsync, bardSync.Authorizer);
 
         _server = new HttpServer(router, new HttpServerOptions
         {
@@ -95,7 +95,7 @@ internal sealed class RemoteControlServer : IDisposable
                 ["Referrer-Policy"] = "no-referrer",
                 ["Content-Security-Policy"] = ContentSecurityPolicy(FrameAncestorsPolicy.None),
             },
-            WebSocket = new WebSocketSessionOptions { MaxMessageBytes = SoloLinkHost.MaxIncomingBytes },
+            WebSocket = new WebSocketSessionOptions { MaxMessageBytes = SyncLinkHost.MaxIncomingBytes },
             Log = DalamudApi.PluginLog,
             LogName = "RemoteControl",
         });

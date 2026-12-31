@@ -6,6 +6,7 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 
+using MidiBard.BardSync;
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
 using MidiBard.Control.SoloInstruments;
@@ -14,7 +15,6 @@ using MidiBard.Extensions.DryWetMidi;
 using MidiBard.Ipc;
 using MidiBard.Managers;
 using MidiBard.Resources;
-using MidiBard.SoloSync;
 using MidiBard.Structs;
 using MidiBard.Util.Lyrics;
 
@@ -54,14 +54,14 @@ internal partial class MainWindow : ThemedWindow
 
     private readonly SoloInstrumentPlans _soloPlans;
     private readonly SoloInstrumentService _soloInstruments;
-    private readonly SoloSyncState _soloSync;
+    private readonly BardSyncState _bardSync;
 
-    public MainWindow(Configuration config, SeasonalAnimator seasonal, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, InputDeviceManager inputDeviceManager, InstrumentSwitcher instrumentSwitcher, LyricsPlayer lyricsPlayer, DatabaseAccessor database, SongImportHelper importHelper, TransitionWaits waits, PlaybackSession session, EnsembleTiming timing, PlaylistNavigator navigator, SongFlowCoordinator songFlow, TrackListPanel trackList, RemoteControl.SongRequestService songRequests, SoloInstrumentPlans soloPlans, SoloInstrumentService soloInstruments, SoloSyncState soloSync) : base($"{Plugin.Name} {Version}###MainWindow")
+    public MainWindow(Configuration config, SeasonalAnimator seasonal, IpcProvider ipcProvider, WindowManager windows, PlaylistManager playlistManager, InputDeviceManager inputDeviceManager, InstrumentSwitcher instrumentSwitcher, LyricsPlayer lyricsPlayer, DatabaseAccessor database, SongImportHelper importHelper, TransitionWaits waits, PlaybackSession session, EnsembleTiming timing, PlaylistNavigator navigator, SongFlowCoordinator songFlow, TrackListPanel trackList, RemoteControl.SongRequestService songRequests, SoloInstrumentPlans soloPlans, SoloInstrumentService soloInstruments, BardSyncState bardSync) : base($"{Plugin.Name} {Version}###MainWindow")
     {
         _database = database;
         _soloPlans = soloPlans;
         _soloInstruments = soloInstruments;
-        _soloSync = soloSync;
+        _bardSync = bardSync;
         _waits = waits;
         Config = config;
         _seasonal = seasonal;
@@ -137,12 +137,12 @@ internal partial class MainWindow : ThemedWindow
             ImUi.DrawColoredBanner(Language.main_status_listening_midi_device + InputDeviceManager.CurrentInputDevice.DeviceName(), Style.Colors.Violet);
         }
 
-        if (_soloSync.IsActive)
+        if (_bardSync.IsActive)
         {
-            ImUi.DrawColoredBanner(Language.main_status_solo_sync, Style.Colors.Orange);
+            ImUi.DrawColoredBanner(Language.main_status_bard_sync, Style.Colors.Orange);
             if (ImGui.IsItemClicked())
-                Windows.Open<SoloSyncWindow>();
-            ImUi.ToolTip(Language.main_status_solo_sync_tooltip);
+                Windows.Open<BardSyncWindow>();
+            ImUi.ToolTip(Language.main_status_bard_sync_tooltip);
         }
 
         DrawCurrentPlaylist();

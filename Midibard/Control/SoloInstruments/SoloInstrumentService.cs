@@ -7,25 +7,25 @@ using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 
 using Melanchall.DryWetMidi.Interaction;
 
+using MidiBard.BardSync;
 using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
 using MidiBard.LiveInput;
 using MidiBard.Managers;
-using MidiBard.SoloSync;
 using MidiBard.Structs;
 
 namespace MidiBard.Control.SoloInstruments;
 
 /// <summary>
 /// The optional instrument switch of a solo player: holds the instrument the song needs at each moment, without stopping
-/// it. Does nothing in an ensemble, a live session or Solo Sync, which choose the instrument themselves.
+/// it. Does nothing in an ensemble, a live session or Bard Sync, which choose the instrument themselves.
 /// </summary>
 internal sealed class SoloInstrumentService(
     Configuration config,
     PlaybackSession session,
     EnsembleTiming timing,
     LiveSessionState live,
-    SoloSyncState soloSync,
+    BardSyncState bardSync,
     InstrumentSwitcher switcher,
     BardPlayDevice device,
     SoloInstrumentPlans plans) : IFrameworkTickable
@@ -53,7 +53,7 @@ internal sealed class SoloInstrumentService(
         var running = session.IsRunning;
         // An ensemble that ended can leave its song running for a moment: that is not solo
         _ensemble = timing.IsRunning || (_ensemble && running);
-        var plan = _ensemble || live.IsActive || soloSync.IsActive ? null : plans.GetPlan();
+        var plan = _ensemble || live.IsActive || bardSync.IsActive ? null : plans.GetPlan();
         plans.Active = running ? plan : null;
         WaitsForStop = false;
         if (running)
@@ -108,7 +108,7 @@ internal sealed class SoloInstrumentService(
         if (!running && time.TimeSpan >= (playback.GetDuration<MidiTimeSpan>()?.TimeSpan ?? 0))
         {
             // The others still hear the last notes: putting the instrument away now would cut them
-            var again = (PlayMode)config.PlayMode == PlayMode.SingleRepeat && now - _lastRunningMs > SoloSwitchPlanner.HeardMs;
+            var again = (PlayMode)config.PlayMode == PlayMode.SingleRepeat && now - _lastRunningMs > InstrumentSwitchPlanner.HeardMs;
             return again ? 0 : null;
         }
 
@@ -128,7 +128,7 @@ internal sealed class SoloInstrumentService(
     }
 
     private static bool IsEquipped(uint instrument)
-        => AgentPerformanceMode.IsInPerformanceMode && SoloSwitchPlanner.CanShareInstrument(PerformanceState.CurrentInstrument, instrument);
+        => AgentPerformanceMode.IsInPerformanceMode && InstrumentSwitchPlanner.CanShareInstrument(PerformanceState.CurrentInstrument, instrument);
 
     private static unsafe bool IsMoving()
     {

@@ -8,8 +8,8 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
-using MidiBard.SoloSync;
-using MidiBard.SoloSync.Diagnostics;
+using MidiBard.BardSync;
+using MidiBard.BardSync.Diagnostics;
 
 namespace MidiBard;
 
@@ -18,12 +18,12 @@ internal sealed partial class NetworkDebugWidget
 {
     private static readonly Vector4 SoloWarningColor = new(1f, 0.6f, 0.2f, 1f);
 
-    private SoloSyncMonitor SoloMonitor { get; }
-    private SoloTestRunner SoloTest { get; }
+    private BardSyncMonitor SoloMonitor { get; }
+    private SyncTestRunner SoloTest { get; }
 
     private bool _soloAutoScroll = true;
     private int _soloBursts = 10;
-    private SoloTestMode _soloMode;
+    private SyncTestMode _soloMode;
 
     private static readonly (string Name, string Help)[] SoloModes =
     [
@@ -43,7 +43,7 @@ internal sealed partial class NetworkDebugWidget
         if (SoloMonitor.Problem is { } problem)
             ImGui.TextColored(SoloWarningColor, problem);
 
-        if (SoloTest.Report.Length > 0 && ImGui.CollapsingHeader("Report##SoloReport", ImGuiTreeNodeFlags.DefaultOpen))
+        if (SoloTest.Report.Length > 0 && ImGui.CollapsingHeader("Report##SyncReport", ImGuiTreeNodeFlags.DefaultOpen))
             DrawSoloReport();
 
         DrawSoloEvents();
@@ -64,14 +64,14 @@ internal sealed partial class NetworkDebugWidget
         }
 
         ImGui.SetNextItemWidth(170 * ImGuiHelpers.GlobalScale);
-        using (var combo = ImRaii.Combo("##SoloTestMode", SoloModes[(int)_soloMode].Name))
+        using (var combo = ImRaii.Combo("##SyncTestMode", SoloModes[(int)_soloMode].Name))
         {
             if (combo)
             {
                 for (var i = 0; i < SoloModes.Length; i++)
                 {
                     if (ImGui.Selectable(SoloModes[i].Name, i == (int)_soloMode))
-                        _soloMode = (SoloTestMode)i;
+                        _soloMode = (SyncTestMode)i;
                     ImUi.ToolTip(SoloModes[i].Help);
                 }
             }
@@ -86,7 +86,7 @@ internal sealed partial class NetworkDebugWidget
             "Use at least two performers and one client without an instrument, standing 2 yalms or more apart.\n" +
             "Client sync must be on. Stop any song first.");
 
-        if (_soloMode != SoloTestMode.Silent)
+        if (_soloMode != SyncTestMode.Silent)
         {
             ImGui.SameLine();
             ImGui.SetNextItemWidth(120 * ImGuiHelpers.GlobalScale);
@@ -94,7 +94,7 @@ internal sealed partial class NetworkDebugWidget
         }
 
         ImGui.SameLine();
-        var length = new SoloTestPlan { Mode = _soloMode, Bursts = _soloBursts }.EndAtMs / 1000;
+        var length = new SyncTestPlan { Mode = _soloMode, Bursts = _soloBursts }.EndAtMs / 1000;
         ImGui.TextDisabled($"about {length:0} s");
 
         if (!Config.SyncClients)
@@ -108,7 +108,7 @@ internal sealed partial class NetworkDebugWidget
         var observing = SoloMonitor.Observing;
         if (ImGui.Checkbox("Monitor Solo Events##SoloObserve", ref observing))
             SoloMonitor.Observing = observing;
-        ImUi.ToolTip("Keys pressed by MidiBard, solo packets sent and received, and instrument sounds started.\nOff: nothing is added to the list. Solo Sync, the test and the recordings work either way.");
+        ImUi.ToolTip("Keys pressed by MidiBard, solo packets sent and received, and instrument sounds started.\nOff: nothing is added to the list. Bard Sync, the test and the recordings work either way.");
 
         ImGui.SameLine();
         ImGui.Checkbox("Auto-scroll##SoloAutoScroll", ref _soloAutoScroll);
@@ -139,7 +139,7 @@ internal sealed partial class NetworkDebugWidget
         ImGui.SameLine();
         if (ImUi.IconButton(FontAwesomeIcon.FolderOpen, "##SoloFolder", "Open the recordings folder"))
         {
-            var folder = SoloTest.ReportFolder ?? SoloTestRunner.RootFolder;
+            var folder = SoloTest.ReportFolder ?? SyncTestRunner.RootFolder;
             System.IO.Directory.CreateDirectory(folder);
             WindowsApi.OpenFolder(folder);
         }
@@ -161,7 +161,7 @@ internal sealed partial class NetworkDebugWidget
         if (SoloMonitor.Observing && SoloMonitor.Grid.GetBoundaryMs((long)SyncClock.NowMs) is { } boundary)
         {
             ImGui.SameLine();
-            ImGui.TextDisabled($"Slot phase {SoloGridTracker.SlotPhase(boundary, 0)} ms, send session {SoloMonitor.Grid.SessionId}");
+            ImGui.TextDisabled($"Slot phase {SyncGridTracker.SlotPhase(boundary, 0)} ms, send session {SoloMonitor.Grid.SessionId}");
         }
     }
 
@@ -198,7 +198,7 @@ internal sealed partial class NetworkDebugWidget
         ImGui.TableSetupColumn("Notes", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableHeadersRow();
 
-        var lastTimes = new System.Collections.Generic.Dictionary<(SoloEventKind, uint), double>();
+        var lastTimes = new System.Collections.Generic.Dictionary<(SyncEventKind, uint), double>();
         foreach (var e in events)
         {
             ImGui.TableNextRow();
@@ -209,7 +209,7 @@ internal sealed partial class NetworkDebugWidget
             ImGui.Text(e.Kind.ToString());
 
             ImGui.TableNextColumn();
-            ImGui.Text(e.Kind == SoloEventKind.Sound ? $"{e.X:0.0}, {e.Z:0.0}" : ResolveSourceName(e.Source));
+            ImGui.Text(e.Kind == SyncEventKind.Sound ? $"{e.X:0.0}, {e.Z:0.0}" : ResolveSourceName(e.Source));
 
             ImGui.TableNextColumn();
             if (lastTimes.TryGetValue((e.Kind, e.Source), out var last))
@@ -222,9 +222,9 @@ internal sealed partial class NetworkDebugWidget
             else
                 ImGui.Text(e.Kind switch
                 {
-                    SoloEventKind.Sound => $"{e.Text.Split('/').Last()}  note {e.Key}",
-                    SoloEventKind.Probe => e.Text,
-                    SoloEventKind.Delay => $"{e.Key} ms",
+                    SyncEventKind.Sound => $"{e.Text.Split('/').Last()}  note {e.Key}",
+                    SyncEventKind.Probe => e.Text,
+                    SyncEventKind.Delay => $"{e.Key} ms",
                     _ => $"key {e.Key}",
                 });
         }

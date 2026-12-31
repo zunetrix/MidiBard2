@@ -878,7 +878,7 @@ You need to install either the Cloudflare Tunnel or ngrok client for this to wor
         <value>Instrument während des Songs wechseln (Solo)</value>
     </data>
     <data name="setting_perf_solo_switch_tooltip" xml:space="preserve">
-        <value>Wenn du allein spielst, wird das Instrument in den Pausen des Songs gewechselt, ohne ihn anzuhalten. Noten ohne genug Zeit für einen Wechsel werden ausgelassen: Die Zuhörer brauchen etwa 3 Sekunden zwischen zwei Instrumenten. Gilt nicht für Ensembles, Live Perform und Solo Sync.</value>
+        <value>Wenn du allein spielst, wird das Instrument in den Pausen des Songs gewechselt, ohne ihn anzuhalten. Noten ohne genug Zeit für einen Wechsel werden ausgelassen: Die Zuhörer brauchen etwa 3 Sekunden zwischen zwei Instrumenten. Gilt nicht für Ensembles, Live Perform und Bard Sync.</value>
     </data>
     <data name="perf_solo_switch_by_track" xml:space="preserve">
         <value>Nach Track</value>
@@ -914,11 +914,11 @@ Rechtsklick: {1}</value>
     <data name="tracklist_instrument_programs" xml:space="preserve">
         <value>Nach Program Change: {0}</value>
     </data>
-    <data name="main_status_solo_sync" xml:space="preserve">
-        <value>Solo Sync ist aktiv: kein Ensemble, keine normale Wiedergabe</value>
+    <data name="main_status_bard_sync" xml:space="preserve">
+        <value>Bard Sync ist aktiv: kein Ensemble, keine normale Wiedergabe</value>
     </data>
-    <data name="main_status_solo_sync_tooltip" xml:space="preserve">
-        <value>Solange dieser Client in einer Solo-Sync-Sitzung ist, bestimmt Solo Sync den Song und das Instrument.
+    <data name="main_status_bard_sync_tooltip" xml:space="preserve">
+        <value>Solange dieser Client in einer Bard-Sync-Sitzung ist, bestimmt Bard Sync den Song und das Instrument.
 Klicke, um das Fenster zu öffnen, und verlasse die Sitzung vor einem Ensemble.</value>
     </data>
 </root>

@@ -5034,18 +5034,18 @@ internal class Language
             return ResourceManager.GetString("tracklist_instrument_programs", resourceCulture);
         }
     }
-    internal static string main_status_solo_sync
+    internal static string main_status_bard_sync
     {
         get
         {
-            return ResourceManager.GetString("main_status_solo_sync", resourceCulture);
+            return ResourceManager.GetString("main_status_bard_sync", resourceCulture);
         }
     }
-    internal static string main_status_solo_sync_tooltip
+    internal static string main_status_bard_sync_tooltip
     {
         get
         {
-            return ResourceManager.GetString("main_status_solo_sync_tooltip", resourceCulture);
+            return ResourceManager.GetString("main_status_bard_sync_tooltip", resourceCulture);
         }
     }
 }

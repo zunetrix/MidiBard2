@@ -10,8 +10,8 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
+using MidiBard.BardSync.Diagnostics;
 using MidiBard.Managers;
-using MidiBard.SoloSync.Diagnostics;
 using MidiBard.Util.NetworkCapture;
 
 namespace MidiBard;
@@ -28,7 +28,7 @@ internal sealed partial class NetworkDebugWidget : Widget
     private Configuration Config { get; }
     private EnsembleManager EnsembleManager { get; }
 
-    public NetworkDebugWidget(Configuration config, EnsembleManager ensembleManager, SoloSyncMonitor soloMonitor, SoloTestRunner soloTest)
+    public NetworkDebugWidget(Configuration config, EnsembleManager ensembleManager, BardSyncMonitor soloMonitor, SyncTestRunner soloTest)
     {
         SoloMonitor = soloMonitor;
         SoloTest = soloTest;

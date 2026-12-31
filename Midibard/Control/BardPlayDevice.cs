@@ -8,10 +8,10 @@ using Melanchall.DryWetMidi.Common;
 using Melanchall.DryWetMidi.Core;
 using Melanchall.DryWetMidi.Multimedia;
 
+using MidiBard.BardSync;
 using MidiBard.Control.MidiControl;
 using MidiBard.Control.SoloInstruments;
 using MidiBard.Managers;
-using MidiBard.SoloSync;
 using MidiBard.Structs;
 
 namespace MidiBard.Control;
@@ -288,7 +288,7 @@ internal sealed class BardPlayDevice : IOutputDevice
             return false;
         if (instrument == 0)
             return true;
-        if (!SoloSwitchPlanner.CanShareInstrument(PerformanceState.CurrentInstrument, instrument))
+        if (!InstrumentSwitchPlanner.CanShareInstrument(PerformanceState.CurrentInstrument, instrument))
             return false;
         // The guitars are one instrument in the hand; the other tone modes choose the tone when the note is played
         if (_config.GuitarToneMode == GuitarToneMode.Off && GuitarInstruments.IsGuitar(instrument) && AgentPerformanceMode.CurrentGroupTone != GuitarInstruments.GetTone(instrument))

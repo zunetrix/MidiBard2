@@ -44,10 +44,10 @@ public enum IpcMessageType
 
     LoadTempPlayback,
 
-    SoloSyncTest,
-    SoloSyncTestDelays,
-    SoloSyncMessage,
-    SoloSyncLink,
-    SoloSyncSongSettings,
-    SoloSyncRecord,
+    BardSyncTest,
+    BardSyncTestDelays,
+    BardSyncMessage,
+    BardSyncLink,
+    BardSyncSongSettings,
+    BardSyncRecord,
 }

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-using MidiBard.SoloSync;
+using MidiBard.BardSync;
 
 namespace MidiBard.Control.SoloInstruments;
 
@@ -30,7 +30,7 @@ internal sealed class SoloInstrumentPlan
     public SoloInstrumentPlan(IReadOnlyList<SoloInstrumentNote> notes)
     {
         var written = notes.Where(n => n.Instrument != 0).ToList();
-        var (played, switches) = SoloSwitchPlanner.Plan(written.Select(n => (n.TimeMs, n.LengthMs, n.Instrument)).ToList(), SwitchMs);
+        var (played, switches) = InstrumentSwitchPlanner.Plan(written.Select(n => (n.TimeMs, n.LengthMs, n.Instrument)).ToList(), SwitchMs);
 
         foreach (var note in played.Select(i => written[i]).Concat(notes.Where(n => n.Instrument == 0)))
             _played[(note.Track, note.Tick, note.Note)] = note.Instrument;
@@ -40,7 +40,7 @@ internal sealed class SoloInstrumentPlan
     }
 
     /// <summary>In time order, in played time.</summary>
-    public IReadOnlyList<SoloSwitch> Switches { get; }
+    public IReadOnlyList<InstrumentSwitch> Switches { get; }
 
     /// <summary>Notes with no time to change the instrument for them.</summary>
     public int LeftOut { get; }

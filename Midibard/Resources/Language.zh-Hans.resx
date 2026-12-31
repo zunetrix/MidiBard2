@@ -1273,7 +1273,7 @@ My awesome song.mid -> My awesome song [123].mid</value>
         <value>演奏中切换乐器（独奏）</value>
     </data>
     <data name="setting_perf_solo_switch_tooltip" xml:space="preserve">
-        <value>独奏时在乐曲的休止处切换乐器，不会停止播放。来不及切换的音符会被省略：听众在两种乐器之间需要约3秒。不用于合奏、Live Perform和 Solo Sync。</value>
+        <value>独奏时在乐曲的休止处切换乐器，不会停止播放。来不及切换的音符会被省略：听众在两种乐器之间需要约3秒。不用于合奏、Live Perform和 Bard Sync。</value>
     </data>
     <data name="perf_solo_switch_by_track" xml:space="preserve">
         <value>按音轨</value>
@@ -1309,11 +1309,11 @@ My awesome song.mid -> My awesome song [123].mid</value>
     <data name="tracklist_instrument_programs" xml:space="preserve">
         <value>按音色变更：{0}</value>
     </data>
-    <data name="main_status_solo_sync" xml:space="preserve">
-        <value>Solo Sync 已启用：无法合奏或正常播放</value>
+    <data name="main_status_bard_sync" xml:space="preserve">
+        <value>Bard Sync 已启用：无法合奏或正常播放</value>
     </data>
-    <data name="main_status_solo_sync_tooltip" xml:space="preserve">
-        <value>在 Solo Sync 会话中，由 Solo Sync 决定乐曲和乐器。
+    <data name="main_status_bard_sync_tooltip" xml:space="preserve">
+        <value>在 Bard Sync 会话中，由 Bard Sync 决定乐曲和乐器。
 点击打开其窗口，合奏前请先退出会话。</value>
     </data>
 </root>

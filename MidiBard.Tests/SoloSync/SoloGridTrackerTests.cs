@@ -130,4 +130,35 @@ public class SoloGridTrackerTests
 
         tracker.SessionId.ShouldBe(id);
     }
+
+    /// <summary>Sends of 2026-12-30: taken for a new session, the bard sounded 0.5 s late for a minute.</summary>
+    [Fact]
+    public void APacketLateByAMomentIsTheSameSessionAndGrid()
+    {
+        var tracker = new SoloGridTracker();
+        foreach (var send in new[] { 88_462, 88_962, 89_463 })
+            tracker.ObserveSend(send);
+        var id = tracker.SessionId;
+        var start = tracker.GetSessionStartMs(89_500).ShouldNotBeNull();
+
+        foreach (var send in new[] { 90_256, 90_472, 90_966, 91_462 })
+            tracker.ObserveSend(send);
+
+        tracker.SessionId.ShouldBe(id);
+        tracker.GetSessionStartMs(91_500).ShouldNotBeNull().ShouldBe(start, 10);
+    }
+
+    [Fact]
+    public void ALateFirstPacketMovesTheStartBack()
+    {
+        var tracker = new SoloGridTracker();
+        tracker.ObserveSend(10_280); // due at 10,000
+        var id = tracker.SessionId;
+
+        tracker.ObserveSend(10_500);
+        tracker.ObserveSend(11_000);
+
+        tracker.SessionId.ShouldBe(id + 1); // said again to the others
+        tracker.GetSessionStartMs(11_100).ShouldBe(9_500);
+    }
 }

@@ -6,8 +6,8 @@ namespace MidiBard.SoloSync;
 
 /// <summary>
 /// Host side of the correction: gathers when each client got the first packet of every opened session and decides one
-/// arrival per session. A client that plays nothing hears what the audience hears, so its measure comes first; without
-/// one, the median of the performers is used. The server delivers at different instants to each client, so no value fits
+/// arrival per session. A client that plays nothing hears what the audience hears, so its measure comes first, unless
+/// the performers agree on something else (its connection or its game had a problem); without one, their median is used. The server delivers at different instants to each client, so no value fits
 /// all of them. A session is decided again when its sound moved, or when a better report came late.
 /// </summary>
 internal sealed class SoloAnchorBook
@@ -17,6 +17,15 @@ internal sealed class SoloAnchorBook
 
     /// <summary>Arrivals this close came in the same server batch: they are the same instant, so they round alike.</summary>
     public const double SameBatchMs = 10;
+
+    /// <summary>
+    /// Clients that work well get the same packet up to about 200 ms apart: a listener that moves further than this from its
+    /// usual distance to the performers is not what the audience hears.
+    /// </summary>
+    private const double MaxApartMs = 400;
+
+    /// <summary>Sessions that tell how far the listener usually is.</summary>
+    private const int DistanceSessions = 16;
 
     /// <summary>Starts this close are the same session: they are about 3 s apart or more, and the clock of another computer moves a little.</summary>
     public const double SameSessionMs = 100;
@@ -31,6 +40,10 @@ internal sealed class SoloAnchorBook
         public Dictionary<uint, double> Listeners { get; } = [];
         public Dictionary<uint, double> Performers { get; } = [];
 
+        // The first reports, before anything went wrong during the session
+        public Dictionary<uint, double> FirstListeners { get; } = [];
+        public Dictionary<uint, double> FirstPerformers { get; } = [];
+
         public double? Decided { get; set; }
 
         /// <summary>What <see cref="Decided"/> was made from, before it was put together with its server batch.</summary>
@@ -38,10 +51,14 @@ internal sealed class SoloAnchorBook
 
         /// <summary>The performer did not get the anchor.</summary>
         public bool SendAgain { get; set; }
+
+        /// <summary>The performer was told to start a new session.</summary>
+        public bool Restarted { get; set; }
     }
 
     // The latest session of each performer
     private readonly Dictionary<uint, Entry> _entries = [];
+    private readonly Queue<Entry> _recent = new();
     private double _timeZeroMs;
     private double? _referenceMs;
 
@@ -73,8 +90,12 @@ internal sealed class SoloAnchorBook
             if (entry != null && arrival.StartMs < entry.StartMs)
                 return;
             _entries[arrival.Entity] = entry = new Entry(arrival.Entity, arrival.StartMs, nowMs);
+            _recent.Enqueue(entry);
+            if (_recent.Count > DistanceSessions)
+                _recent.Dequeue();
         }
 
+        (arrival.FromListener ? entry.FirstListeners : entry.FirstPerformers).TryAdd(arrival.Reporter, arrival.ArrivalMs);
         (arrival.FromListener ? entry.Listeners : entry.Performers)[arrival.Reporter] = arrival.ArrivalMs;
     }
 
@@ -98,7 +119,21 @@ internal sealed class SoloAnchorBook
             if (entry.Decided == null && !complete && nowMs - entry.FirstReportMs < GatherMs)
                 continue;
 
-            var arrival = Median((entry.Listeners.Count > 0 ? entry.Listeners : entry.Performers).Values);
+            var arrival = GetArrival(entry);
+            if (arrival - entry.StartMs > SoloTiming.MaxArrivalMs)
+            {
+                // One client alone may be the one with the problem
+                var confirmed = entry.Listeners.Values.Concat(entry.Performers.Values).Count(a => a - entry.StartMs > SoloTiming.MaxArrivalMs) > 1;
+                if (confirmed && (!entry.Restarted || entry.SendAgain))
+                {
+                    entry.Restarted = true;
+                    anchors.Add(new SoloAnchor { Entity = entry.Entity, StartMs = entry.StartMs, ArrivalMs = arrival, Restart = true });
+                }
+
+                entry.SendAgain = false;
+                continue;
+            }
+
             if (entry.Decided != null && !entry.SendAgain && Math.Abs(arrival - entry.ReportedMs) <= SameBatchMs)
                 continue;
 
@@ -114,6 +149,28 @@ internal sealed class SoloAnchorBook
         }
 
         return anchors;
+    }
+
+    private double GetArrival(Entry entry)
+    {
+        if (entry.Listeners.Count == 0)
+            return Median(entry.Performers.Values);
+        var heard = Median(entry.Listeners.Values);
+        if (entry.Performers.Count < 2)
+            return heard;
+
+        // All the bards have to be measured alike, so what the performers say is moved to where the listener would be
+        var expected = Median(entry.Performers.Values) + GetListenerDistance();
+        return Math.Abs(heard - expected) > MaxApartMs ? expected : heard;
+    }
+
+    /// <summary>A listener with a slow connection gets every packet later. It does not matter, being the same for all the bards.</summary>
+    private double GetListenerDistance()
+    {
+        var distances = _recent.Where(e => e.FirstListeners.Count > 0 && e.FirstPerformers.Count > 1)
+            .Select(e => Median(e.FirstListeners.Values) - Median(e.FirstPerformers.Values))
+            .ToList();
+        return distances.Count == 0 ? 0 : Median(distances);
     }
 
     // A value that was measured: the average of two server batches would fit neither

@@ -8,7 +8,9 @@ namespace MidiBard.SoloSync;
 ///   ~5 empty packets; each session picks a new, unpredictable grid phase;
 /// - inside a session packets go out every 500 ms on the first frame past the
 ///   window boundary, so send times are the boundary or ~1 frame (16 ms) later;
-///   when they alternate between two values, the real boundary sits at the later one.
+///   when they alternate between two values, the real boundary sits at the later one;
+/// - when the game freezes for a moment the packet leaves late and the next one is on time again: the same session and
+///   grid (0.70-0.79 s gaps, 2026-12-30). After a longer freeze it opens a new session.
 ///
 /// The boundary estimate is therefore the upper envelope of the session's send
 /// phases. All times are <see cref="SyncClock"/> milliseconds of this client.
@@ -21,6 +23,12 @@ internal sealed class SoloGridTracker
     /// <summary>A gap longer than this between sends means the previous session closed.</summary>
     public const int SessionGapMs = 750;
 
+    /// <summary>One late packet leaves less than two periods. Anything that ends a session (instrument change, long freeze) took 1.4 s or more.</summary>
+    private const int LatePacketGapMs = 950;
+
+    /// <summary>A send this far from the grid is a frozen game, not a frame: it says nothing about the grid.</summary>
+    private const int OffGridMs = 100;
+
     // A session closes after this many empty packets. One opened right after it leaves less than SessionGapMs, but not at
     // the pace of the old one; if it does keep the pace, both share the grid and nothing has to change.
     private const int ClosingPackets = 5;
@@ -29,6 +37,7 @@ internal sealed class SoloGridTracker
     private readonly object _gate = new();
     private long _sessionFirstSendMs = long.MinValue;
     private long _lastSendMs = long.MinValue;
+    private long _dueMs;
     private long _maxPhaseOffsetMs;
     private long _phaseOffsetSumMs;
     private int _sendsInSession;
@@ -42,29 +51,44 @@ internal sealed class SoloGridTracker
     {
         lock (_gate)
         {
-            if (_lastSendMs == long.MinValue || sendMs - _lastSendMs > SessionGapMs
+            if (_lastSendMs == long.MinValue || sendMs - _lastSendMs > (_emptySends >= ClosingPackets ? SessionGapMs : LatePacketGapMs)
                 || (_emptySends >= ClosingPackets && sendMs - _lastSendMs > PacketPeriodMs + PaceToleranceMs))
             {
                 SessionId++;
-                _sessionFirstSendMs = sendMs;
-                _maxPhaseOffsetMs = 0;
-                _phaseOffsetSumMs = 0;
-                _sendsInSession = 0;
+                StartGrid(sendMs);
+                _dueMs = sendMs;
+            }
+            // Packets are never early: the first one was late, so the session started before what was said
+            else if (sendMs - _dueMs < -OffGridMs)
+            {
+                SessionId++;
+                StartGrid(_sessionFirstSendMs + sendMs - _dueMs);
+                _dueMs = sendMs;
             }
 
-            // Offset of this send from the session's first send, folded into (-250, 250].
-            var offset = PositiveMod(sendMs - _sessionFirstSendMs, PacketPeriodMs);
-            if (offset > PacketPeriodMs / 2)
-                offset -= PacketPeriodMs;
+            // Offset of this send from its place on the grid of the first one
+            var offset = sendMs - _dueMs;
+            _dueMs += PacketPeriodMs;
+            if (offset <= OffGridMs)
+            {
+                if (_sendsInSession == 0 || offset > _maxPhaseOffsetMs)
+                    _maxPhaseOffsetMs = offset;
 
-            if (_sendsInSession == 0 || offset > _maxPhaseOffsetMs)
-                _maxPhaseOffsetMs = offset;
+                _phaseOffsetSumMs += offset;
+                _sendsInSession++;
+            }
 
-            _phaseOffsetSumMs += offset;
-            _sendsInSession++;
             _emptySends = isEmpty ? _emptySends + 1 : 0;
             _lastSendMs = sendMs;
         }
+    }
+
+    private void StartGrid(long firstSendMs)
+    {
+        _sessionFirstSendMs = firstSendMs;
+        _maxPhaseOffsetMs = 0;
+        _phaseOffsetSumMs = 0;
+        _sendsInSession = 0;
     }
 
     /// <summary>
@@ -98,7 +122,7 @@ internal sealed class SoloGridTracker
         }
     }
 
-    /// <summary>Sends seen in the current session (estimate gets tighter as this grows).</summary>
+    /// <summary>Sends on the grid of the current session (estimate gets tighter as this grows).</summary>
     public int SendsInSession
     {
         get
@@ -114,6 +138,7 @@ internal sealed class SoloGridTracker
         {
             _sessionFirstSendMs = long.MinValue;
             _lastSendMs = long.MinValue;
+            _dueMs = 0;
             _maxPhaseOffsetMs = 0;
             _phaseOffsetSumMs = 0;
             _sendsInSession = 0;

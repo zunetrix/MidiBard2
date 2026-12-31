@@ -14,6 +14,11 @@ namespace MidiBard.SoloSync;
 /// behind what is left of the old one and sounds too early, and one with little left to play can run dry and get late in
 /// the middle (measured on a whole song, 2026-12-29: 5,883 of 5,896 notes follow this).
 /// </para>
+/// <para>
+/// A client whose game froze gets all the packets of that time at once: their arrival tells nothing, and what the game
+/// does with them does not follow the rule above. It reports nothing more about a performer until their packets stop long
+/// enough for its game to have played everything (<see cref="Tick"/>).
+/// </para>
 /// </summary>
 internal sealed class SoloArrivalWatch
 {
@@ -36,6 +41,15 @@ internal sealed class SoloArrivalWatch
     private const double KeepMs = 10_000;
     private const double OpenMs = 1000;
 
+    /// <summary>The game runs many frames a second, also in the background: this long without one, it froze.</summary>
+    public const double FreezeMs = 300;
+
+    /// <summary>The packets kept back by a freeze come in the first frames after it.</summary>
+    private const double ThawMs = 200;
+
+    /// <summary>Without a packet for this long, the game has nothing of the performer left to play.</summary>
+    public const double DrainedMs = 2000;
+
     private sealed class Performer
     {
         public List<(long Number, double TimeMs, double SoundMs)> Packets { get; } = [];
@@ -45,17 +59,58 @@ internal sealed class SoloArrivalWatch
         public SoloOpening? Opening { get; set; }
         public long? FirstNumber { get; set; }
         public double? ReportedMs { get; set; }
+
+        /// <summary>What the game has left to play is not known.</summary>
+        public bool Unsure { get; set; }
     }
 
     private readonly object _gate = new();
     private readonly Dictionary<uint, Performer> _performers = [];
+    private double? _lastFrameMs;
+    private double _thawEndMs = double.MinValue;
+
+    /// <summary>Called every frame: a long time without it means that the game froze.</summary>
+    public void Tick(double nowMs)
+    {
+        lock (_gate)
+        {
+            CheckFreeze(nowMs);
+            _lastFrameMs = nowMs;
+        }
+    }
+
+    // The packets may come before or after the tick of the first frame
+    private void CheckFreeze(double nowMs)
+    {
+        if (_lastFrameMs is not { } last || nowMs - last <= FreezeMs)
+            return;
+
+        _lastFrameMs = nowMs;
+        _thawEndMs = nowMs + ThawMs;
+        foreach (var performer in _performers.Values)
+        {
+            performer.Unsure = true;
+            performer.Opening = null;
+        }
+    }
 
     /// <summary>A packet arrived. Called on the game's thread.</summary>
     public void Observe(uint source, double timeMs)
     {
         lock (_gate)
         {
+            CheckFreeze(timeMs);
             var performer = Get(source);
+            if (timeMs < _thawEndMs)
+            {
+                performer.Unsure = true;
+            }
+            else if (performer.Unsure && (performer.Packets.Count == 0 || timeMs - performer.Packets[^1].TimeMs >= DrainedMs))
+            {
+                performer.Unsure = false;
+                performer.SoundEndMs = double.MinValue;
+            }
+
             var soundMs = timeMs > performer.SoundEndMs - TakeAheadMs ? timeMs + BufferMs : performer.SoundEndMs;
             performer.SoundEndMs = soundMs + SoloGridTracker.PacketPeriodMs;
             performer.Packets.RemoveAll(p => timeMs - p.TimeMs > KeepMs);
@@ -89,7 +144,7 @@ internal sealed class SoloArrivalWatch
         {
             foreach (var performer in _performers.Values)
             {
-                if (performer.Opening is not { } opening || performer.Packets.Count == 0)
+                if (performer.Unsure || performer.Opening is not { } opening || performer.Packets.Count == 0)
                     continue;
 
                 if (performer.FirstNumber == null)
@@ -107,6 +162,9 @@ internal sealed class SoloArrivalWatch
                     continue;
 
                 performer.ReportedMs = arrivalMs;
+                // The host makes them start again: until then there is nothing else to say
+                if (arrivalMs - opening.StartMs > SoloTiming.MaxArrivalMs)
+                    performer.Unsure = true;
                 arrivals.Add(new SoloArrival { Entity = opening.Entity, StartMs = opening.StartMs, ArrivalMs = arrivalMs, FromListener = isListener });
             }
         }
@@ -124,7 +182,11 @@ internal sealed class SoloArrivalWatch
     public void Reset()
     {
         lock (_gate)
+        {
             _performers.Clear();
+            _lastFrameMs = null;
+            _thawEndMs = double.MinValue;
+        }
     }
 
     private Performer Get(uint source)

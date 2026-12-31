@@ -121,8 +121,8 @@ internal sealed record SoloBardStatus
     public int? CorrectionMs { get; init; }
 
     /// <summary>
-    /// Notes left out because they were too late (the game froze, or the correction moved the bard ahead) or the
-    /// instrument was not ready.
+    /// Notes left out because they were too late (the game froze, or the correction moved the bard ahead), the
+    /// instrument was not ready or the bard had to rest (<see cref="SoloAnchor.Restart"/>).
     /// </summary>
     public int Skipped { get; init; }
 
@@ -174,6 +174,9 @@ internal sealed record SoloAnchor
     public double StartMs { get; init; }
     public double ArrivalMs { get; init; }
     public double ReferenceMs { get; init; }
+
+    /// <summary>No correction fits (<see cref="SoloTiming.MaxArrivalMs"/>): the performer rests until its session closes and starts another.</summary>
+    public bool Restart { get; init; }
 }
 
 /// <summary>One message between the clients; exactly one of the parts is set.</summary>

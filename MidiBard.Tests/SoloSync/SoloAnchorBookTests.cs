@@ -159,4 +159,104 @@ public class SoloAnchorBookTests
         watch.Observe(1, 157_937);
         watch.Collect(157_940, true).ShouldHaveSingleItem().ArrivalMs.ShouldBe(156_937, 0.01); // third packet at 158.937
     }
+
+    [Fact]
+    public void AListenerThatMovesAwayFromThePerformersIsNotFollowed()
+    {
+        _book.Start(0, _ => false);
+        Arrive(1, 0, 850, 850, listener: true);
+        Arrive(1, 0, 840, 851, reporter: 2);
+        Arrive(1, 0, 860, 852, reporter: 3);
+        _book.Decide(853, 1, 3).ShouldHaveSingleItem().ArrivalMs.ShouldBe(850);
+
+        // 2026-12-30: the game of the only listener froze for 3 s, and every bard was moved 2.8 s ahead
+        Arrive(1, 0, 2300, 5000, listener: true);
+
+        _book.Decide(5001, 1, 3).ShouldAllBe(a => Math.Abs(a.ArrivalMs - 850) <= 25);
+    }
+
+    [Fact]
+    public void ASlowListenerMeasuresEveryBardAlike()
+    {
+        const double latency = 600;
+        _book.Start(0, _ => false);
+        for (var bard = 1u; bard <= 8; bard++)
+        {
+            Arrive(bard, 0, 800, 800, reporter: 20);
+            Arrive(bard, 0, 800, 800, reporter: 21);
+            // Around the limit: some a little under, some over
+            Arrive(bard, 0, 800 + latency + bard * 10, 1500, listener: true);
+        }
+
+        var anchors = _book.Decide(1501, 1, 8);
+
+        anchors.Count.ShouldBe(8);
+        anchors.ShouldAllBe(a => !a.Restart);
+        (anchors.Max(a => a.ArrivalMs) - anchors.Min(a => a.ArrivalMs)).ShouldBeLessThanOrEqualTo(80);
+    }
+
+    [Fact]
+    public void ASlowPerformerIsCorrectedNotRestarted()
+    {
+        _book.Start(0, _ => false);
+        Arrive(1, 0, 925 + 600, 1530, listener: true);
+        Arrive(1, 0, 925 + 610, 1540, reporter: 2);
+
+        var anchor = _book.Decide(1541, 1, 3).ShouldHaveSingleItem();
+
+        anchor.Restart.ShouldBeFalse();
+        anchor.ArrivalMs.ShouldBe(1525);
+    }
+
+    [Fact]
+    public void ABardHeldBackForSecondsRestartsOnlyWhenTwoClientsSaySo()
+    {
+        _book.Start(0, _ => false);
+        Arrive(1, 0, 4000, 4000, reporter: 2);
+        _book.Decide(4300, 0, 3).ShouldBeEmpty();
+
+        Arrive(1, 0, 4010, 4310, reporter: 3);
+
+        _book.Decide(4311, 0, 3).ShouldHaveSingleItem().Restart.ShouldBeTrue();
+        _book.Decide(4312, 0, 3).ShouldBeEmpty();
+        // The next session is measured as usual
+        Arrive(1, 9000, 9850, 9850, reporter: 2);
+        Arrive(1, 9000, 9860, 9860, reporter: 3);
+        _book.Decide(9861, 0, 3).ShouldHaveSingleItem().Restart.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFrozenClientReportsNothingUntilItsGamePlayedEverything(bool tickFirst)
+    {
+        var watch = new SoloArrivalWatch();
+        void Run(double from, double to)
+        {
+            for (var t = from; t <= to; t += 16)
+                watch.Tick(t);
+        }
+
+        Run(1000, 1770);
+        watch.Expect(new SoloOpening { Entity = 1, StartMs = 1000 });
+        watch.Observe(1, 1780);
+        watch.Collect(1781, true).ShouldHaveSingleItem();
+        Run(1781, 2000);
+
+        // Frozen for 3 s: six packets at once
+        if (tickFirst)
+            watch.Tick(5000);
+        for (var i = 0; i < 6; i++)
+            watch.Observe(1, 5000 + i);
+        Run(5010, 5290);
+        watch.Observe(1, 5300);
+        watch.Expect(new SoloOpening { Entity = 1, StartMs = 1000 }); // asks again
+        watch.Collect(5301, true).ShouldBeEmpty();
+
+        // A session after a rest is measured again
+        Run(5301, 8700);
+        watch.Expect(new SoloOpening { Entity = 1, StartMs = 8000 });
+        watch.Observe(1, 8750);
+        watch.Collect(8751, true).ShouldHaveSingleItem().ArrivalMs.ShouldBe(8750);
+    }
 }

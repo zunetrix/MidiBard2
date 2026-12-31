@@ -22,6 +22,12 @@ internal static class SoloTiming
     /// <summary>The middle of both groups: assumed until the session is measured.</summary>
     public const double TypicalArrivalMs = 835;
 
+    /// <summary>
+    /// Later than this is not the way of a packet but something that held them back. The game drops part of what it gets
+    /// at once, so the bard can't be moved to fit: it has to start a new session.
+    /// </summary>
+    public const double MaxArrivalMs = ReferenceMs + 1500;
+
     private const double HalfSlotMs = SoloGridTracker.SlotMs / 2.0;
 
     /// <summary>Slot of a time on the song's grid.</summary>

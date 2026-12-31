@@ -46,6 +46,12 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     /// <summary>A performer whose session is still not measured after this asks again.</summary>
     private const double AskAgainMs = 2000;
 
+    /// <summary>A bard that starts again rests this long after its last packet: then nothing of it is left to play anywhere.</summary>
+    private const double RestAfterCloseMs = SoloArrivalWatch.DrainedMs - SoloGridTracker.PacketPeriodMs + 200;
+
+    /// <summary>The rest ends anyway after this (keys pressed by hand keep the session open).</summary>
+    private const double MaxRestMs = 8000;
+
     /// <summary>A missing song is looked for again after this: the host may have sent it.</summary>
     private static readonly TimeSpan MissingSongRetry = TimeSpan.FromSeconds(2);
 
@@ -71,6 +77,11 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     private volatile Preparation? _preparation;
     private volatile SoloAnchor? _anchor;
     private int _openedSession;
+
+    // This bard starts a new send session: it presses nothing until the one open now is over
+    private volatile bool _resting;
+    private double _restStartMs;
+    private double _restClosedMs;
     private double _askAgainMs;
     private bool _rosterChanged;
 
@@ -531,6 +542,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         _session = null;
         _preparation = null;
         _anchor = null;
+        _resting = false;
         _putAwayId = 0;
         _sentStatus = null;
         Score = null;
@@ -543,6 +555,8 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     public void Tick(IFramework framework)
     {
         var now = SyncClock.NowMs;
+        if (_session != null)
+            _watch.Tick(now);
         while (_inbox.TryDequeue(out var message))
             Handle(message, now);
 
@@ -559,6 +573,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         }
 
         UpdatePlaying(session, now);
+        UpdateRest(now);
         UpdateInstrument(session, now);
         ReportOpening(session);
         ReportArrivals(session, now);
@@ -735,15 +750,40 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     {
         if (anchor.Entity != _monitor.LocalEntityId)
             return;
-        _anchor = anchor;
         _monitor.Note(SoloEventKind.Anchor, -1, Text(anchor));
+        if (!anchor.Restart)
+        {
+            _anchor = anchor;
+            return;
+        }
+
+        var now = SyncClock.NowMs;
+        // Not when that session is already over
+        if (_resting || _monitor.Grid.GetSessionStartMs(now) is not { } start || Math.Abs(start - anchor.StartMs) > SoloGridTracker.PacketPeriodMs / 2.0)
+            return;
+        _restStartMs = now;
+        _restClosedMs = 0;
+        _resting = true;
+    }
+
+    private void UpdateRest(double now)
+    {
+        if (!_resting)
+            return;
+        if (_monitor.Grid.GetSessionStartMs(now) != null)
+            _restClosedMs = 0;
+        else if (_restClosedMs == 0)
+            _restClosedMs = now;
+        // The session counts as closed some time after its last packet
+        if (now - _restStartMs > MaxRestMs || (_restClosedMs != 0 && now - _restClosedMs >= RestAfterCloseMs - SoloGridTracker.SessionGapMs))
+            _resting = false;
     }
 
     // Details for the recordings
     private static string Text(FormattableString text) => FormattableString.Invariant(text);
 
     private static string Text(SoloAnchor anchor)
-        => Text($"of={anchor.Entity:X} start={anchor.StartMs:0.0} arrival={anchor.ArrivalMs:0.0} reference={anchor.ReferenceMs:0.0}");
+        => Text($"of={anchor.Entity:X} start={anchor.StartMs:0.0} arrival={anchor.ArrivalMs:0.0} reference={anchor.ReferenceMs:0.0}{(anchor.Restart ? " restart" : "")}");
 
     private void SendStatus(SoloSession session)
     {
@@ -815,7 +855,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     }
 
     bool ISoloOutput.Press(in SoloNote note)
-        => !_switching && IsEquipped(note.Instrument) && _device.PressKey(note.Key, InstrumentHelper.GetGuitarTone(note.Instrument));
+        => !_switching && !_resting && IsEquipped(note.Instrument) && _device.PressKey(note.Key, InstrumentHelper.GetGuitarTone(note.Instrument));
 
     void ISoloOutput.Release(int key) => _device.ReleaseKey(key);
 

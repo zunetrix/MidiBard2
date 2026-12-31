@@ -14,8 +14,7 @@ internal sealed partial class BardSyncCommands : ISubcommandGroup
     public void Register(SubcommandRegistry r)
     {
         r.Add("bardsync", ctx => Run(ctx))
-            // The name testers know
-            .Alias("solosync")
+            .Alias("bs")
             .WithUsage($"{Root} bardsync [play|pause|stop|leave]")
             .Describe("Bard Sync: no argument toggles its window; play / pause / stop control the session hosted here")
             // Only testers know about Bard Sync for now: remove this line, and bring its More options item back, to announce it

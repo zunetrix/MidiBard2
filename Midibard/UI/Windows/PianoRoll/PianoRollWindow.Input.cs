@@ -1,7 +1,5 @@
 using Dalamud.Bindings.ImGui;
 
-using MidiBard.Util;
-
 namespace MidiBard;
 
 /// <summary>

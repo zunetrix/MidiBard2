@@ -67,6 +67,27 @@ public static class SongExtensions
         return result.Replace(maskedBrace, '{');
     }
 
+    /// <summary>The song as it is posted to chat: by the template or by the file name, as the settings say.</summary>
+    /// <param name="requester">Who requested the song; null when it was not a song request.</param>
+    public static string FormatForPost(this Song song, PostSongConfig config, string? requester = null)
+    {
+        switch (config.Mode)
+        {
+            case PostSongMode.DatabaseTemplate:
+                var result = song.FormatFromTemplate(config.Template, requester);
+                if (!string.IsNullOrEmpty(config.FindRegex))
+                {
+                    try { result = Regex.Replace(result, config.FindRegex, config.Replacement); }
+                    catch { /* invalid regex - leave result as-is */ }
+                }
+                return result;
+            case PostSongMode.FilepathRegex:
+                return song.GetFormattedName(config.CaptureRegex, config.OutputFormat, config.FindRegex, config.Replacement);
+            default:
+                return string.Empty;
+        }
+    }
+
     /// <summary>
     /// Get a formatted display name for a song using regex-based extraction and transformation.
     /// </summary>

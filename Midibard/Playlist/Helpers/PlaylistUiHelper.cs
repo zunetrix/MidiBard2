@@ -131,36 +131,7 @@ internal class PlaylistUiHelper
     }
 
     private string FormatSongName(PlaylistSong playlistSong)
-    {
-        var song = playlistSong.Song;
-        var cfg = _config.PostSong;
-        return cfg.Mode switch
-        {
-            PostSongMode.DatabaseTemplate => FormatTemplate(song, cfg, _requesterName(playlistSong)),
-            PostSongMode.FilepathRegex => FormatRegex(song, cfg),
-            _ => string.Empty,
-        };
-    }
-
-    private static string FormatTemplate(Song song, PostSongConfig cfg, string? requester)
-    {
-        var result = song.FormatFromTemplate(cfg.Template, requester);
-        if (!string.IsNullOrEmpty(cfg.FindRegex))
-        {
-            try { result = System.Text.RegularExpressions.Regex.Replace(result, cfg.FindRegex, cfg.Replacement); }
-            catch { /* invalid regex - leave result as-is */ }
-        }
-        return result;
-    }
-
-    private static string FormatRegex(Song song, PostSongConfig cfg)
-    {
-        return song.GetFormattedName(
-            cfg.CaptureRegex,
-            cfg.OutputFormat,
-            cfg.FindRegex,
-            cfg.Replacement);
-    }
+        => playlistSong.Song.FormatForPost(_config.PostSong, _requesterName(playlistSong));
 
     /// <summary>
     /// Send currently playing song name to in-game chat (if party leader or not in party).

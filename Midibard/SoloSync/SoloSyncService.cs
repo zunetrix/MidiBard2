@@ -12,6 +12,7 @@ using MidiBard.Control.CharacterControl;
 using MidiBard.Control.MidiControl;
 using MidiBard.LiveInput;
 using MidiBard.Managers;
+using MidiBard.Playlist;
 using MidiBard.SoloSync.Diagnostics;
 using MidiBard.SoloSync.Link;
 using MidiBard.Structs;
@@ -71,6 +72,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     private readonly SoloArrivalWatch _watch = new();
     private readonly SoloAnchorBook _anchors = new();
     private readonly SoloPartPlayer _player;
+    private readonly SoloSongPost _songPost = new();
 
     private readonly Dictionary<ulong, SoloBardStatus> _bards = [];
     private SoloBardStatus? _sentStatus;
@@ -199,6 +201,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
                 return "Connected to a host of another computer: disconnect first.";
 
             Score = score;
+            _songPost.Reset();
             Publish((_session ?? new SoloSession { Id = Guid.NewGuid().ToString("N"), HostCid = OwnCid }) with
             {
                 FilePath = filePath,
@@ -276,8 +279,10 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
     /// <summary>Stops, goes back to the start and every bard puts its instrument away. Also when the song ends.</summary>
     public void Stop()
     {
-        if (IsHost)
-            Publish(_session! with { State = SoloPlayState.Stopped, PositionMs = 0, PutAwayId = _session.Epoch + 1 });
+        if (!IsHost)
+            return;
+        _songPost.Reset();
+        Publish(_session! with { State = SoloPlayState.Stopped, PositionMs = 0, PutAwayId = _session.Epoch + 1 });
     }
 
     public void Seek(double positionMs)
@@ -313,6 +318,32 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
             ? _monitor.Grid.GetSessionStartMs(now) != null
             : _watch.IsOpen(entity, now));
         Publish(_session! with { State = SoloPlayState.Playing, PositionMs = positionMs, TimeZeroMs = timeZero, LeadIn = leadIn, LeadInEndMs = leadInEnd, PutAwayId = 0 });
+    }
+
+    // Only the host, so the song is posted once. The option is read when the post is due: turned on later, it is for the next song
+    private void PostSong(SoloSession session, double now)
+    {
+        if (_songPost.IsDue(session, now, _config.PostSong.DelayBeforeSend * 1000) && _config.PostSong.Enabled)
+            _ = PostSongAsync(session.FilePath, TimeSpan.FromMilliseconds(Score?.DurationMs ?? 0));
+    }
+
+    private async Task PostSongAsync(string filePath, TimeSpan duration)
+    {
+        Song? song = null;
+        try
+        {
+            song = await _database.SongRepository.GetByFilePathWithTagsAsync(filePath);
+        }
+        catch (Exception e)
+        {
+            DalamudApi.PluginLog.Warning(e, "[SoloSync] could not read the song from the library, its file name is posted");
+        }
+
+        // The song may not be in the library
+        song ??= new Song { FilePath = filePath, Name = Path.GetFileNameWithoutExtension(filePath), Duration = duration };
+        var text = song.FormatForPost(_config.PostSong);
+        if (!string.IsNullOrWhiteSpace(text))
+            Chat.SendMessage($"{_config.PostSong.ChatTarget.ToChatCommand()}{text}");
     }
 
     private void Publish(SoloSession session)
@@ -425,6 +456,10 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
 
         var part = session.GetPart(OwnCid);
         var key = $"{session.Id}/{session.LoadId}/{session.FilePath}/{session.SongHash}/{session.Settings}/{string.Join('/', part)}";
+
+        // As in normal play, every client shows the song it loads in its own chat; not again when it only equips again
+        if (_config.showNowPlayingInfo && (_session?.Id != session.Id || _session.FilePath != session.FilePath))
+            Chat.Print($"Now Playing: {Path.GetFileNameWithoutExtension(session.FilePath)}");
 
         // Someone else's track changed during the song: this client goes on
         var goesOn = _preparation?.Key == key && _session is { State: SoloPlayState.Playing } playing
@@ -546,6 +581,7 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         _putAwayId = 0;
         _sentStatus = null;
         Score = null;
+        _songPost.Reset();
         _bards.Clear();
         _state.IsActive = false;
         _monitor.Tracking = false;
@@ -578,7 +614,10 @@ internal sealed class SoloSyncService : IFrameworkTickable, ISoloOutput, IDispos
         ReportOpening(session);
         ReportArrivals(session, now);
         if (IsHost)
+        {
             SendAnchors(session, now);
+            PostSong(session, now);
+        }
         SendStatus(session);
 
         if (IsHost && session.State == SoloPlayState.Playing && PositionMs > (Score?.DurationMs ?? 0) + TailMs)
